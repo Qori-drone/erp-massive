@@ -1,0 +1,415 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { db } from '@/lib/firebase'
+import { useAuth } from '@/lib/auth'
+import {
+  collection,
+  addDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  doc,
+  deleteDoc,
+  updateDoc,
+} from 'firebase/firestore'
+
+// Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
+// mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
+// di halaman Kas Opname).
+const tanggalLokal = (date = new Date()) => {
+  const tahun = date.getFullYear()
+  const bulan = String(date.getMonth() + 1).padStart(2, '0')
+  const tgl = String(date.getDate()).padStart(2, '0')
+  return `${tahun}-${bulan}-${tgl}`
+}
+
+const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+const formatAngka = (nilai) => {
+  if (!nilai && nilai !== 0) return ''
+  return Number(nilai.toString().replace(/\D/g, '')).toLocaleString('id-ID')
+}
+const parseAngka = (nilai) => nilai.toString().replace(/\./g, '').replace(/\D/g, '')
+
+const formatTanggal = (str) => {
+  if (!str) return ''
+  const d = new Date(str)
+  return d.toLocaleDateString('id-ID', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+  })
+}
+
+// Panel "Input Setoran / Tutup Buku MBS" di sini sengaja hanya untuk uang
+// KELUAR dari toko (Setoran hasil penjualan & Tutup Buku MBS) — Modal Susuk/MBS
+// yang MASUK dari pusat tetap dicatat lewat fitur "Modal dari Pusat" (via
+// konfirmasi penerimaan), supaya tidak dicatat dobel.
+const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
+const urutkanKaryawan = (list) => [...list].sort((a, b) => {
+  const ia = URUTAN_JABATAN.indexOf(a.jabatan)
+  const ib = URUTAN_JABATAN.indexOf(b.jabatan)
+  return (ia === -1 ? URUTAN_JABATAN.length : ia) - (ib === -1 ? URUTAN_JABATAN.length : ib)
+})
+
+const JENIS_SETORAN = [
+  {
+    value: 'Setoran',
+    label: 'Setoran',
+    desc: 'Menyetor uang hasil penjualan ke pusat',
+    color: 'bg-green-100 text-green-700',
+  },
+  {
+    value: 'Tutup Buku MBS',
+    label: 'Tutup Buku MBS',
+    desc: 'Menyetor sisa Modal Belanja Sp ke pusat saat tutup buku',
+    color: 'bg-orange-100 text-orange-700',
+  },
+]
+
+export default function SetoranPusat() {
+  const { user } = useAuth()
+  const tokoLogin = user?.role === 'toko' ? user.kodeToko : null
+
+  const [daftarToko, setDaftarToko] = useState([])
+  const [daftarKaryawan, setDaftarKaryawan] = useState([])
+  const [daftarSetoran, setDaftarSetoran] = useState([])
+  const [daftarModalPusat, setDaftarModalPusat] = useState([])
+  const [kodeToko, setKodeToko] = useState('')
+  const [formSetoran, setFormSetoran] = useState({
+    karyawan: '',
+    jenis: 'Setoran',
+    jumlah: '',
+    keterangan: '',
+    tanggal: tanggalLokal(),
+  })
+  const [editingSetoranId, setEditingSetoranId] = useState(null)
+
+  useEffect(() => {
+    const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
+      const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+      setDaftarToko(data)
+      if (data.length > 0) {
+        setKodeToko((k) => tokoLogin || (k === '' ? data[0].kode : k))
+      }
+    })
+
+    const unsubKaryawan = onSnapshot(collection(db, 'karyawan'), (snapshot) => {
+      setDaftarKaryawan(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
+    })
+
+    const unsubSetoran = onSnapshot(
+      query(collection(db, 'setoran'), orderBy('tanggal', 'desc')),
+      (snapshot) => {
+        setDaftarSetoran(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
+      }
+    )
+
+    const unsubModal = onSnapshot(
+      query(collection(db, 'modalPusat'), orderBy('tanggal', 'desc')),
+      (snap) => {
+        setDaftarModalPusat(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+      }
+    )
+
+    return () => { unsubToko(); unsubKaryawan(); unsubSetoran(); unsubModal() }
+  }, [])
+
+  // Posisi login toko: kunci ke toko sendiri, tidak bisa diganti.
+  useEffect(() => {
+    if (tokoLogin) setKodeToko(tokoLogin)
+  }, [tokoLogin])
+
+  // Default karyawan: pilihkan otomatis CS-nya toko yang sedang aktif.
+  useEffect(() => {
+    const karyawanToko = daftarKaryawan.filter((k) => k.kodeToko === kodeToko)
+    if (karyawanToko.length === 0) return
+    const namaKaryawan = (k) => k.namaPanggilan || k.nama
+    const masihValid = karyawanToko.some((k) => namaKaryawan(k) === formSetoran.karyawan)
+    if (formSetoran.karyawan && masihValid) return
+    const cs = karyawanToko.find((k) => k.jabatan === 'CS')
+    setFormSetoran((f) => ({ ...f, karyawan: namaKaryawan(cs || karyawanToko[0]) }))
+  }, [daftarKaryawan, kodeToko])
+
+  const tambahSetoran = async () => {
+    if (!formSetoran.jumlah || !kodeToko) return
+
+    if (editingSetoranId) {
+      // Mode edit: update data yang sudah ada, tidak menambah baris baru
+      await updateDoc(doc(db, 'setoran', editingSetoranId), {
+        kodeToko,
+        karyawan: formSetoran.karyawan,
+        jenis: formSetoran.jenis,
+        arah: 'keluar',
+        jumlah: Number(parseAngka(formSetoran.jumlah)),
+        keterangan: formSetoran.keterangan,
+        tanggal: formSetoran.tanggal,
+      })
+      setEditingSetoranId(null)
+      setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
+      return
+    }
+
+    await addDoc(collection(db, 'setoran'), {
+      kodeToko,
+      karyawan: formSetoran.karyawan,
+      jenis: formSetoran.jenis,
+      arah: 'keluar',
+      jumlah: Number(parseAngka(formSetoran.jumlah)),
+      keterangan: formSetoran.keterangan,
+      tanggal: formSetoran.tanggal,
+      statusApproval: 'Menunggu',
+    })
+    setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
+  }
+
+  const mulaiEditSetoran = (s) => {
+    setEditingSetoranId(s.id)
+    setFormSetoran((f) => ({
+      ...f,
+      karyawan: s.karyawan || '',
+      jenis: s.jenis,
+      jumlah: String(s.jumlah || ''),
+      keterangan: s.keterangan || '',
+      tanggal: s.tanggal,
+    }))
+  }
+
+  const batalEditSetoran = () => {
+    setEditingSetoranId(null)
+    setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
+  }
+
+  const hapusSetoran = async (id) => {
+    if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return
+    await deleteDoc(doc(db, 'setoran', id))
+    if (editingSetoranId === id) batalEditSetoran()
+  }
+
+  const konfirmasiTerima = async (id) => {
+    await updateDoc(doc(db, 'modalPusat', id), {
+      statusTerima: 'Sudah Diterima',
+      tanggalKonfirmasi: tanggalLokal(),
+    })
+  }
+
+  // 7 hari terakhir saja, cukup untuk kebutuhan sehari-hari.
+  const tujuhHariLalu = new Date()
+  tujuhHariLalu.setDate(tujuhHariLalu.getDate() - 6)
+  const batasTanggal = tanggalLokal(tujuhHariLalu)
+
+  const riwayatSetoran = daftarSetoran
+    .filter((s) => s.kodeToko === kodeToko && s.tanggal >= batasTanggal)
+    .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
+
+  const riwayatModalPusat = daftarModalPusat
+    .filter((m) => m.kodeToko === kodeToko && m.tanggal >= batasTanggal)
+    .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
+
+  return (
+    <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
+      <div className="flex-1 overflow-hidden flex gap-3 p-2">
+
+        {/* Setoran ke Pusat */}
+        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px]">
+          <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
+            <p className="font-semibold text-sm">Setoran ke Pusat</p>
+            {!tokoLogin && (
+              <select value={kodeToko} onChange={(e) => setKodeToko(e.target.value)}
+                className="border rounded px-2.5 py-1.5 text-xs bg-white">
+                {daftarToko.map((t) => (
+                  <option key={t.id} value={t.kode}>{t.nama}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="p-2.5 flex flex-col gap-3 overflow-y-auto">
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Diinput oleh</label>
+                <select value={formSetoran.karyawan}
+                  onChange={(e) => setFormSetoran((f) => ({ ...f, karyawan: e.target.value }))}
+                  className="border rounded px-2.5 py-1.5 w-full text-sm">
+                  {urutkanKaryawan(daftarKaryawan
+                    .filter((k) => k.kodeToko === kodeToko))
+                    .map((k) => (
+                      <option key={k.id} value={k.namaPanggilan || k.nama}>
+                        {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Tanggal</label>
+                <input type="date" value={formSetoran.tanggal}
+                  onChange={(e) => setFormSetoran((f) => ({ ...f, tanggal: e.target.value }))}
+                  className="border border-blue-200 bg-blue-50 rounded px-2.5 py-1.5 w-full text-sm font-medium text-blue-700 cursor-pointer" />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Jenis Setoran</label>
+                <select value={formSetoran.jenis}
+                  onChange={(e) => setFormSetoran((f) => ({ ...f, jenis: e.target.value }))}
+                  className="border rounded px-2.5 py-1.5 w-full text-sm">
+                  {JENIS_SETORAN.map((j) => (
+                    <option key={j.value} value={j.value}>{j.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs text-gray-500 mb-1 block">Jumlah (Rp)</label>
+              <input type="text" placeholder="contoh: 500.000"
+                value={formatAngka(formSetoran.jumlah)}
+                onChange={(e) => setFormSetoran((f) => ({
+                  ...f, jumlah: parseAngka(e.target.value)
+                }))}
+                className="border rounded px-2.5 py-1.5 w-full text-sm" />
+            </div>
+
+            <div className="flex gap-2">
+              <button onClick={tambahSetoran}
+                className="flex-1 bg-blue-600 text-white rounded px-4 py-2 text-sm font-medium hover:bg-blue-700">
+                {editingSetoranId ? 'Update' : 'Setorkan'}
+              </button>
+              {editingSetoranId && (
+                <button onClick={batalEditSetoran}
+                  className="bg-gray-200 text-gray-700 rounded px-4 py-2 text-sm font-medium hover:bg-gray-300">
+                  Batal
+                </button>
+              )}
+            </div>
+
+            {/* Riwayat Setoran */}
+            <div className="bg-gray-50 border rounded-lg overflow-hidden shrink-0 mt-1">
+              <div className="px-3 py-2 border-b bg-white">
+                <h2 className="font-semibold text-sm">Riwayat Setoran <span className="text-xs font-normal text-gray-400">(7 hari terakhir)</span></h2>
+              </div>
+              {riwayatSetoran.length === 0 ? (
+                <div className="p-4 text-center text-gray-400 text-xs">Belum ada data.</div>
+              ) : (
+                <div className="flex flex-col overflow-y-auto bg-white">
+                  {riwayatSetoran.map((s, idx) => {
+                    const jenisSemua = [
+                      ...JENIS_SETORAN,
+                      { value: 'Modal Susuk', label: 'Modal Susuk', arah: 'masuk', color: 'bg-blue-100 text-blue-700' },
+                      { value: 'MBS', label: 'MBS', arah: 'masuk', color: 'bg-orange-100 text-orange-700' },
+                    ]
+                    const j = jenisSemua.find((x) => x.value === s.jenis)
+                    const arahMasuk = j?.arah === 'masuk'
+                    const status = s.statusApproval || 'Menunggu'
+                    // Selama belum dikonfirmasi Manajemen, tampilkan "Belum Diterima
+                    // Pusat" (bukan "Menunggu") untuk semua setoran keluar yang
+                    // diinput lewat tombol "Setorkan" di sini.
+                    const statusLabel =
+                      status === 'Approved' ? 'Diterima Pusat' :
+                      status === 'Rejected' ? 'Rejected' :
+                      'Belum Diterima Pusat'
+                    return (
+                      <div key={s.id}
+                        className={`flex justify-between items-center px-3 py-2 text-xs ${
+                          idx !== riwayatSetoran.length - 1 ? 'border-b' : ''
+                        } ${editingSetoranId === s.id ? 'bg-blue-50' : ''}`}>
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-0.5">
+                            <span className={`px-1.5 py-0.5 rounded-full font-medium ${j?.color || 'bg-gray-100 text-gray-500'}`}>
+                              {j?.label || s.jenis}
+                            </span>
+                            {!arahMasuk && (
+                              <span className={`px-1.5 py-0.5 rounded-full font-medium ${
+                                status === 'Approved' ? 'bg-green-100 text-green-700' :
+                                status === 'Rejected' ? 'bg-red-100 text-red-700' :
+                                'bg-yellow-100 text-yellow-700'
+                              }`}>
+                                {statusLabel}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-gray-500">
+                            {formatTanggal(s.tanggal)}{s.karyawan && ` • ${s.karyawan}`}
+                          </p>
+                          {s.keterangan && <p className="text-gray-400">{s.keterangan}</p>}
+                          {status === 'Rejected' && s.alasanReject && (
+                            <p className="text-red-500 mt-0.5">Alasan: {s.alasanReject}</p>
+                          )}
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0 ml-2">
+                          <p className={`font-bold ${arahMasuk ? 'text-blue-600' : 'text-green-600'}`}>
+                            {formatRp(s.jumlah)}
+                          </p>
+                          <div className="flex gap-1">
+                            <button onClick={() => mulaiEditSetoran(s)}
+                              className="text-[10px] px-2 py-0.5 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
+                              Edit
+                            </button>
+                            <button onClick={() => hapusSetoran(s.id)}
+                              className="text-[10px] px-2 py-0.5 rounded bg-red-50 text-red-600 hover:bg-red-100">
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+          </div>
+        </div>
+
+        {/* Modal dari Pusat */}
+        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0">
+          <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0">
+            <p className="font-semibold text-sm">Modal dari Pusat <span className="text-xs font-normal text-gray-400">(7 hari terakhir)</span></p>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2.5">
+            {riwayatModalPusat.length === 0 ? (
+              <div className="bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
+                Belum ada modal yang dikirim pusat.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {riwayatModalPusat.map((m) => (
+                  <div key={m.id} className={`border rounded-lg p-2.5 flex justify-between items-center text-xs ${
+                    m.statusTerima === 'Sudah Diterima'
+                      ? 'border-green-200 bg-green-50'
+                      : 'border-yellow-200 bg-yellow-50'
+                  }`}>
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-medium">{m.jenis}</span>
+                        <span className={`px-1.5 py-0.5 rounded-full font-medium ${
+                          m.statusTerima === 'Sudah Diterima'
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-yellow-100 text-yellow-700'
+                        }`}>
+                          {m.statusTerima || 'Belum Dikonfirmasi'}
+                        </span>
+                      </div>
+                      <p className="text-gray-500">{m.tanggal} • {m.jam}</p>
+                      {m.keterangan && <p className="text-gray-500">Ket: {m.keterangan}</p>}
+                      {m.tanggalKonfirmasi && (
+                        <p className="text-green-600 mt-1">
+                          Dikonfirmasi: {m.tanggalKonfirmasi}
+                        </p>
+                      )}
+                    </div>
+                    <div className="text-right flex flex-col items-end gap-2 shrink-0 ml-2">
+                      <p className="font-bold text-blue-600">{formatRp(m.jumlah)}</p>
+                      {m.statusTerima !== 'Sudah Diterima' && (
+                        <button onClick={() => konfirmasiTerima(m.id)}
+                          className="bg-green-500 text-white rounded px-2.5 py-1 text-xs hover:bg-green-600">
+                          Konfirmasi Diterima
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
