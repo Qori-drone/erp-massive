@@ -4,13 +4,15 @@ import { useState, useEffect, useRef } from 'react'
 import { db } from '@/lib/firebase'
 import {
   collection,
-  addDoc,
   onSnapshot,
   doc,
   updateDoc,
   query,
   orderBy,
-  getDocs
+  getDocs,
+  deleteDoc,
+  setDoc,
+  getDoc
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 
@@ -24,6 +26,24 @@ const jenisUnitList = [
 const statusList = [
   'Diterima', 'Masih Proses', 'Pending (Mitra)', 'Pending (User)',
   'Selesai (Blm Diambil)', 'Batal (Blm Diambil)', 'Selesai', 'Batal', 'Klaim Garansi'
+]
+
+// Tampilan default halaman Transaksi: hanya garapan yang masih "hidup"
+// (belum tuntas/diambil), dikelompokkan & dipisah garis sesuai urutan ini.
+const KELOMPOK_AKTIF = [
+  ['Diterima'],
+  ['Masih Proses', 'Klaim Garansi'],
+  ['Pending (Mitra)', 'Pending (User)'],
+  ['Selesai (Blm Diambil)'],
+]
+const STATUS_AKTIF_DEFAULT = KELOMPOK_AKTIF.flat()
+
+// Status arsip ini datanya bisa banyak sekali menumpuk dari bulan ke bulan,
+// jadi wajib pilih bulan & tahun dulu supaya tidak berat/kebanjiran data.
+const STATUS_BUTUH_BULAN_TAHUN = ['Selesai', 'Batal']
+const BULAN_LIST = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ]
 
 const statusColor = {
@@ -45,6 +65,15 @@ const approvalColor = {
 }
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+// Tampilkan estimasi biaya sebagai rentang kalau min & max beda, kalau tidak
+// (atau data lama yang cuma punya 1 nilai) tampilkan sebagai angka tunggal.
+const formatEstimasiBiaya = (trx) => {
+  const min = trx.estimasiBiayaMin || trx.estimasiBiaya || 0
+  const max = trx.estimasiBiayaMax || 0
+  if (!min && !max) return null
+  if (max && max !== min) return `${formatRp(min)} - ${formatRp(max)}`
+  return formatRp(min || max)
+}
 const formatAngka = (nilai) => {
   if (!nilai && nilai !== 0) return ''
   return Number(nilai.toString().replace(/\D/g, '')).toLocaleString('id-ID')
@@ -79,13 +108,27 @@ const urutkanKaryawan = (list) => [...list].sort((a, b) => {
   return (ia === -1 ? URUTAN_JABATAN.length : ia) - (ib === -1 ? URUTAN_JABATAN.length : ib)
 })
 
+const SATUAN_PENGERJAAN_LIST = ['jam', 'hari', 'minggu', 'bulan']
+
 const formKosong = {
   kodeToko: '', karyawan: '', sapaan: 'Kak', namaPelanggan: '', noHp: '',
   alamat: '', kecamatan: '', kabupaten: '', jenisUnit: 'HP Android',
   merk: '', kerusakan: '', riwayatKerusakan: '',
   riwayatService: '', hasilPengecekan: '',
-  estimasiPengerjaan: '', estimasiBiaya: '', status: 'Diterima',
+  estimasiPengerjaanAngka: '', estimasiPengerjaanSatuan: 'hari',
+  estimasiBiayaMin: '', estimasiBiayaMax: '', status: 'Diterima',
   tanggalMasuk: '',
+}
+
+// Pisahkan string estimasi waktu lama (mis. "1-2 hari") jadi angka + satuan,
+// supaya bisa ditampilkan lagi di 2 input terpisah saat mengedit transaksi lama.
+const pisahEstimasiPengerjaan = (str) => {
+  if (!str) return { angka: '', satuan: 'hari' }
+  const trimmed = str.trim()
+  const cocok = SATUAN_PENGERJAAN_LIST.find((s) =>
+    trimmed.toLowerCase().endsWith(s))
+  if (!cocok) return { angka: trimmed, satuan: 'hari' }
+  return { angka: trimmed.slice(0, trimmed.length - cocok.length).trim(), satuan: cocok }
 }
 
 function WAModal({ judul, pesan, onKirim, onTutup }) {
@@ -178,8 +221,10 @@ export default function Transaksi() {
   const [tokoDefault, setTokoDefault] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [isLokal, setIsLokal] = useState(false)
-  const [filterStatus, setFilterStatus] = useState('Semua')
+  const [filterStatus, setFilterStatus] = useState('Aktif')
   const [filterToko, setFilterToko] = useState('Semua')
+  const [filterBulan, setFilterBulan] = useState(Number(tanggalLokal().slice(5, 7)))
+  const [filterTahun, setFilterTahun] = useState(Number(tanggalLokal().slice(0, 4)))
   const [searchQuery, setSearchQuery] = useState('')
   const [expandId, setExpandId] = useState(null)
   const [waModal, setWaModal] = useState(null)
@@ -228,20 +273,39 @@ export default function Transaksi() {
 
   // Default karyawan yang menginput: CS toko yang sedang aktif kalau ada, kalau
   // tidak ada CS di toko itu, pakai karyawan seadanya (yang pertama di daftar).
+  const hitungKaryawanDefault = (kodeToko) => {
+    const karyawanToko = daftarKaryawan.filter((k) => k.kodeToko === kodeToko)
+    if (karyawanToko.length === 0) return ''
+    const namaKaryawan = (k) => k.namaPanggilan || k.nama
+    const cs = karyawanToko.find((k) => k.jabatan === 'CS')
+    return namaKaryawan(cs || karyawanToko[0])
+  }
+
   // Berhenti menimpa pilihan begitu user memilih karyawan lain secara manual.
   useEffect(() => {
     if (karyawanDipilihManual.current) return
-    const karyawanToko = daftarKaryawan.filter((k) => k.kodeToko === form.kodeToko)
-    if (karyawanToko.length === 0) return
-    const namaKaryawan = (k) => k.namaPanggilan || k.nama
-    const cs = karyawanToko.find((k) => k.jabatan === 'CS')
-    const target = namaKaryawan(cs || karyawanToko[0])
+    const target = hitungKaryawanDefault(form.kodeToko)
+    if (!target) return
     if (form.karyawan !== target) setForm((f) => ({ ...f, karyawan: target }))
   }, [daftarKaryawan, form.kodeToko])
 
+  // Kapital otomatis: field nama dikapitalkan di setiap awal kata (Title
+  // Case), field teks bebas lain cukup huruf pertamanya saja.
+  const capitalizeFirst = (str) => str.charAt(0).toUpperCase() + str.slice(1)
+  const capitalizeWords = (str) => str.replace(/(^|\s)\S/g, (c) => c.toUpperCase())
+  const FIELD_NAMA = ['namaPelanggan']
+  const FIELD_TEKS_BEBAS = [
+    'alamat', 'kecamatan', 'kabupaten', 'merk', 'kerusakan',
+    'riwayatKerusakan', 'riwayatService', 'hasilPengecekan',
+  ]
+
   const handleChange = (e) => {
-    if (e.target.name === 'karyawan') karyawanDipilihManual.current = true
-    setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
+    const { name } = e.target
+    let value = e.target.value
+    if (name === 'karyawan') karyawanDipilihManual.current = true
+    if (FIELD_NAMA.includes(name)) value = capitalizeWords(value)
+    else if (FIELD_TEKS_BEBAS.includes(name)) value = capitalizeFirst(value)
+    setForm((f) => ({ ...f, [name]: value }))
   }
 
   const handleLokal = (checked) => {
@@ -251,28 +315,63 @@ export default function Transaksi() {
       : { ...f, kecamatan: '', kabupaten: '' })
   }
 
-  const generateKodeService = async (kodeToko, tanggalMasuk) => {
+  // Bersihkan nama pelanggan supaya aman dipakai sebagai document ID Firestore
+  // (ID tidak boleh mengandung "/" dan sebaiknya tidak ada spasi ganda, dsb).
+  const sanitizeUntukId = (str) => (str || '')
+    .trim()
+    .replace(/[\/#\[\]]/g, '')
+    .replace(/\s+/g, '')
+
+  const generateKodeService = async (kodeToko, tanggalMasuk, namaPelanggan) => {
     const tglAcuan = tanggalMasuk || tanggalLokal()
     const tgl = tglAcuan.replace(/-/g, '')
+    // Nomor urut diambil dari kodeService yang sudah pernah dipakai untuk
+    // kodeToko+tanggal ini (bukan dihitung ulang dari tanggalMasuk transaksi
+    // yang masih ada) — supaya kalau tanggalMasuk sebuah transaksi lama
+    // diedit/dimundurkan, nomor yang sudah terpakai tidak diberikan lagi ke
+    // transaksi lain (jadi tidak ada kodeService kembar).
+    const prefix = `${kodeToko}-${tgl}-`
     const snapshot = await getDocs(collection(db, 'transaksi'))
-    const hariIni = snapshot.docs.filter((d) => {
-      const data = d.data()
-      return data.kodeToko === kodeToko && data.tanggalMasuk === tglAcuan
+    let nomorTerbesar = 0
+    snapshot.docs.forEach((d) => {
+      const kode = d.data().kodeService || ''
+      if (!kode.startsWith(prefix)) return
+      const angka = parseInt(kode.slice(prefix.length), 10)
+      if (!isNaN(angka) && angka > nomorTerbesar) nomorTerbesar = angka
     })
-    return `${kodeToko}-${tgl}-${String(hariIni.length + 1).padStart(3, '0')}`
+    const nomor = String(nomorTerbesar + 1).padStart(3, '0')
+    return `${kodeToko}-${tgl}-${nomor}-${sanitizeUntukId(namaPelanggan)}`
   }
 
   const tambahTransaksi = async () => {
     if (!form.namaPelanggan || !form.noHp || !form.merk) return
 
+    // Jaga-jaga: kalau karyawan belum sempat terisi otomatis (misalnya form
+    // langsung disimpan sebelum efek auto-pilih selesai jalan), hitung ulang
+    // defaultnya secara langsung di sini supaya "Diinput oleh" tidak kosong.
+    const karyawanTerpilih = form.karyawan || hitungKaryawanDefault(form.kodeToko)
+
+    // Gabungkan lagi jadi 1 string (mis. "1-2 hari") supaya kompatibel dengan
+    // bagian lain (WA, detail garapan) yang menampilkan estimasiPengerjaan
+    // sebagai teks tunggal.
+    const estimasiPengerjaan = form.estimasiPengerjaanAngka
+      ? `${form.estimasiPengerjaanAngka} ${form.estimasiPengerjaanSatuan}`
+      : ''
+    const estimasiBiayaMin = Number(form.estimasiBiayaMin) || 0
+    const estimasiBiayaMax = Number(form.estimasiBiayaMax) || 0
+
     if (editingTrxId) {
-      // Mode edit: cuma perbarui data dasar garapan yang sudah ada, tidak
-      // menyentuh kodeService/status/pembayaran/dsb yang sudah berjalan.
-      await updateDoc(doc(db, 'transaksi', editingTrxId), {
+      // Tanggal Masuk & Nama Pelanggan dikunci begitu transaksi sudah dibuat
+      // (tidak boleh diedit lagi) — inputnya sudah di-disable di form, tapi
+      // dijaga juga di sini supaya nilai asli tetap dipakai apa pun isi form.
+      const trxAsli = daftarTransaksi.find((t) => t.id === editingTrxId)
+      const tanggalMasukBaru = trxAsli?.tanggalMasuk || form.tanggalMasuk || tanggalLokal()
+      const namaPelangganAsli = trxAsli?.namaPelanggan || form.namaPelanggan
+      const dataUpdate = {
         kodeToko: form.kodeToko,
-        karyawan: form.karyawan,
+        karyawan: karyawanTerpilih,
         sapaan: form.sapaan,
-        namaPelanggan: form.namaPelanggan,
+        namaPelanggan: namaPelangganAsli,
         noHp: form.noHp,
         alamat: form.alamat,
         kecamatan: form.kecamatan,
@@ -283,20 +382,46 @@ export default function Transaksi() {
         riwayatKerusakan: form.riwayatKerusakan,
         riwayatService: form.riwayatService,
         hasilPengecekan: form.hasilPengecekan,
-        estimasiPengerjaan: form.estimasiPengerjaan,
-        estimasiBiaya: Number(form.estimasiBiaya) || 0,
-        tanggalMasuk: form.tanggalMasuk || tanggalLokal(),
-      })
+        estimasiPengerjaan,
+        estimasiPengerjaanAngka: form.estimasiPengerjaanAngka,
+        estimasiPengerjaanSatuan: form.estimasiPengerjaanSatuan,
+        estimasiBiaya: estimasiBiayaMin,
+        estimasiBiayaMin,
+        estimasiBiayaMax,
+        tanggalMasuk: tanggalMasukBaru,
+      }
+
+      // Tanggal Masuk sudah dikunci (tidak bisa diedit), jadi kodeService
+      // tidak akan pernah perlu dibuatkan ulang lagi di sini — cukup update
+      // data dasar garapan seperti biasa, tidak menyentuh kodeService/status/
+      // pembayaran/dsb yang sudah berjalan.
+      await updateDoc(doc(db, 'transaksi', editingTrxId), dataUpdate)
     } else {
       const tanggalMasuk = form.tanggalMasuk || tanggalLokal()
-      const kodeService = await generateKodeService(form.kodeToko, tanggalMasuk)
-      await addDoc(collection(db, 'transaksi'), {
+      const kodeService = await generateKodeService(form.kodeToko, tanggalMasuk, form.namaPelanggan)
+
+      // Pakai kodeService sebagai document ID di Firestore (bukan ID acak
+      // otomatis) supaya gampang dicari langsung di Firestore console. Jaga-
+      // jaga kalau ID itu ternyata sudah dipakai (race condition dsb), jangan
+      // sampai menimpa data transaksi lain — tambahkan angka di belakangnya.
+      let idDokumen = kodeService
+      let salt = 1
+      while ((await getDoc(doc(db, 'transaksi', idDokumen))).exists()) {
+        salt++
+        idDokumen = `${kodeService}-${salt}`
+      }
+
+      await setDoc(doc(db, 'transaksi', idDokumen), {
         ...form,
+        karyawan: karyawanTerpilih,
         kodeService,
         tanggalMasuk,
         tanggalDone: '', tanggalDiambil: '',
         bayarCash: 0, nominalTF: 0, bayarVia: '',
-        estimasiBiaya: Number(form.estimasiBiaya) || 0,
+        estimasiPengerjaan,
+        estimasiBiaya: estimasiBiayaMin,
+        estimasiBiayaMin,
+        estimasiBiayaMax,
       })
     }
 
@@ -310,6 +435,12 @@ export default function Transaksi() {
 
   const mulaiEditTrx = (trx) => {
     karyawanDipilihManual.current = true
+    // Data lama cuma punya estimasiPengerjaan sebagai 1 string gabungan
+    // (mis. "1-2 hari") — kalau field angka/satuan yang baru belum ada,
+    // pisahkan dulu dari string lama itu.
+    const { angka: estAngka, satuan: estSatuan } = (trx.estimasiPengerjaanAngka || trx.estimasiPengerjaanSatuan)
+      ? { angka: trx.estimasiPengerjaanAngka || '', satuan: trx.estimasiPengerjaanSatuan || 'hari' }
+      : pisahEstimasiPengerjaan(trx.estimasiPengerjaan)
     setForm({
       kodeToko: trx.kodeToko || '',
       karyawan: trx.karyawan || '',
@@ -325,14 +456,28 @@ export default function Transaksi() {
       riwayatKerusakan: trx.riwayatKerusakan || '',
       riwayatService: trx.riwayatService || '',
       hasilPengecekan: trx.hasilPengecekan || '',
-      estimasiPengerjaan: trx.estimasiPengerjaan || '',
-      estimasiBiaya: trx.estimasiBiaya || '',
+      estimasiPengerjaanAngka: estAngka,
+      estimasiPengerjaanSatuan: estSatuan,
+      estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
+      estimasiBiayaMax: trx.estimasiBiayaMax || '',
       status: trx.status,
       tanggalMasuk: trx.tanggalMasuk || tanggalLokal(),
     })
     setIsLokal(trx.kecamatan === 'Mranggen' && trx.kabupaten === 'Demak')
     setEditingTrxId(trx.id)
     setShowForm(true)
+  }
+
+  // Sementara untuk percobaan: tombol hapus cepat langsung di kartu garapan.
+  const hapusTransaksi = async (trx) => {
+    const yakin = window.confirm(`Hapus transaksi "${trx.namaPelanggan}" (${trx.kodeService})? Data ini tidak bisa dikembalikan.`)
+    if (!yakin) return
+    try {
+      await deleteDoc(doc(db, 'transaksi', trx.id))
+    } catch (err) {
+      console.error('Gagal menghapus transaksi:', err)
+      alert('Gagal menghapus transaksi: ' + (err?.message || err))
+    }
   }
 
   const batalForm = () => {
@@ -466,42 +611,217 @@ export default function Transaksi() {
     return { label: `DP Sisa ${formatRp(sisa)}`, color: 'text-orange-500' }
   }
 
-  // Kelompok urutan kartu: Diterima & Masih Proses dulu, lalu Selesai (Blm
-  // Diambil), lalu Batal (Blm Diambil) — status lain menyusul di belakang
-  // dengan urutan aslinya (dari query, tanggalMasuk terbaru dulu). Di dalam
-  // masing-masing kelompok, urutkan berdasarkan tanggal masuk (paling lama dulu).
-  const KELOMPOK_URUTAN = [
-    ['Diterima', 'Masih Proses'],
-    ['Selesai (Blm Diambil)'],
-    ['Batal (Blm Diambil)'],
-  ]
-  const kelompokKe = (status) => {
-    const idx = KELOMPOK_URUTAN.findIndex((grup) => grup.includes(status))
-    return idx === -1 ? KELOMPOK_URUTAN.length : idx
+  // Kelompok urutan kartu untuk status "lainnya" (bukan default Aktif, bukan
+  // Selesai/Batal arsip): status lain menyusul di belakang dengan urutan
+  // aslinya (dari query, tanggalMasuk terbaru dulu). Diurutkan berdasarkan
+  // tanggal masuk (paling lama dulu) untuk status yang lagi berjalan.
+  const cocokDasar = (t) => {
+    const cocokToko = filterToko === 'Semua' || t.kodeToko === filterToko
+    const q = searchQuery.toLowerCase()
+    const cocokSearch = !q || [t.namaPelanggan, t.noHp, t.kodeService, t.merk, t.kerusakan]
+      .some((v) => v?.toLowerCase().includes(q))
+    return cocokToko && cocokSearch
   }
 
-  const filtered = daftarTransaksi
+  const urutTanggalMasuk = (list) => [...list].sort((a, b) =>
+    (a.tanggalMasuk || '').localeCompare(b.tanggalMasuk || ''))
+
+  const cocokBulanTahun = (t) => {
+    const tgl = t.tanggalDiambil || t.tanggalDone || t.tanggalMasuk
+    if (!tgl) return false
+    const [y, m] = tgl.split('-')
+    return Number(y) === filterTahun && Number(m) === filterBulan
+  }
+
+  // Mode default "Aktif": dikelompokkan per KELOMPOK_AKTIF, dipisah garis.
+  const kelompokAktif = filterStatus === 'Aktif'
+    ? KELOMPOK_AKTIF.map((grup) =>
+        urutTanggalMasuk(daftarTransaksi.filter((t) =>
+          grup.includes(t.status) && cocokDasar(t))))
+    : null
+
+  // Mode status lain (termasuk Selesai/Batal arsip yang wajib pilih bulan &
+  // tahun dulu, dan status individual lainnya seperti Diterima/Diambil).
+  const filtered = filterStatus === 'Aktif' ? [] : daftarTransaksi
     .filter((t) => {
-      const cocokStatus = filterStatus === 'Semua' || t.status === filterStatus
-      const cocokToko = filterToko === 'Semua' || t.kodeToko === filterToko
-      const q = searchQuery.toLowerCase()
-      const cocokSearch = !q || [t.namaPelanggan, t.noHp, t.kodeService, t.merk, t.kerusakan]
-        .some((v) => v?.toLowerCase().includes(q))
-      return cocokStatus && cocokToko && cocokSearch
+      if (t.status !== filterStatus) return false
+      if (!cocokDasar(t)) return false
+      if (STATUS_BUTUH_BULAN_TAHUN.includes(filterStatus) && !cocokBulanTahun(t)) return false
+      return true
     })
-    .map((t, i) => ({ t, i }))
-    .sort((a, b) => {
-      const ka = kelompokKe(a.t.status)
-      const kb = kelompokKe(b.t.status)
-      if (ka !== kb) return ka - kb
-      if (ka < KELOMPOK_URUTAN.length) {
-        return (a.t.tanggalMasuk || '').localeCompare(b.t.tanggalMasuk || '')
-      }
-      return a.i - b.i
-    })
-    .map(({ t }) => t)
+    .sort((a, b) => (b.tanggalMasuk || '').localeCompare(a.tanggalMasuk || ''))
 
   const isRoleToko = user?.role === 'toko'
+
+  const renderKartu = (trx) => {
+          const ringkasan = ringkasanPekerjaan[trx.id]
+          const bayar = statusBayarLabel(trx, ringkasan)
+          const isExpand = expandId === trx.id
+          const belumTuntas = !STATUS_SELESAI.includes(trx.status)
+          const lamaHari = belumTuntas ? hariSejakMasuk(trx.tanggalMasuk) : null
+
+          return (
+            <div key={trx.id} className={`bg-white shadow-sm rounded-lg overflow-hidden border-l-4 flex flex-col ${
+              ringkasan?.adaRejected ? 'border-red-400' :
+              ringkasan?.adaMenunggu ? 'border-yellow-400' :
+              trx.status === 'Klaim Garansi' ? 'border-purple-400' :
+              'border-transparent'
+            }`}>
+              {ringkasan?.adaRejected && (
+                <div className="bg-red-500 text-white text-xs font-bold px-3 py-1 flex items-center gap-1">
+                  ⚠ Ada TF yang DITOLAK — cek Edit Eksekusi
+                </div>
+              )}
+              <div className="px-4 py-3 flex flex-col flex-1">
+
+                {/* Nama + Status */}
+                <div className="flex justify-between items-start mb-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-sm">{trx.namaPelanggan}</span>
+                    <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
+                      {trx.status}
+                    </span>
+                    <button onClick={() => mulaiEditTrx(trx)}
+                      className="text-[10px] text-blue-500 hover:text-blue-700" title="Edit info dasar">
+                      ✏️
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0 ml-1">
+                    <span className="text-xs text-gray-500 font-semibold">{trx.kodeService}</span>
+                    <button onClick={() => hapusTransaksi(trx)}
+                      title="Hapus transaksi (percobaan sementara)"
+                      className="text-gray-300 hover:text-red-500 hover:bg-red-50 rounded w-4 h-4 flex items-center justify-center text-xs leading-none">
+                      ×
+                    </button>
+                  </div>
+                </div>
+
+                {/* Alamat */}
+                {(trx.alamat || trx.kecamatan || trx.kabupaten) && (
+                  <div className="text-xs text-gray-400 mb-1">
+                    {[trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')}
+                  </div>
+                )}
+
+
+                {/* Badge alert */}
+                {ringkasan?.adaRejected && (
+                  <div className="flex gap-1 mb-1 flex-wrap">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">⚠ TF Rejected</span>
+                  </div>
+                )}
+
+                {/* Merk + Kendala */}
+                <div className="text-xs mb-2">
+                  <span className="font-medium text-gray-700">{trx.merk}</span>
+                  <span className="text-gray-500"> • {trx.kerusakan}</span>
+                </div>
+
+                {/* Expand */}
+                <button onClick={() => setExpandId(isExpand ? null : trx.id)}
+                  className="text-xs text-blue-500 hover:text-blue-700 mb-2 text-left">
+                  {isExpand ? '▲ Tutup Rincian' : '▼ Lihat Rincian'}
+                </button>
+
+                {isExpand && (
+                  <div className="border-t pt-2 mb-2 flex flex-col gap-2">
+                    <div className="text-xs text-gray-400">
+                      {trx.noHp} • {trx.tanggalMasuk}
+                    </div>
+                    {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan ||
+                      trx.estimasiPengerjaan || formatEstimasiBiaya(trx)) && (
+                      <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
+                        {trx.riwayatKerusakan && <p>⚡ {trx.riwayatKerusakan}</p>}
+                        {trx.riwayatService && <p>🔩 {trx.riwayatService}</p>}
+                        {trx.hasilPengecekan && <p>🔍 {trx.hasilPengecekan}</p>}
+                        {trx.estimasiPengerjaan && <p>⏱ {trx.estimasiPengerjaan}</p>}
+                        {formatEstimasiBiaya(trx) && <p>💰 Est: {formatEstimasiBiaya(trx)}</p>}
+                      </div>
+                    )}
+                    {ringkasan?.pekerjaan?.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        {ringkasan.pekerjaan.map((p) => (
+                          <div key={p.id} className={`bg-gray-50 rounded p-2 text-xs border-l-2 ${
+                            p.statusApproval === 'Rejected' ? 'border-l-red-400' :
+                            (p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval') ? 'border-l-yellow-400' : 'border-l-transparent'
+                          }`}>
+                            <div className="flex justify-between items-start mb-1">
+                              <div>
+                                <p className="font-semibold">{p.subKategori || p.kategori}</p>
+                                <p className="text-gray-400">{p.kategori} • {p.teknisi}</p>
+                                {p.rincian && <p className="text-gray-400">{p.rincian}</p>}
+                                {p.garansi && <p className="text-gray-500">Garansi: {p.garansi}</p>}
+                              </div>
+                              <div className="text-right shrink-0 ml-2">
+                                <p className="font-bold">{formatRp(p.biayaDeal)}</p>
+                                <p className="text-green-600">{formatRp(p.margin)}</p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 items-center border-t border-gray-200 pt-1">
+                              <span className={p.modalTF > 0 ? 'text-orange-600' : 'text-gray-400'}>
+                                TF: {formatRp(p.modalTF || 0)}{p.tanggalTF && ` (${p.tanggalTF})`}
+                              </span>
+                              <span className={p.modalCash > 0 ? 'text-orange-600' : 'text-gray-400'}>
+                                Cash: {formatRp(p.modalCash || 0)}
+                              </span>
+                              {(!p.modalTF || p.modalTF === 0) && (!p.modalCash || p.modalCash === 0) && (
+                                <span className="text-gray-400 italic">Tidak ada modal</span>
+                              )}
+                              {p.modalTF > 0 && (
+                                <span className={`px-1.5 py-0.5 rounded-full font-medium ${approvalColor[p.statusApproval] || approvalColor['Menunggu Approval']}`}>
+                                  {p.statusApproval || 'Menunggu Approval'}
+                                </span>
+                              )}
+                              {p.statusApproval === 'Rejected' && p.alasanReject && (
+                                <span className="text-red-600">— {p.alasanReject}</span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Tombol aksi — selalu di bawah */}
+                <div className="border-t pt-2 mt-auto flex flex-col gap-1.5">
+                  {(belumTuntas && lamaHari !== null) || (!ringkasan?.adaRejected && ringkasan?.adaMenunggu) || bayar ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {belumTuntas && lamaHari !== null && (
+                        <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                          lamaHari >= 7 ? 'bg-red-100 text-red-700' :
+                          lamaHari >= 3 ? 'bg-yellow-100 text-yellow-700' :
+                          'bg-gray-100 text-gray-500'
+                        }`}>
+                          ⏳ {lamaHari <= 0 ? 'Baru masuk hari ini' : `Sudah ${lamaHari} hari sejak masuk`}
+                        </span>
+                      )}
+                      {!ringkasan?.adaRejected && ringkasan?.adaMenunggu && (
+                        <span className="text-xs px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">⏳ TF Menunggu</span>
+                      )}
+                      {bayar && (
+                        <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                          bayar.label === 'LUNAS' ? 'bg-gray-100 text-gray-500' :
+                          bayar.label === 'Belum Bayar' ? 'bg-red-100 text-red-700' :
+                          'bg-orange-100 text-orange-700'
+                        }`}>
+                          💰 {bayar.label}
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
+                  <div className="border-t pt-1.5 flex justify-between items-center">
+                    <span className="text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
+                    <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
+                      className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
+                      🛠️ Edit Eksekusi
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+  }
 
   return (
     <div className="p-4 max-w-screen-2xl mx-auto">
@@ -561,7 +881,9 @@ export default function Transaksi() {
                 <label className="text-xs text-gray-500 mb-1 block">Tanggal Masuk</label>
                 <input name="tanggalMasuk" type="date"
                   value={form.tanggalMasuk} onChange={handleChange}
-                  className="border rounded px-2 py-1.5 w-full text-sm" />
+                  disabled={!!editingTrxId}
+                  title={editingTrxId ? 'Tanggal Masuk tidak bisa diubah setelah transaksi dibuat' : ''}
+                  className={`border rounded px-2 py-1.5 w-full text-sm ${editingTrxId ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`} />
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -575,7 +897,9 @@ export default function Transaksi() {
                   </select>
                   <input name="namaPelanggan" type="text" placeholder="Nama"
                     value={form.namaPelanggan} onChange={handleChange}
-                    className="border rounded px-2 py-1.5 w-full text-sm" />
+                    disabled={!!editingTrxId}
+                    title={editingTrxId ? 'Nama Pelanggan tidak bisa diubah setelah transaksi dibuat' : ''}
+                    className={`border rounded px-2 py-1.5 w-full text-sm ${editingTrxId ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`} />
                 </div>
               </div>
               <div>
@@ -653,19 +977,32 @@ export default function Transaksi() {
                   rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
               </div>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div className="flex flex-wrap gap-4">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Est. Pengerjaan</label>
-                <input name="estimasiPengerjaan" type="text" placeholder="1-2 hari"
-                  value={form.estimasiPengerjaan} onChange={handleChange}
-                  className="border rounded px-2 py-1.5 w-full text-sm" />
+                <div className="flex gap-1">
+                  <input name="estimasiPengerjaanAngka" type="text" placeholder="1-2"
+                    value={form.estimasiPengerjaanAngka} onChange={handleChange}
+                    className="border rounded px-2 py-1.5 w-14 shrink-0 text-sm" />
+                  <select name="estimasiPengerjaanSatuan" value={form.estimasiPengerjaanSatuan}
+                    onChange={handleChange} className="border rounded px-1 py-1.5 text-sm shrink-0 w-24">
+                    {SATUAN_PENGERJAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Est. Biaya (Rp)</label>
-                <input type="text" placeholder="250.000"
-                  value={formatAngka(form.estimasiBiaya)}
-                  onChange={(e) => setForm((f) => ({ ...f, estimasiBiaya: parseAngka(e.target.value) }))}
-                  className="border rounded px-2 py-1.5 w-full text-sm" />
+                <div className="flex gap-1 items-center">
+                  <input type="text" placeholder="200.000"
+                    value={formatAngka(form.estimasiBiayaMin)}
+                    onChange={(e) => setForm((f) => ({ ...f, estimasiBiayaMin: parseAngka(e.target.value) }))}
+                    className="border rounded px-2 py-1.5 w-32 text-sm" />
+                  <span className="text-gray-400 text-xs shrink-0">-</span>
+                  <input type="text" placeholder="300.000"
+                    value={formatAngka(form.estimasiBiayaMax)}
+                    onChange={(e) => setForm((f) => ({ ...f, estimasiBiayaMax: parseAngka(e.target.value) }))}
+                    className="border rounded px-2 py-1.5 w-32 text-sm" />
+                </div>
               </div>
             </div>
             <button onClick={tambahTransaksi}
@@ -693,188 +1030,57 @@ export default function Transaksi() {
         )}
         <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
           className="border rounded px-3 py-1.5 text-sm">
-          <option value="Semua">Semua Status</option>
-          {statusList.map((s) => <option key={s} value={s}>{s}</option>)}
+          <option value="Aktif">Aktif (Default)</option>
+          {statusList
+            .filter((s) => !STATUS_AKTIF_DEFAULT.includes(s))
+            .map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <span className="text-xs text-gray-400 self-center">{filtered.length} transaksi</span>
+        {STATUS_BUTUH_BULAN_TAHUN.includes(filterStatus) && (
+          <>
+            <select value={filterBulan} onChange={(e) => setFilterBulan(Number(e.target.value))}
+              className="border rounded px-3 py-1.5 text-sm">
+              {BULAN_LIST.map((nama, i) => <option key={nama} value={i + 1}>{nama}</option>)}
+            </select>
+            <select value={filterTahun} onChange={(e) => setFilterTahun(Number(e.target.value))}
+              className="border rounded px-3 py-1.5 text-sm">
+              {Array.from({ length: 6 }, (_, i) => Number(tanggalLokal().slice(0, 4)) - i)
+                .map((th) => <option key={th} value={th}>{th}</option>)}
+            </select>
+          </>
+        )}
+        <span className="text-xs text-gray-400 self-center">
+          {filterStatus === 'Aktif'
+            ? kelompokAktif.reduce((total, grup) => total + grup.length, 0)
+            : filtered.length} transaksi
+        </span>
       </div>
 
       {/* Daftar Transaksi — lebar kartu pakem 370px, jumlah kolom menyesuaikan lebar layar */}
-      <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 500px)' }}>
-        {filtered.length === 0 ? (
-          <div className="col-span-full bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
+      {filterStatus === 'Aktif' ? (
+        kelompokAktif.every((grup) => grup.length === 0) ? (
+          <div className="bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
             Belum ada transaksi.
           </div>
         ) : (
-          filtered.map((trx) => {
-            const ringkasan = ringkasanPekerjaan[trx.id]
-            const bayar = statusBayarLabel(trx, ringkasan)
-            const isExpand = expandId === trx.id
-            const belumTuntas = !STATUS_SELESAI.includes(trx.status)
-            const lamaHari = belumTuntas ? hariSejakMasuk(trx.tanggalMasuk) : null
-
-            return (
-              <div key={trx.id} className={`bg-white shadow-sm rounded-lg overflow-hidden border-l-4 flex flex-col ${
-                ringkasan?.adaRejected ? 'border-red-400' :
-                ringkasan?.adaMenunggu ? 'border-yellow-400' :
-                trx.status === 'Klaim Garansi' ? 'border-purple-400' :
-                'border-transparent'
-              }`}>
-                {ringkasan?.adaRejected && (
-                  <div className="bg-red-500 text-white text-xs font-bold px-3 py-1 flex items-center gap-1">
-                    ⚠ Ada TF yang DITOLAK — cek Edit Eksekusi
-                  </div>
-                )}
-                <div className="px-4 py-3 flex flex-col flex-1">
-
-                  {/* Nama + Status */}
-                  <div className="flex justify-between items-start mb-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-sm">{trx.namaPelanggan}</span>
-                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
-                        {trx.status}
-                      </span>
-                      <button onClick={() => mulaiEditTrx(trx)}
-                        className="text-[10px] text-blue-500 hover:text-blue-700" title="Edit info dasar">
-                        ✏️
-                      </button>
-                    </div>
-                    <span className="text-xs text-gray-500 font-semibold shrink-0 ml-1">{trx.kodeToko}</span>
-                  </div>
-
-                  {/* Diinput oleh */}
-                  {trx.karyawan && (
-                    <div className="text-xs text-gray-500 mb-1">
-                      👤 {trx.karyawan}
-                    </div>
-                  )}
-
-                  {/* Badge alert */}
-                  {ringkasan?.adaRejected && (
-                    <div className="flex gap-1 mb-1 flex-wrap">
-                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-medium">⚠ TF Rejected</span>
-                    </div>
-                  )}
-
-                  {/* Merk + Kendala */}
-                  <div className="text-xs mb-2">
-                    <span className="font-medium text-gray-700">{trx.merk}</span>
-                    <span className="text-gray-500"> • {trx.kerusakan}</span>
-                  </div>
-
-                  {/* Expand */}
-                  <button onClick={() => setExpandId(isExpand ? null : trx.id)}
-                    className="text-xs text-blue-500 hover:text-blue-700 mb-2 text-left">
-                    {isExpand ? '▲ Tutup Rincian' : '▼ Lihat Rincian'}
-                  </button>
-
-                  {isExpand && (
-                    <div className="border-t pt-2 mb-2 flex flex-col gap-2">
-                      <div className="text-xs text-gray-400">
-                        {trx.kodeService} • {trx.tanggalMasuk}
-                      </div>
-                      <div className="text-xs text-gray-400">
-                        {trx.noHp}{trx.alamat && ` • ${trx.alamat}`}
-                      </div>
-                      {(trx.kecamatan || trx.kabupaten) && (
-                        <div className="text-xs text-gray-400">
-                          {[trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')}
-                        </div>
-                      )}
-                      {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan) && (
-                        <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
-                          {trx.riwayatKerusakan && <p>⚡ {trx.riwayatKerusakan}</p>}
-                          {trx.riwayatService && <p>🔩 {trx.riwayatService}</p>}
-                          {trx.hasilPengecekan && <p>🔍 {trx.hasilPengecekan}</p>}
-                          {trx.estimasiPengerjaan && <p>⏱ {trx.estimasiPengerjaan}</p>}
-                          {trx.estimasiBiaya > 0 && <p>💰 Est: {formatRp(trx.estimasiBiaya)}</p>}
-                        </div>
-                      )}
-                      {ringkasan?.pekerjaan?.length > 0 && (
-                        <div className="flex flex-col gap-1">
-                          {ringkasan.pekerjaan.map((p) => (
-                            <div key={p.id} className={`bg-gray-50 rounded p-2 text-xs border-l-2 ${
-                              p.statusApproval === 'Rejected' ? 'border-l-red-400' :
-                              (p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval') ? 'border-l-yellow-400' : 'border-l-transparent'
-                            }`}>
-                              <div className="flex justify-between items-start mb-1">
-                                <div>
-                                  <p className="font-semibold">{p.subKategori || p.kategori}</p>
-                                  <p className="text-gray-400">{p.kategori} • {p.teknisi}</p>
-                                  {p.rincian && <p className="text-gray-400">{p.rincian}</p>}
-                                  {p.garansi && <p className="text-gray-500">Garansi: {p.garansi}</p>}
-                                </div>
-                                <div className="text-right shrink-0 ml-2">
-                                  <p className="font-bold">{formatRp(p.biayaDeal)}</p>
-                                  <p className="text-green-600">{formatRp(p.margin)}</p>
-                                </div>
-                              </div>
-                              <div className="flex flex-wrap gap-1.5 items-center border-t border-gray-200 pt-1">
-                                <span className={p.modalTF > 0 ? 'text-orange-600' : 'text-gray-400'}>
-                                  TF: {formatRp(p.modalTF || 0)}{p.tanggalTF && ` (${p.tanggalTF})`}
-                                </span>
-                                <span className={p.modalCash > 0 ? 'text-orange-600' : 'text-gray-400'}>
-                                  Cash: {formatRp(p.modalCash || 0)}
-                                </span>
-                                {(!p.modalTF || p.modalTF === 0) && (!p.modalCash || p.modalCash === 0) && (
-                                  <span className="text-gray-400 italic">Tidak ada modal</span>
-                                )}
-                                {p.modalTF > 0 && (
-                                  <span className={`px-1.5 py-0.5 rounded-full font-medium ${approvalColor[p.statusApproval] || approvalColor['Menunggu Approval']}`}>
-                                    {p.statusApproval || 'Menunggu Approval'}
-                                  </span>
-                                )}
-                                {p.statusApproval === 'Rejected' && p.alasanReject && (
-                                  <span className="text-red-600">— {p.alasanReject}</span>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Tombol aksi — selalu di bawah */}
-                  <div className="border-t pt-2 mt-auto flex flex-col gap-1.5">
-                    {(belumTuntas && lamaHari !== null) || (!ringkasan?.adaRejected && ringkasan?.adaMenunggu) || bayar ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {belumTuntas && lamaHari !== null && (
-                          <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
-                            lamaHari >= 7 ? 'bg-red-100 text-red-700' :
-                            lamaHari >= 3 ? 'bg-yellow-100 text-yellow-700' :
-                            'bg-gray-100 text-gray-500'
-                          }`}>
-                            ⏳ {lamaHari <= 0 ? 'Baru masuk hari ini' : `Sudah ${lamaHari} hari sejak masuk`}
-                          </span>
-                        )}
-                        {!ringkasan?.adaRejected && ringkasan?.adaMenunggu && (
-                          <span className="text-xs px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700 font-medium">⏳ TF Menunggu</span>
-                        )}
-                        {bayar && (
-                          <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
-                            bayar.label === 'LUNAS' ? 'bg-gray-100 text-gray-500' :
-                            bayar.label === 'Belum Bayar' ? 'bg-red-100 text-red-700' :
-                            'bg-orange-100 text-orange-700'
-                          }`}>
-                            💰 {bayar.label}
-                          </span>
-                        )}
-                      </div>
-                    ) : null}
-                    <div className="border-t pt-1.5 flex justify-end">
-                      <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
-                        className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
-                        🛠️ Edit Eksekusi
-                      </button>
-                    </div>
-                  </div>
-                </div>
+          kelompokAktif.map((grup, idx) => grup.length === 0 ? null : (
+            <div key={idx} className={idx > 0 ? 'border-t mt-4 pt-4' : ''}>
+              <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 480px)' }}>
+                {grup.map(renderKartu)}
               </div>
-            )
-          })
-        )}
-      </div>
+            </div>
+          ))
+        )
+      ) : (
+        <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 480px)' }}>
+          {filtered.length === 0 ? (
+            <div className="col-span-full bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
+              Belum ada transaksi.
+            </div>
+          ) : (
+            filtered.map(renderKartu)
+          )}
+        </div>
+      )}
     </div>
   )
 }

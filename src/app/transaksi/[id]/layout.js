@@ -13,6 +13,15 @@ import {
 } from '@/lib/notaPDF'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+// Tampilkan estimasi biaya sebagai rentang kalau min & max beda, kalau tidak
+// (atau data lama yang cuma punya 1 nilai) tampilkan sebagai angka tunggal.
+const formatEstimasiBiaya = (trx) => {
+  const min = trx.estimasiBiayaMin || trx.estimasiBiaya || 0
+  const max = trx.estimasiBiayaMax || 0
+  if (!min && !max) return null
+  if (max && max !== min) return `${formatRp(min)} - ${formatRp(max)}`
+  return formatRp(min || max)
+}
 const formatAngka = (nilai) => {
   if (!nilai && nilai !== 0) return ''
   return Number(nilai.toString().replace(/\D/g, '')).toLocaleString('id-ID')
@@ -599,7 +608,7 @@ export default function TransaksiLayout() {
         `Detail service:`, `- No. Service : ${trx.kodeService}`,
         `- Perangkat   : ${trx.merk}`, `- Keluhan     : ${trx.kerusakan}`,]
       if (trx.estimasiPengerjaan) baris.push(`- Est. Waktu  : ${trx.estimasiPengerjaan}`)
-      if (trx.estimasiBiaya > 0) baris.push(`- Est. Biaya  : ${formatRp(trx.estimasiBiaya)}`)
+      if (formatEstimasiBiaya(trx)) baris.push(`- Est. Biaya  : ${formatEstimasiBiaya(trx)}`)
       baris.push(``, `Pantau status: https://massiveindonesia.com/cek-status-service/?nomor=${trx.kodeService}`)
       baris.push(``, `Kami akan hubungi Kakak jika ada perkembangan. Terima kasih!`)
       pesan = baris.join('\n')
@@ -931,7 +940,7 @@ export default function TransaksiLayout() {
               {transaksi.riwayatService && <p>🔩 {transaksi.riwayatService}</p>}
               {transaksi.hasilPengecekan && <p>🔍 {transaksi.hasilPengecekan}</p>}
               {transaksi.estimasiPengerjaan && <p>⏱ {transaksi.estimasiPengerjaan}</p>}
-              {transaksi.estimasiBiaya > 0 && <p>💰 Est: {formatRp(transaksi.estimasiBiaya)}</p>}
+              {formatEstimasiBiaya(transaksi) && <p>💰 Est: {formatEstimasiBiaya(transaksi)}</p>}
             </div>
           )}
 
