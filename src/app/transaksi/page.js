@@ -35,7 +35,6 @@ const KELOMPOK_AKTIF = [
   ['Diterima'],
   ['Masih Proses', 'Klaim Garansi'],
   ['Pending (Mitra)', 'Pending (User)'],
-  ['Selesai (Blm Diambil)'],
 ]
 const STATUS_AKTIF_DEFAULT = KELOMPOK_AKTIF.flat()
 
@@ -246,7 +245,17 @@ export default function Transaksi() {
   const [expandId, setExpandId] = useState(null)
   const [waModal, setWaModal] = useState(null)
   const [editingTrxId, setEditingTrxId] = useState(null)
+  const [grupTersembunyi, setGrupTersembunyi] = useState(() => new Set())
   const karyawanDipilihManual = useRef(false)
+
+  const toggleGrupTersembunyi = (idx) => {
+    setGrupTersembunyi((prev) => {
+      const next = new Set(prev)
+      if (next.has(idx)) next.delete(idx)
+      else next.add(idx)
+      return next
+    })
+  }
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
@@ -646,7 +655,12 @@ export default function Transaksi() {
     if (!ringkasan || ringkasan.jumlah === 0) return null
     const totalBayar = (trx.bayarCash || 0) + (trx.nominalTF || 0)
     const sisa = ringkasan.totalBiaya - totalBayar
-    if (sisa <= 0) return { label: 'LUNAS', color: 'text-green-600 font-bold' }
+    if (sisa <= 0) {
+      // Belum ada pembayaran/biaya sama sekali (0 vs 0) belum tentu berarti
+      // "LUNAS" — kecuali garapannya memang sudah berstatus Selesai.
+      if (totalBayar === 0 && ringkasan.totalBiaya === 0 && trx.status !== 'Selesai') return null
+      return { label: 'LUNAS', color: 'text-green-600 font-bold' }
+    }
     if (totalBayar === 0) return { label: 'Belum Bayar', color: 'text-red-500' }
     return { label: `DP Sisa ${formatRp(sisa)}`, color: 'text-orange-500' }
   }
@@ -1103,10 +1117,23 @@ export default function Transaksi() {
           </div>
         ) : (
           kelompokAktif.map((grup, idx) => grup.length === 0 ? null : (
-            <div key={idx} className={idx > 0 ? 'border-t mt-4 pt-4' : ''}>
-              <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 480px)' }}>
-                {grup.map(renderKartu)}
-              </div>
+            <div key={idx} className={idx > 0 ? 'mt-4' : ''}>
+              {idx > 0 && (
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="flex-1 border-t" />
+                  <button
+                    onClick={() => toggleGrupTersembunyi(idx)}
+                    className="text-xs text-gray-400 hover:text-gray-600 shrink-0 px-1"
+                  >
+                    {grupTersembunyi.has(idx) ? '˅' : '˄'}
+                  </button>
+                </div>
+              )}
+              {!grupTersembunyi.has(idx) && (
+                <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 480px)' }}>
+                  {grup.map(renderKartu)}
+                </div>
+              )}
             </div>
           ))
         )
