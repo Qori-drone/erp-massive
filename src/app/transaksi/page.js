@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { db } from '@/lib/firebase'
 import {
   collection,
+  collectionGroup,
   onSnapshot,
   doc,
   updateDoc,
@@ -99,6 +100,21 @@ const hariSejakMasuk = (tanggalMasuk) => {
   const msIni = new Date(tanggalLokal() + 'T00:00:00').getTime()
   if (isNaN(msMasuk)) return null
   return Math.round((msIni - msMasuk) / (1000 * 60 * 60 * 24))
+}
+
+// Ubah total hari jadi "X tahun Y bulan Z hari" (bagian yang 0 tidak ditampilkan)
+// supaya tidak sekadar angka mentah untuk garapan yang sudah lama menggantung.
+const formatLamaHari = (totalHari) => {
+  if (totalHari <= 0) return 'Baru masuk hari ini'
+  const tahun = Math.floor(totalHari / 365)
+  const sisaSetelahTahun = totalHari % 365
+  const bulan = Math.floor(sisaSetelahTahun / 30)
+  const hari = sisaSetelahTahun % 30
+  const bagian = []
+  if (tahun > 0) bagian.push(`${tahun} tahun`)
+  if (bulan > 0) bagian.push(`${bulan} bulan`)
+  if (hari > 0 || bagian.length === 0) bagian.push(`${hari} hari`)
+  return `Sudah ${bagian.join(' ')} sejak masuk`
 }
 
 const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
@@ -215,6 +231,7 @@ export default function Transaksi() {
   const { user } = useAuth()
   const [daftarTransaksi, setDaftarTransaksi] = useState([])
   const [ringkasanPekerjaan, setRingkasanPekerjaan] = useState({})
+  const [semuaPekerjaanPerTrx, setSemuaPekerjaanPerTrx] = useState({})
   const [daftarToko, setDaftarToko] = useState([])
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [form, setForm] = useState(() => ({ ...formKosong, tanggalMasuk: tanggalLokal() }))
@@ -249,27 +266,50 @@ export default function Transaksi() {
 
     const unsubTransaksi = onSnapshot(
       query(collection(db, 'transaksi'), orderBy('tanggalMasuk', 'desc')),
-      async (snapshot) => {
+      (snapshot) => {
         const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
         setDaftarTransaksi(data)
-        const ringkasan = {}
-        await Promise.all(data.map(async (trx) => {
-          const snap = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
-          const pekerjaan = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
-          ringkasan[trx.id] = {
-            jumlah: pekerjaan.length,
-            totalBiaya: pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0),
-            totalMargin: pekerjaan.reduce((s, p) => s + (p.margin || 0), 0),
-            adaRejected: pekerjaan.some((p) => p.statusApproval === 'Rejected'),
-            adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
-            pekerjaan,
-          }
-        }))
-        setRingkasanPekerjaan(ringkasan)
       }
     )
-    return () => { unsubToko(); unsubKaryawan(); unsubTransaksi() }
+
+    // Satu listener untuk SEMUA subcollection pekerjaan sekaligus (collectionGroup),
+    // bukan satu getDocs terpisah per transaksi — supaya tidak menembak ratusan/ribuan
+    // request paralel ke Firestore sekaligus (pernah bikin error "Too many outstanding
+    // requests" begitu jumlah transaksi sudah ribuan).
+    const unsubPekerjaan = onSnapshot(
+      collectionGroup(db, 'pekerjaan'),
+      (snapshot) => {
+        const perTrx = {}
+        snapshot.docs.forEach((d) => {
+          const trxId = d.ref.parent.parent?.id
+          if (!trxId) return
+          if (!perTrx[trxId]) perTrx[trxId] = []
+          perTrx[trxId].push({ id: d.id, ...d.data() })
+        })
+        setSemuaPekerjaanPerTrx(perTrx)
+      }
+    )
+
+    return () => { unsubToko(); unsubKaryawan(); unsubTransaksi(); unsubPekerjaan() }
   }, [user])
+
+  // Susun ringkasan per transaksi dari data mentah pekerjaan (dihitung ulang
+  // di klien, tidak butuh request tambahan ke Firestore).
+  useEffect(() => {
+    const ringkasan = {}
+    daftarTransaksi.forEach((trx) => {
+      const pekerjaan = semuaPekerjaanPerTrx[trx.id] || []
+      ringkasan[trx.id] = {
+        jumlah: pekerjaan.length,
+        totalBiaya: pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0),
+        totalMargin: pekerjaan.reduce((s, p) => s + (p.margin || 0), 0),
+        adaRejected: pekerjaan.some((p) => p.statusApproval === 'Rejected'),
+        adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
+        pekerjaan,
+      }
+    })
+    setRingkasanPekerjaan(ringkasan)
+  }, [daftarTransaksi, semuaPekerjaanPerTrx])
 
   // Default karyawan yang menginput: CS toko yang sedang aktif kalau ada, kalau
   // tidak ada CS di toko itu, pakai karyawan seadanya (yang pertama di daftar).
@@ -793,7 +833,7 @@ export default function Transaksi() {
                           lamaHari >= 3 ? 'bg-yellow-100 text-yellow-700' :
                           'bg-gray-100 text-gray-500'
                         }`}>
-                          ⏳ {lamaHari <= 0 ? 'Baru masuk hari ini' : `Sudah ${lamaHari} hari sejak masuk`}
+                          ⏳ {formatLamaHari(lamaHari)}
                         </span>
                       )}
                       {!ringkasan?.adaRejected && ringkasan?.adaMenunggu && (
