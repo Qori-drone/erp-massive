@@ -14,6 +14,8 @@ import {
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 
+const SAPAAN_LIST = ['Kak', 'Tn', 'Ny', 'Mas', 'Mbak', 'Bp', 'Ibu']
+
 const jenisUnitList = [
   'HP Android', 'HP iPhone', 'Tablet',
   'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain'
@@ -78,7 +80,7 @@ const urutkanKaryawan = (list) => [...list].sort((a, b) => {
 })
 
 const formKosong = {
-  kodeToko: '', karyawan: '', namaPelanggan: '', noHp: '',
+  kodeToko: '', karyawan: '', sapaan: 'Kak', namaPelanggan: '', noHp: '',
   alamat: '', kecamatan: '', kabupaten: '', jenisUnit: 'HP Android',
   merk: '', kerusakan: '', riwayatKerusakan: '',
   riwayatService: '', hasilPengecekan: '',
@@ -269,6 +271,7 @@ export default function Transaksi() {
       await updateDoc(doc(db, 'transaksi', editingTrxId), {
         kodeToko: form.kodeToko,
         karyawan: form.karyawan,
+        sapaan: form.sapaan,
         namaPelanggan: form.namaPelanggan,
         noHp: form.noHp,
         alamat: form.alamat,
@@ -310,6 +313,7 @@ export default function Transaksi() {
     setForm({
       kodeToko: trx.kodeToko || '',
       karyawan: trx.karyawan || '',
+      sapaan: trx.sapaan || 'Kak',
       namaPelanggan: trx.namaPelanggan || '',
       noHp: trx.noHp || '',
       alamat: trx.alamat || '',
@@ -355,7 +359,7 @@ export default function Transaksi() {
     if (tipe === 'nota_tinggal') {
       judul = 'Nota Tinggal'
       const baris = [
-        `Halo Kak ${trx.namaPelanggan},`, ``,
+        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
         `Terima kasih sudah mempercayakan perangkat Kakak kepada kami.`, ``,
         `Detail service:`,
         `- No. Service : ${trx.kodeService}`,
@@ -370,7 +374,7 @@ export default function Transaksi() {
     } else if (tipe === 'nota_done') {
       judul = 'Nota Done'
       const baris = [
-        `Halo Kak ${trx.namaPelanggan},`, ``,
+        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
         `Perangkat ${trx.merk} Kakak sudah selesai dan siap diambil!`, ``,
         `No. Service: ${trx.kodeService}`,
       ]
@@ -385,7 +389,7 @@ export default function Transaksi() {
     } else if (tipe === 'nota_cancel') {
       judul = 'Nota Cancel'
       const baris = [
-        `Halo Kak ${trx.namaPelanggan},`, ``,
+        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
         `Kami informasikan bahwa proses service ${trx.merk} Kakak tidak dapat dilanjutkan.`, ``,
         `No. Service: ${trx.kodeService}`, ``,
         `Silakan datang ke toko untuk mengambil kembali perangkat Kakak.`,
@@ -395,7 +399,7 @@ export default function Transaksi() {
     } else if (tipe === 'nota_selesai') {
       judul = 'Nota Transaksi Selesai'
       const baris = [
-        `Halo Kak ${trx.namaPelanggan},`, ``,
+        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
         `Terima kasih sudah mengambil perangkat Kakak!`, ``,
         `Ringkasan lengkap service Kakak:`, ``,
         `No. Service : ${trx.kodeService}`,
@@ -563,9 +567,16 @@ export default function Transaksi() {
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Nama Pelanggan</label>
-                <input name="namaPelanggan" type="text" placeholder="Nama"
-                  value={form.namaPelanggan} onChange={handleChange}
-                  className="border rounded px-2 py-1.5 w-full text-sm" />
+                <div className="flex gap-1">
+                  <select name="sapaan" value={form.sapaan}
+                    onChange={handleChange}
+                    className="border rounded px-1 py-1.5 text-sm w-20 shrink-0">
+                    {SAPAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                  <input name="namaPelanggan" type="text" placeholder="Nama"
+                    value={form.namaPelanggan} onChange={handleChange}
+                    className="border rounded px-2 py-1.5 w-full text-sm" />
+                </div>
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">No WA</label>
