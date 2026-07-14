@@ -14,23 +14,26 @@ import {
   deleteDoc,
 } from 'firebase/firestore'
 
+// "key" wajib unik per baris — dulu dipakai "nilai" langsung sebagai key state,
+// tapi Kertas 1000 & Koin 1000 sama-sama nilai 1000 jadi berbagi satu field
+// (isi salah satu ikut mengisi yang lain). "nilai" tetap dipakai untuk hitung total Rp.
 const DENOMINASI = [
-  { label: 'Kertas', nilai: 100000 },
-  { label: 'Kertas', nilai: 75000 },
-  { label: 'Kertas', nilai: 50000 },
-  { label: 'Kertas', nilai: 20000 },
-  { label: 'Kertas', nilai: 10000 },
-  { label: 'Kertas', nilai: 5000 },
-  { label: 'Kertas', nilai: 2000 },
-  { label: 'Kertas', nilai: 1000 },
-  { label: 'Koin', nilai: 1000 },
-  { label: 'Koin', nilai: 500 },
-  { label: 'Koin', nilai: 200 },
-  { label: 'Koin', nilai: 100 },
+  { key: 'kertas100000', label: 'Kertas', nilai: 100000 },
+  { key: 'kertas75000', label: 'Kertas', nilai: 75000 },
+  { key: 'kertas50000', label: 'Kertas', nilai: 50000 },
+  { key: 'kertas20000', label: 'Kertas', nilai: 20000 },
+  { key: 'kertas10000', label: 'Kertas', nilai: 10000 },
+  { key: 'kertas5000', label: 'Kertas', nilai: 5000 },
+  { key: 'kertas2000', label: 'Kertas', nilai: 2000 },
+  { key: 'kertas1000', label: 'Kertas', nilai: 1000 },
+  { key: 'koin1000', label: 'Koin', nilai: 1000 },
+  { key: 'koin500', label: 'Koin', nilai: 500 },
+  { key: 'koin200', label: 'Koin', nilai: 200 },
+  { key: 'koin100', label: 'Koin', nilai: 100 },
 ]
 
 const defaultDenominasi = () =>
-  DENOMINASI.reduce((acc, d) => { acc[d.nilai] = ''; return acc }, {})
+  DENOMINASI.reduce((acc, d) => { acc[d.key] = ''; return acc }, {})
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD. Sebelumnya kode
 // pakai `new Date().toISOString()` yang selalu berbasis UTC — karena zona
@@ -60,9 +63,15 @@ const muatDenomTersimpan = (key) => {
 }
 
 const hitungTotal = (denom) =>
-  DENOMINASI.reduce((sum, d) => sum + (Number(denom[d.nilai]) || 0) * d.nilai, 0)
+  DENOMINASI.reduce((sum, d) => sum + (Number(denom[d.key]) || 0) * d.nilai, 0)
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+
+const selisihLabel = (n) => {
+  if (n === 0) return { label: 'Pas', color: 'text-green-600' }
+  if (n > 0) return { label: `Lebih ${formatRp(Math.abs(n))}`, color: 'text-blue-600' }
+  return { label: `Kurang ${formatRp(Math.abs(n))}`, color: 'text-red-600' }
+}
 
 // Komponen kecil untuk menampilkan uang di dalam kolom tabel: "Rp" mepet kiri,
 // angkanya mepet kanan, supaya rapi & sejajar antar baris.
@@ -72,6 +81,113 @@ const Uang = ({ n, prefix = '', className = '' }) => (
     <span>{(n || 0).toLocaleString('id-ID')}</span>
   </span>
 )
+
+// PENTING: TabelDenominasi & RincianDenom sengaja didefinisikan di LUAR komponen
+// KasOpname (top-level), bukan di dalamnya. Kalau didefinisikan di dalam, setiap
+// kali KasOpname re-render (misal tiap kali Qty diketik → setDenom → re-render),
+// fungsi ini dibuat ulang jadi komponen dengan identitas baru — React lalu
+// meng-unmount lalu mount ulang <input> di dalamnya, sehingga fokus hilang dan
+// user harus klik lagi setiap habis mengetik 1 digit. Ditaruh di top-level supaya
+// identitas komponennya stabil antar render dan <input> tidak pernah di-remount.
+const TabelDenominasi = ({ title, denom, setDenom, seharusnya }) => {
+  const total = hitungTotal(denom)
+  const selisih = total - seharusnya
+  let jenisLama = null
+
+  return (
+    <div className="w-[336px] shrink-0">
+      <div className="flex justify-between items-baseline mb-1.5">
+        <p className="font-semibold text-gray-700 text-sm">{title}</p>
+        <p className="text-xs text-gray-400">Seharusnya <span className="text-gray-600 font-medium">{formatRp(seharusnya)}</span></p>
+      </div>
+
+      <table className="w-[336px] text-xs border border-gray-200">
+        <colgroup>
+          <col className="w-[100px]" />
+          <col className="w-14" />
+          <col className="w-[130px]" />
+        </colgroup>
+        <thead>
+          <tr className="bg-gray-50 text-gray-500">
+            <th className="border border-gray-200 py-1">Nominal</th>
+            <th className="border border-gray-200 py-1">Qty</th>
+            <th className="border border-gray-200 py-1">Jumlah</th>
+          </tr>
+        </thead>
+        <tbody>
+          {DENOMINASI.map((d) => {
+            const qty = Number(denom[d.key]) || 0
+            const jumlah = qty * d.nilai
+            const kosong = qty === 0
+            const gantiJenis = d.label !== jenisLama
+            jenisLama = d.label
+            return (
+              <tr key={d.key} className={gantiJenis ? 'border-t-2 border-t-gray-300' : ''}>
+                <td className={`border border-gray-200 px-1.5 py-1 ${kosong ? 'text-gray-300' : ''}`}>
+                  <Uang n={d.nilai} />
+                </td>
+                <td className="border border-gray-200 px-1">
+                  <input
+                    type="number" min="0"
+                    value={denom[d.key] == null || Number(denom[d.key]) === 0 ? '' : denom[d.key]}
+                    onChange={(e) => setDenom((prev) => ({
+                      ...prev, [d.key]: e.target.value
+                    }))}
+                    className="w-full text-center border border-gray-200 rounded py-0.5 text-xs focus:border-blue-400 focus:outline-none"
+                  />
+                </td>
+                <td className={`border border-gray-200 px-1.5 py-1 text-right ${kosong ? 'text-gray-300' : ''}`}>
+                  {kosong ? '-' : <Uang n={jumlah} />}
+                </td>
+              </tr>
+            )
+          })}
+          <tr className="font-semibold bg-gray-50">
+            <td colSpan={2} className="border border-gray-200 px-1.5 py-1.5">Total</td>
+            <td className="border border-gray-200 px-1.5 py-1.5 text-right">
+              <Uang n={total} />
+            </td>
+          </tr>
+          <tr className={selisih === 0 ? 'bg-green-50' : selisih > 0 ? 'bg-blue-50' : 'bg-red-50'}>
+            <td colSpan={2} className="border border-gray-200 px-1.5 py-1.5 font-semibold">Selisih</td>
+            <td className={`border border-gray-200 px-1.5 py-1.5 text-right font-bold ${selisihLabel(selisih).color}`}>
+              {selisihLabel(selisih).label}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// Rincian lembaran uang untuk 1 record laporan (riwayat) — hanya ditampilkan
+// saat kartu di-expand, supaya kartu laporan sehari-hari ringkas & fokus ke
+// status Pas/Tidak Pas saja.
+const RincianDenom = ({ title, denom, total }) => {
+  const d = denom || {}
+  const adaIsi = DENOMINASI.some((x) => Number(d[x.key]) > 0)
+  return (
+    <div className="bg-gray-50 rounded p-2.5">
+      <p className="font-semibold text-gray-600 mb-1.5">{title}</p>
+      {!adaIsi ? (
+        <p className="text-gray-400 italic">Tidak ada data lembaran.</p>
+      ) : (
+        <div className="flex flex-col gap-0.5">
+          {DENOMINASI.filter((x) => Number(d[x.key]) > 0).map((x) => (
+            <div key={x.key} className="flex justify-between">
+              <span className="text-gray-400">{x.label} {formatRp(x.nilai)}</span>
+              <span>{Number(d[x.key])}x = {formatRp(Number(d[x.key]) * x.nilai)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-between border-t pt-1 mt-1 font-medium">
+        <span className="text-gray-500">Total Fisik</span>
+        <span>{formatRp(total)}</span>
+      </div>
+    </div>
+  )
+}
 
 const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
 const urutkanKaryawan = (list) => [...list].sort((a, b) => {
@@ -330,12 +446,6 @@ export default function KasOpname() {
       return (b.jam || '').localeCompare(a.jam || '')
     })
 
-  const selisihLabel = (n) => {
-    if (n === 0) return { label: 'Pas', color: 'text-green-600' }
-    if (n > 0) return { label: `Lebih ${formatRp(Math.abs(n))}`, color: 'text-blue-600' }
-    return { label: `Kurang ${formatRp(Math.abs(n))}`, color: 'text-red-600' }
-  }
-
   // Panduan kemungkinan penyebab selisih — daftar spesifik per kartu & arah
   // selisihnya (Lebih/Kurang), bukan penjelasan umum.
   const saranSelisih = (kartu, n) => {
@@ -379,109 +489,6 @@ export default function KasOpname() {
     return d.toLocaleDateString('id-ID', {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
     })
-  }
-
-  // Catatan: rincian "Sisa shift/Modal Susuk/dst" tidak diulang di sini lagi —
-  // sudah ditampilkan di kartu ringkasan "Kas Susuk & Pemasukan/Kas Modal Belanja Sp (Otomatis)" di atas,
-  // jadi tabel ini fokus ke input hitung fisik saja supaya tidak dobel & sempit.
-  const TabelDenominasi = ({ title, denom, setDenom, seharusnya }) => {
-    const total = hitungTotal(denom)
-    const selisih = total - seharusnya
-    let jenisLama = null
-
-    return (
-      <div className="w-[336px] shrink-0">
-        <div className="flex justify-between items-baseline mb-1.5">
-          <p className="font-semibold text-gray-700 text-sm">{title}</p>
-          <p className="text-xs text-gray-400">Seharusnya <span className="text-gray-600 font-medium">{formatRp(seharusnya)}</span></p>
-        </div>
-
-        <table className="w-[336px] text-xs border border-gray-200">
-          <colgroup>
-            <col className="w-[100px]" />
-            <col className="w-14" />
-            <col className="w-[130px]" />
-          </colgroup>
-          <thead>
-            <tr className="bg-gray-50 text-gray-500">
-              <th className="border border-gray-200 py-1">Nominal</th>
-              <th className="border border-gray-200 py-1">Qty</th>
-              <th className="border border-gray-200 py-1">Jumlah</th>
-            </tr>
-          </thead>
-          <tbody>
-            {DENOMINASI.map((d) => {
-              const qty = Number(denom[d.nilai]) || 0
-              const jumlah = qty * d.nilai
-              const kosong = qty === 0
-              const gantiJenis = d.label !== jenisLama
-              jenisLama = d.label
-              return (
-                <tr key={`${d.label}-${d.nilai}`} className={gantiJenis ? 'border-t-2 border-t-gray-300' : ''}>
-                  <td className={`border border-gray-200 px-1.5 py-1 ${kosong ? 'text-gray-300' : ''}`}>
-                    <Uang n={d.nilai} />
-                  </td>
-                  <td className="border border-gray-200 px-1">
-                    <input
-                      type="number" min="0"
-                      value={Number(denom[d.nilai]) === 0 ? '' : denom[d.nilai]}
-                      onChange={(e) => setDenom((prev) => ({
-                        ...prev, [d.nilai]: e.target.value
-                      }))}
-                      className="w-full text-center border border-gray-200 rounded py-0.5 text-xs focus:border-blue-400 focus:outline-none"
-                    />
-                  </td>
-                  <td className={`border border-gray-200 px-1.5 py-1 text-right ${kosong ? 'text-gray-300' : ''}`}>
-                    {kosong ? '-' : <Uang n={jumlah} />}
-                  </td>
-                </tr>
-              )
-            })}
-            <tr className="font-semibold bg-gray-50">
-              <td colSpan={2} className="border border-gray-200 px-1.5 py-1.5">Total</td>
-              <td className="border border-gray-200 px-1.5 py-1.5 text-right">
-                <Uang n={total} />
-              </td>
-            </tr>
-            <tr className={selisih === 0 ? 'bg-green-50' : selisih > 0 ? 'bg-blue-50' : 'bg-red-50'}>
-              <td colSpan={2} className="border border-gray-200 px-1.5 py-1.5 font-semibold">Selisih</td>
-              <td className={`border border-gray-200 px-1.5 py-1.5 text-right font-bold ${selisihLabel(selisih).color}`}>
-                {selisihLabel(selisih).label}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    )
-  }
-
-  // Rincian lembaran uang untuk 1 record laporan (riwayat) — hanya ditampilkan
-  // saat kartu di-expand, supaya kartu laporan sehari-hari ringkas & fokus ke
-  // status Pas/Tidak Pas saja.
-  const RincianDenom = ({ title, denom, total }) => {
-    const d = denom || {}
-    const adaIsi = DENOMINASI.some((x) => Number(d[x.nilai]) > 0)
-    return (
-      <div className="bg-gray-50 rounded p-2.5">
-        <p className="font-semibold text-gray-600 mb-1.5">{title}</p>
-        {!adaIsi ? (
-          <p className="text-gray-400 italic">Tidak ada data lembaran.</p>
-        ) : (
-          <div className="flex flex-col gap-0.5">
-            {DENOMINASI.filter((x) => Number(d[x.nilai]) > 0).map((x) => (
-              <div key={`${x.label}-${x.nilai}`} className="flex justify-between">
-                <span className="text-gray-400">{x.label} {formatRp(x.nilai)}</span>
-                <span>{Number(d[x.nilai])}x = {formatRp(Number(d[x.nilai]) * x.nilai)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="flex justify-between border-t pt-1 mt-1 font-medium">
-          <span className="text-gray-500">Total Fisik</span>
-          <span>{formatRp(total)}</span>
-        </div>
-      </div>
-    )
   }
 
   return (

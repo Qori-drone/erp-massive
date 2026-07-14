@@ -11,7 +11,6 @@ import {
   query,
   orderBy,
   getDocs,
-  deleteDoc,
   setDoc,
   getDoc
 } from 'firebase/firestore'
@@ -517,18 +516,6 @@ export default function Transaksi() {
     setShowForm(true)
   }
 
-  // Sementara untuk percobaan: tombol hapus cepat langsung di kartu garapan.
-  const hapusTransaksi = async (trx) => {
-    const yakin = window.confirm(`Hapus transaksi "${trx.namaPelanggan}" (${trx.kodeService})? Data ini tidak bisa dikembalikan.`)
-    if (!yakin) return
-    try {
-      await deleteDoc(doc(db, 'transaksi', trx.id))
-    } catch (err) {
-      console.error('Gagal menghapus transaksi:', err)
-      alert('Gagal menghapus transaksi: ' + (err?.message || err))
-    }
-  }
-
   const batalForm = () => {
     karyawanDipilihManual.current = false
     const kodeAwal = user?.role === 'toko' ? user.kodeToko : tokoDefault
@@ -742,11 +729,6 @@ export default function Transaksi() {
                   </div>
                   <div className="flex items-center gap-1 shrink-0 ml-1">
                     <span className="text-xs text-gray-500 font-semibold">{trx.kodeService}</span>
-                    <button onClick={() => hapusTransaksi(trx)}
-                      title="Hapus transaksi (percobaan sementara)"
-                      className="text-gray-300 hover:text-red-500 hover:bg-red-50 rounded w-4 h-4 flex items-center justify-center text-xs leading-none">
-                      ×
-                    </button>
                   </div>
                 </div>
 
