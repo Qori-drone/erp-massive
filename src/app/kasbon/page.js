@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
+import { useAuth } from '@/lib/auth'
 import {
   collection,
   addDoc,
@@ -24,8 +25,13 @@ const parseAngka = (nilai) =>
   nilai.toString().replace(/\./g, '').replace(/\D/g, '')
 
 export default function Kasbon() {
+  const { user } = useAuth()
+  const isFinance = user?.role === 'owner'
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [daftarKasbon, setDaftarKasbon] = useState([])
+  const [daftarGajiMenunggu, setDaftarGajiMenunggu] = useState([])
+  const [daftarRekening, setDaftarRekening] = useState([])
+  const [rekeningApprove, setRekeningApprove] = useState({})
   const [form, setForm] = useState({
     idKaryawan: '',
     nama: '',
@@ -62,8 +68,57 @@ export default function Kasbon() {
       }
     )
 
-    return () => { unsubKaryawan(); unsubKasbon() }
+    // Pengajuan gaji dari halaman Penentuan Gaji yang masih menunggu approval
+    // Finance — begitu di-approve di sini, baru dicatat sebagai mutasi keluar
+    // di Kas Pusat (uang pusat tidak berubah sebelum ini).
+    const unsubGaji = onSnapshot(
+      query(collection(db, 'penggajian'), orderBy('bulan', 'desc')),
+      (snap) => {
+        setDaftarGajiMenunggu(
+          snap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((g) => g.status === 'Menunggu Approval')
+        )
+      }
+    )
+
+    const unsubRekening = onSnapshot(collection(db, 'rekeningKasPusat'), (snap) => {
+      setDaftarRekening(
+        snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((r) => r.pemegang === 'finance')
+      )
+    })
+
+    return () => { unsubKaryawan(); unsubKasbon(); unsubGaji(); unsubRekening() }
   }, [])
+
+  // HANYA Finance (role owner) yang bisa approve — begitu di-approve, baru
+  // dicatat sebagai mutasi keluar di Kas Pusat (rekening dipilih Finance).
+  const approveGaji = async (g) => {
+    const rekeningId = rekeningApprove[g.id]
+    if (!rekeningId) { alert('Pilih rekening pembayaran dulu.'); return }
+    const rek = daftarRekening.find((r) => r.id === rekeningId)
+    if (!rek) return
+    if (!window.confirm(`Approve gaji ${g.nama} (${formatRp(g.gajiBersih)}) dibayar dari ${rek.nama}?`)) return
+
+    await addDoc(collection(db, 'mutasiKasPusat'), {
+      rekeningId: rek.id,
+      rekeningNama: rek.nama,
+      pemegang: rek.pemegang,
+      arah: 'keluar',
+      kategori: 'Penggajian',
+      jumlah: g.gajiBersih,
+      keterangan: `Gaji ${g.nama} — ${g.bulan}`,
+      tanggal: new Date().toISOString().slice(0, 10),
+      jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    })
+    await updateDoc(doc(db, 'penggajian', g.id), {
+      status: 'Sudah Dibayar',
+      rekeningPembayaran: rek.nama,
+      tanggalApproval: new Date().toISOString().slice(0, 10),
+    })
+  }
 
   const handleKaryawanChange = (id) => {
     const k = daftarKaryawan.find((k) => k.id === id)
@@ -118,7 +173,44 @@ export default function Kasbon() {
 
   return (
     <div className="p-8 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Kasbon Karyawan</h1>
+      <h1 className="text-2xl font-bold mb-6">Kasbon & Gaji</h1>
+
+      {/* Approval Penentuan Gaji dari SDM */}
+      {daftarGajiMenunggu.length > 0 && (
+        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+          <p className="text-sm font-semibold text-yellow-700 mb-3">
+            Pengajuan Gaji Menunggu Approval
+          </p>
+          <div className="flex flex-col gap-2">
+            {daftarGajiMenunggu.map((g) => (
+              <div key={g.id} className="bg-white rounded px-3 py-2 text-sm border border-yellow-100 flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <p className="font-medium">{g.nama} <span className="text-gray-400 font-normal">— {g.bulan}</span></p>
+                  <p className="text-green-600 font-bold">{formatRp(g.gajiBersih)}</p>
+                </div>
+                {isFinance ? (
+                  <div className="flex items-center gap-2">
+                    <select value={rekeningApprove[g.id] || ''}
+                      onChange={(e) => setRekeningApprove((r) => ({ ...r, [g.id]: e.target.value }))}
+                      className="border rounded px-2 py-1.5 text-xs">
+                      <option value="">Rekening</option>
+                      {daftarRekening.map((r) => (
+                        <option key={r.id} value={r.id}>{r.nama}</option>
+                      ))}
+                    </select>
+                    <button onClick={() => approveGaji(g)}
+                      className="bg-blue-600 text-white px-3 py-1.5 rounded text-xs font-medium hover:bg-blue-700">
+                      Approve
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-yellow-600 text-xs font-medium">Menunggu Finance</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Ringkasan kasbon outstanding */}
       {ringkasanKaryawan.length > 0 && (

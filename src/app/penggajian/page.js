@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { db } from '@/lib/firebase'
-import { useAuth } from '@/lib/auth'
 import {
   collection,
   onSnapshot,
@@ -57,11 +56,7 @@ const getLabelKPI = (jabatan, poin) => {
 }
 
 export default function Penggajian() {
-  const { user } = useAuth()
-  const isFinance = user?.role === 'owner'
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
-  const [daftarRekening, setDaftarRekening] = useState([])
-  const [rekeningApprove, setRekeningApprove] = useState({})
   const [filterBulan, setFilterBulan] = useState(
     new Date().toISOString().slice(0, 7)
   )
@@ -94,15 +89,7 @@ export default function Penggajian() {
       }
     )
 
-    const unsubRekening = onSnapshot(collection(db, 'rekeningKasPusat'), (snap) => {
-      setDaftarRekening(
-        snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((r) => r.pemegang === 'finance')
-      )
-    })
-
-    return () => { unsub(); unsubGaji(); unsubRekening() }
+    return () => { unsub(); unsubGaji() }
   }, [])
 
   useEffect(() => {
@@ -219,35 +206,7 @@ export default function Penggajian() {
     await Promise.all(data.kasbonK.map((k) =>
       updateDoc(doc(db, 'kasbon', k.id), { status: 'Sudah Dipotong' })
     ))
-    alert('Pengajuan gaji berhasil disimpan, menunggu approval Finance.')
-  }
-
-  // HANYA Finance (role owner) yang bisa approve — begitu di-approve, baru
-  // dicatat sebagai mutasi keluar di Kas Pusat (rekening yang dipilih Finance
-  // saat approve). Sebelum ini, uang pusat sama sekali belum berkurang.
-  const approveGaji = async (g) => {
-    const rekeningId = rekeningApprove[g.id]
-    if (!rekeningId) { alert('Pilih rekening pembayaran dulu.'); return }
-    const rek = daftarRekening.find((r) => r.id === rekeningId)
-    if (!rek) return
-    if (!window.confirm(`Approve gaji ${g.nama} (${formatRp(g.gajiBersih)}) dibayar dari ${rek.nama}?`)) return
-
-    await addDoc(collection(db, 'mutasiKasPusat'), {
-      rekeningId: rek.id,
-      rekeningNama: rek.nama,
-      pemegang: rek.pemegang,
-      arah: 'keluar',
-      kategori: 'Penggajian',
-      jumlah: g.gajiBersih,
-      keterangan: `Gaji ${g.nama} — ${g.bulan}`,
-      tanggal: new Date().toISOString().slice(0, 10),
-      jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-    })
-    await updateDoc(doc(db, 'penggajian', g.id), {
-      status: 'Sudah Dibayar',
-      rekeningPembayaran: rek.nama,
-      tanggalApproval: new Date().toISOString().slice(0, 10),
-    })
+    alert('Pengajuan gaji berhasil disimpan, menunggu approval Finance di halaman Kasbon & Gaji.')
   }
 
   const kirimWA = () => {
@@ -305,7 +264,7 @@ export default function Penggajian() {
 
   return (
     <div className="p-8 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Penggajian</h1>
+      <h1 className="text-2xl font-bold mb-6">Penentuan Gaji</h1>
 
       {/* Filter & Pilih Karyawan */}
       <div className="bg-white shadow rounded-lg p-6 mb-6">
@@ -673,7 +632,7 @@ export default function Penggajian() {
 
       {/* Riwayat Penggajian */}
       <div className="bg-white shadow rounded-lg p-6">
-        <h2 className="text-lg font-semibold mb-4">Riwayat Penggajian</h2>
+        <h2 className="text-lg font-semibold mb-4">Riwayat Penentuan Gaji</h2>
         {riwayatGaji.length === 0 ? (
           <p className="text-gray-400 text-sm">Belum ada riwayat penggajian.</p>
         ) : (
@@ -712,27 +671,13 @@ export default function Penggajian() {
                     </td>
                     <td className="px-3 py-2 border text-gray-500 text-xs">{g.tanggalProses}</td>
                     <td className="px-3 py-2 border text-xs">
-                      {!menunggu ? (
+                      {/* Approval dilakukan Finance di halaman Kasbon & Gaji, bukan di sini. */}
+                      {menunggu ? (
+                        <span className="text-yellow-600 font-medium">Menunggu Approval</span>
+                      ) : (
                         <span className="text-green-600 font-medium">
                           {g.status}{g.rekeningPembayaran ? ` · ${g.rekeningPembayaran}` : ''}
                         </span>
-                      ) : isFinance ? (
-                        <div className="flex items-center gap-1">
-                          <select value={rekeningApprove[g.id] || ''}
-                            onChange={(e) => setRekeningApprove((r) => ({ ...r, [g.id]: e.target.value }))}
-                            className="border rounded px-1.5 py-1 text-xs">
-                            <option value="">Rekening</option>
-                            {daftarRekening.map((r) => (
-                              <option key={r.id} value={r.id}>{r.nama}</option>
-                            ))}
-                          </select>
-                          <button onClick={() => approveGaji(g)}
-                            className="bg-blue-600 text-white px-2 py-1 rounded text-xs font-medium hover:bg-blue-700">
-                            Approve
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-yellow-600 font-medium">Menunggu Approval</span>
                       )}
                     </td>
                   </tr>
