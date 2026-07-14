@@ -11,15 +11,16 @@ const menuOwner = [
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TRANSAKSI' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TRANSAKSI' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TRANSAKSI' },
-  { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'KONTROL' },
-  { label: 'Kontrol Setoran', icon: '💳', href: '/kontrol-setoran', grup: 'KONTROL' },
+  { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
+  { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'OPERASIONAL' },
   { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'SDM' },
   { label: 'KPI', icon: '📊', href: '/kpi', grup: 'SDM' },
   { label: 'Penggajian', icon: '💵', href: '/penggajian', grup: 'SDM' },
-  { label: 'Kasbon', icon: '📝', href: '/kasbon', grup: 'SDM' },
-  { label: 'Laporan', icon: '📈', href: '/laporan', grup: 'KEUANGAN' },
-  { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'KEUANGAN' },
-  { label: 'Aset', icon: '🖥️', href: '/aset', grup: 'KEUANGAN' },
+  { label: 'Laporan', icon: '📈', href: '/laporan', grup: 'FINANCE' },
+  { label: 'Kas Pusat', icon: '🏛️', href: '/kas-pusat', grup: 'FINANCE' },
+  { label: 'Aset', icon: '🖥️', href: '/aset', grup: 'FINANCE' },
+  { label: 'Kontrol Setoran', icon: '💳', href: '/kontrol-setoran', grup: 'FINANCE' },
+  { label: 'Kasbon', icon: '📝', href: '/kasbon', grup: 'FINANCE' },
   { label: 'Toko', icon: '🏪', href: '/master/toko', grup: 'MASTER' },
   { label: 'Karyawan', icon: '👤', href: '/master/karyawan', grup: 'MASTER' },
   { label: 'Kategori', icon: '✂️', href: '/master/kategori', grup: 'MASTER' },
@@ -28,8 +29,9 @@ const menuOwner = [
 
 // Role "manajemen": TIDAK boleh mengurus operasional harian toko (grup
 // TRANSAKSI — Transaksi, Kas Opname) dan TIDAK boleh mengakses data
-// master (grup MASTER). Tapi Kontrol TF & Kontrol Setoran memang wilayahnya
-// manajemen (approval), jadi tetap diberikan — begitu juga SDM & KEUANGAN.
+// master (grup MASTER). Tapi grup OPERASIONAL, SDM, & FINANCE tetap
+// diberikan (menu di dalamnya sudah membatasi aksesnya sendiri-sendiri,
+// misal Kas Pusat otomatis jadi tampilan "Kas Operasional" untuk role ini).
 const menuManajemen = menuOwner.filter(
   (item) => item.grup !== 'TRANSAKSI' && item.grup !== 'MASTER'
 )
@@ -78,14 +80,11 @@ function NavbarToko({ user, onLogout, pathname }) {
   )
 }
 
-function SidebarOwner({ user, onLogout, pathname, menu }) {
-  const [expanded, setExpanded] = useState(false)
+function SidebarOwner({ user, onLogout, pathname, menu, expanded, setExpanded }) {
   let grupSebelumnya = null
 
   return (
     <div
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
       style={{
         position: 'fixed', top: 0, left: 0, height: '100vh', zIndex: 50,
         width: expanded ? '220px' : '56px',
@@ -98,17 +97,36 @@ function SidebarOwner({ user, onLogout, pathname, menu }) {
         padding: expanded ? '16px 14px' : '16px 0',
         borderBottom: '1px solid #1e293b',
         display: 'flex', alignItems: 'center',
-        justifyContent: expanded ? 'flex-start' : 'center',
+        justifyContent: expanded ? 'space-between' : 'center',
         minHeight: '60px', gap: '8px',
       }}>
-        <span style={{ fontSize: '20px' }}>⚡</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontSize: '20px' }}>⚡</span>
+          {expanded && (
+            <div>
+              <p style={{ color: 'white', fontWeight: 'bold', fontSize: '13px', whiteSpace: 'nowrap' }}>MASSIVE SERVICE</p>
+              <p style={{ color: '#64748b', fontSize: '11px', whiteSpace: 'nowrap' }}>{user?.nama}</p>
+            </div>
+          )}
+        </div>
         {expanded && (
-          <div>
-            <p style={{ color: 'white', fontWeight: 'bold', fontSize: '13px', whiteSpace: 'nowrap' }}>MASSIVE SERVICE</p>
-            <p style={{ color: '#64748b', fontSize: '11px', whiteSpace: 'nowrap' }}>{user?.nama}</p>
-          </div>
+          <button onClick={() => setExpanded(false)} title="Tutup sidebar" style={{
+            background: 'none', border: 'none', color: '#64748b', cursor: 'pointer',
+            fontSize: '16px', padding: '4px', lineHeight: 1,
+          }}>
+            ‹
+          </button>
         )}
       </div>
+      {!expanded && (
+        <button onClick={() => setExpanded(true)} title="Buka sidebar" style={{
+          background: 'none', border: 'none', color: '#64748b', cursor: 'pointer',
+          fontSize: '16px', padding: '8px 0', borderBottom: '1px solid #1e293b',
+          width: '100%', textAlign: 'center',
+        }}>
+          ›
+        </button>
+      )}
 
       <nav style={{ flex: 1, padding: '8px 4px' }}>
         {menu.map((item) => {
@@ -163,6 +181,9 @@ function AppLayout({ children }) {
   const { user, loading, logout } = useAuth()
   const pathname = usePathname()
   const router = useRouter()
+  // Default tampil terbuka (bukan lagi hover-to-expand) — cuma menutup kalau
+  // tombol toggle-nya diklik secara sengaja.
+  const [sidebarExpanded, setSidebarExpanded] = useState(true)
 
   useEffect(() => {
     if (!loading && !user && pathname !== '/login') {
@@ -214,8 +235,11 @@ function AppLayout({ children }) {
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#f1f5f9' }}>
-      <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole} />
-      <main style={{ marginLeft: '56px', flex: 1, minHeight: '100vh' }}>{children}</main>
+      <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole}
+        expanded={sidebarExpanded} setExpanded={setSidebarExpanded} />
+      <main style={{ marginLeft: sidebarExpanded ? '220px' : '56px', flex: 1, minHeight: '100vh', transition: 'margin-left 0.2s ease' }}>
+        {children}
+      </main>
     </div>
   )
 }
