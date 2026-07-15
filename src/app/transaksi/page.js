@@ -4,12 +4,11 @@ import { useState, useEffect, useRef } from 'react'
 import { db } from '@/lib/firebase'
 import {
   collection,
-  collectionGroup,
   onSnapshot,
   doc,
   updateDoc,
   query,
-  orderBy,
+  where,
   getDocs,
   setDoc,
   getDoc
@@ -229,7 +228,6 @@ export default function Transaksi() {
   const { user } = useAuth()
   const [daftarTransaksi, setDaftarTransaksi] = useState([])
   const [ringkasanPekerjaan, setRingkasanPekerjaan] = useState({})
-  const [semuaPekerjaanPerTrx, setSemuaPekerjaanPerTrx] = useState({})
   const [daftarToko, setDaftarToko] = useState([])
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [form, setForm] = useState(() => ({ ...formKosong, tanggalMasuk: tanggalLokal() }))
@@ -272,52 +270,74 @@ export default function Transaksi() {
       setDaftarKaryawan(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
 
-    const unsubTransaksi = onSnapshot(
-      query(collection(db, 'transaksi'), orderBy('tanggalMasuk', 'desc')),
-      (snapshot) => {
-        const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
-        setDaftarTransaksi(data)
-      }
-    )
-
-    // Satu listener untuk SEMUA subcollection pekerjaan sekaligus (collectionGroup),
-    // bukan satu getDocs terpisah per transaksi — supaya tidak menembak ratusan/ribuan
-    // request paralel ke Firestore sekaligus (pernah bikin error "Too many outstanding
-    // requests" begitu jumlah transaksi sudah ribuan).
-    const unsubPekerjaan = onSnapshot(
-      collectionGroup(db, 'pekerjaan'),
-      (snapshot) => {
-        const perTrx = {}
-        snapshot.docs.forEach((d) => {
-          const trxId = d.ref.parent.parent?.id
-          if (!trxId) return
-          if (!perTrx[trxId]) perTrx[trxId] = []
-          perTrx[trxId].push({ id: d.id, ...d.data() })
-        })
-        setSemuaPekerjaanPerTrx(perTrx)
-      }
-    )
-
-    return () => { unsubToko(); unsubKaryawan(); unsubTransaksi(); unsubPekerjaan() }
+    return () => { unsubToko(); unsubKaryawan() }
   }, [user])
 
-  // Susun ringkasan per transaksi dari data mentah pekerjaan (dihitung ulang
-  // di klien, tidak butuh request tambahan ke Firestore).
+  // PENTING soal kuota Firestore: koleksi transaksi sekarang sudah 2500+ dokumen
+  // (arsip histori Selesai/Batal dari migrasi). Query di bawah ini SENGAJA
+  // difilter di server (where status), bukan ambil semua lalu difilter di
+  // klien seperti dulu — supaya buka halaman ini tidak selalu membaca ribuan
+  // dokumen. Urutan (orderBy) SENGAJA tidak dititipkan ke Firestore (supaya
+  // tidak butuh composite index) — pengurutan tetap dilakukan di klien seperti
+  // sebelumnya (urutTanggalMasuk / .sort() di bawah).
   useEffect(() => {
-    const ringkasan = {}
-    daftarTransaksi.forEach((trx) => {
-      const pekerjaan = semuaPekerjaanPerTrx[trx.id] || []
-      ringkasan[trx.id] = {
-        jumlah: pekerjaan.length,
-        totalBiaya: pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0),
-        totalMargin: pekerjaan.reduce((s, p) => s + (p.margin || 0), 0),
-        adaRejected: pekerjaan.some((p) => p.statusApproval === 'Rejected'),
-        adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
-        pekerjaan,
-      }
+    const queryTransaksi = filterStatus === 'Aktif'
+      ? query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_DEFAULT))
+      : query(collection(db, 'transaksi'), where('status', '==', filterStatus))
+
+    const unsubTransaksi = onSnapshot(queryTransaksi, (snapshot) => {
+      setDaftarTransaksi(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
-    setRingkasanPekerjaan(ringkasan)
-  }, [daftarTransaksi, semuaPekerjaanPerTrx])
+
+    return () => unsubTransaksi()
+  }, [filterStatus])
+
+  const hitungRingkasan = (pekerjaan) => ({
+    jumlah: pekerjaan.length,
+    totalBiaya: pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0),
+    totalMargin: pekerjaan.reduce((s, p) => s + (p.margin || 0), 0),
+    adaRejected: pekerjaan.some((p) => p.statusApproval === 'Rejected'),
+    adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
+    pekerjaan,
+  })
+
+  // Ambil data pekerjaan per-transaksi HANYA untuk yang benar-benar sedang
+  // ditampilkan — bukan collectionGroup atas semua pekerjaan lagi (itu yang
+  // bikin kuota Firestore jebol: 2500+ pembacaan setiap halaman dibuka).
+  // Mode "Aktif" (default) sudah difilter server-side jadi jumlahnya kecil,
+  // aman diambil sekaligus. Mode arsip (Selesai/Batal, dst) bisa ratusan
+  // dokumen, jadi TIDAK diambil sekaligus — hanya kartu yang di-expand saja.
+  useEffect(() => {
+    if (filterStatus !== 'Aktif') return
+    const belumDimuat = daftarTransaksi.filter((t) => !ringkasanPekerjaan[t.id])
+    if (belumDimuat.length === 0) return
+    let batal = false
+    Promise.all(belumDimuat.map(async (trx) => {
+      const snap = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
+      return [trx.id, hitungRingkasan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))]
+    })).then((pairs) => {
+      if (batal) return
+      setRingkasanPekerjaan((prev) => {
+        const next = { ...prev }
+        pairs.forEach(([id, r]) => { next[id] = r })
+        return next
+      })
+    })
+    return () => { batal = true }
+  }, [daftarTransaksi, filterStatus])
+
+  // Untuk mode arsip: ambil pekerjaan HANYA saat kartunya di-expand ("Lihat
+  // Rincian" diklik), bukan untuk semua kartu di daftar sekaligus.
+  useEffect(() => {
+    if (filterStatus === 'Aktif' || !expandId || ringkasanPekerjaan[expandId]) return
+    let batal = false
+    getDocs(collection(db, 'transaksi', expandId, 'pekerjaan')).then((snap) => {
+      if (batal) return
+      const r = hitungRingkasan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+      setRingkasanPekerjaan((prev) => ({ ...prev, [expandId]: r }))
+    })
+    return () => { batal = true }
+  }, [expandId, filterStatus])
 
   // Default karyawan yang menginput: CS toko yang sedang aktif kalau ada, kalau
   // tidak ada CS di toko itu, pakai karyawan seadanya (yang pertama di daftar).
@@ -379,11 +399,18 @@ export default function Transaksi() {
     // diedit/dimundurkan, nomor yang sudah terpakai tidak diberikan lagi ke
     // transaksi lain (jadi tidak ada kodeService kembar).
     const prefix = `${kodeToko}-${tgl}-`
-    const snapshot = await getDocs(collection(db, 'transaksi'))
+    // PENTING: dulu ini `getDocs(collection(db, 'transaksi'))` — membaca SEMUA
+    // 2500+ dokumen transaksi setiap kali membuat 1 transaksi baru. Sekarang
+    // pakai range query "starts with" (trik unicode ) di field
+    // kodeService, jadi hanya membaca dokumen yang prefix-nya cocok saja.
+    const snapshot = await getDocs(query(
+      collection(db, 'transaksi'),
+      where('kodeService', '>=', prefix),
+      where('kodeService', '<', prefix + '')
+    ))
     let nomorTerbesar = 0
     snapshot.docs.forEach((d) => {
       const kode = d.data().kodeService || ''
-      if (!kode.startsWith(prefix)) return
       const angka = parseInt(kode.slice(prefix.length), 10)
       if (!isNaN(angka) && angka > nomorTerbesar) nomorTerbesar = angka
     })
