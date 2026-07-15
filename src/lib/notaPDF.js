@@ -21,7 +21,7 @@ export const NOTA_CSS = `
   #nota-cetak-area .center { text-align: center; }
   #nota-cetak-area .bold { font-weight: bold; }
   #nota-cetak-area .logo { text-align: center; margin-bottom: 4px; }
-  #nota-cetak-area .logo img { display: block; height: 36px; object-fit: contain; margin: 0 auto; }
+  #nota-cetak-area .logo img { display: block; height: 46px; object-fit: contain; margin: 0 auto; }
   #nota-cetak-area .logo-besar img { height: 64px; }
   #nota-cetak-area .garis { text-align: center; margin: 3px 0; font-size: 10px; }
   #nota-cetak-area .judul {
