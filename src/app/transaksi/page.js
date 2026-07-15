@@ -236,6 +236,8 @@ export default function Transaksi() {
   const [isLokal, setIsLokal] = useState(false)
   const [filterStatus, setFilterStatus] = useState('Aktif')
   const [filterToko, setFilterToko] = useState('Semua')
+  // filterBulan bisa dikosongkan (string kosong '') untuk menampilkan
+  // data satu tahun penuh, bukan cuma satu bulan.
   const [filterBulan, setFilterBulan] = useState(Number(tanggalLokal().slice(5, 7)))
   const [filterTahun, setFilterTahun] = useState(Number(tanggalLokal().slice(0, 4)))
   const [searchQuery, setSearchQuery] = useState('')
@@ -698,7 +700,10 @@ export default function Transaksi() {
     const tgl = t.tanggalDiambil || t.tanggalDone || t.tanggalMasuk
     if (!tgl) return false
     const [y, m] = tgl.split('-')
-    return Number(y) === filterTahun && Number(m) === filterBulan
+    if (Number(y) !== filterTahun) return false
+    // Bulan kosong ('') artinya tampilkan satu tahun penuh, tidak perlu cek bulan.
+    if (filterBulan === '') return true
+    return Number(m) === filterBulan
   }
 
   // Mode default "Aktif": dikelompokkan per KELOMPOK_AKTIF, dipisah garis.
@@ -1100,8 +1105,9 @@ export default function Transaksi() {
         </select>
         {STATUS_BUTUH_BULAN_TAHUN.includes(filterStatus) && (
           <>
-            <select value={filterBulan} onChange={(e) => setFilterBulan(Number(e.target.value))}
+            <select value={filterBulan} onChange={(e) => setFilterBulan(e.target.value === '' ? '' : Number(e.target.value))}
               className="border rounded px-3 py-1.5 text-sm">
+              <option value="">Semua Bulan</option>
               {BULAN_LIST.map((nama, i) => <option key={nama} value={i + 1}>{nama}</option>)}
             </select>
             <select value={filterTahun} onChange={(e) => setFilterTahun(Number(e.target.value))}

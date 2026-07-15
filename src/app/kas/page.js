@@ -9,6 +9,7 @@ import {
   onSnapshot,
   query,
   orderBy,
+  where,
   getDocs,
   doc,
   deleteDoc,
@@ -48,8 +49,11 @@ const tanggalLokal = (date = new Date()) => {
 
 // Qty yang sudah diisi disimpan ke localStorage supaya TIDAK hilang saat
 // halaman di-reload/pindah tab — hanya hilang kalau dihapus manual oleh user.
-const LS_KEY_UMUM = 'kasOpname_denomUmum'
-const LS_KEY_MBS = 'kasOpname_denomSparepart'
+// PENTING: key-nya wajib disisipi kodeToko, karena satu komputer/browser bisa
+// dipakai gantian oleh toko yang berbeda — kalau key-nya sama-rata (global),
+// Qty yang diisi untuk toko A masih tersisa & ikut muncul saat pindah ke toko B.
+const LS_KEY_UMUM = (kodeToko) => `kasOpname_denomUmum_${kodeToko || 'default'}`
+const LS_KEY_MBS = (kodeToko) => `kasOpname_denomSparepart_${kodeToko || 'default'}`
 
 const muatDenomTersimpan = (key) => {
   if (typeof window === 'undefined') return defaultDenominasi()
@@ -211,8 +215,8 @@ export default function KasOpname() {
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [form, setForm] = useState(formKosong)
   const [tokoDefault, setTokoDefault] = useState('')
-  const [denomUmum, setDenomUmum] = useState(() => muatDenomTersimpan(LS_KEY_UMUM))
-  const [denomSparepart, setDenomSparepart] = useState(() => muatDenomTersimpan(LS_KEY_MBS))
+  const [denomUmum, setDenomUmum] = useState(() => muatDenomTersimpan(LS_KEY_UMUM(tokoLogin)))
+  const [denomSparepart, setDenomSparepart] = useState(() => muatDenomTersimpan(LS_KEY_MBS(tokoLogin)))
   const [filterToko, setFilterToko] = useState('Semua')
   const [totalCashHariIni, setTotalCashHariIni] = useState(0)
   const [totalModalCashHariIni, setTotalModalCashHariIni] = useState(0)
@@ -296,10 +300,13 @@ export default function KasOpname() {
     const hitung = async () => {
       // Ringkasan Otomatis sekarang lifetime (akumulasi sejak awal, bukan per
       // bulan/hari) — jadi TIDAK ada filter tanggal sama sekali di sini.
-      const snapTrx = await getDocs(collection(db, 'transaksi'))
-      const trxHariIni = snapTrx.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((t) => t.kodeToko === form.kodeToko)
+      // PENTING soal kuota Firestore: JANGAN ambil seluruh koleksi transaksi
+      // (sudah 2500+ dokumen) lalu difilter di klien — difilter di server
+      // pakai where kodeToko, sama seperti perbaikan di halaman Transaksi.
+      const snapTrx = await getDocs(
+        query(collection(db, 'transaksi'), where('kodeToko', '==', form.kodeToko))
+      )
+      const trxHariIni = snapTrx.docs.map((d) => ({ id: d.id, ...d.data() }))
 
       const totalCash = trxHariIni.reduce((s, t) => s + (t.bayarCash || 0), 0)
       setTotalCashHariIni(totalCash)
@@ -322,15 +329,26 @@ export default function KasOpname() {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
   }
 
+  // Ganti toko (khusus owner/manajemen yang bisa pilih toko manual): muat ulang
+  // Qty tersimpan milik toko yang baru dipilih, supaya tidak ketukar dengan toko lain.
+  useEffect(() => {
+    if (!form.kodeToko) return
+    setDenomUmum(muatDenomTersimpan(LS_KEY_UMUM(form.kodeToko)))
+    setDenomSparepart(muatDenomTersimpan(LS_KEY_MBS(form.kodeToko)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.kodeToko])
+
   // Simpan isian Qty ke localStorage setiap berubah, supaya tetap ada
   // meskipun halaman di-reload — hilang hanya kalau dihapus manual.
   useEffect(() => {
-    window.localStorage.setItem(LS_KEY_UMUM, JSON.stringify(denomUmum))
-  }, [denomUmum])
+    if (!form.kodeToko) return
+    window.localStorage.setItem(LS_KEY_UMUM(form.kodeToko), JSON.stringify(denomUmum))
+  }, [denomUmum, form.kodeToko])
 
   useEffect(() => {
-    window.localStorage.setItem(LS_KEY_MBS, JSON.stringify(denomSparepart))
-  }, [denomSparepart])
+    if (!form.kodeToko) return
+    window.localStorage.setItem(LS_KEY_MBS(form.kodeToko), JSON.stringify(denomSparepart))
+  }, [denomSparepart, form.kodeToko])
 
   const today = tanggalLokal()
 
