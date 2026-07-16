@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 
-const SAPAAN_LIST = ['Kak', 'Tn', 'Ny', 'Mas', 'Mbak', 'Bp', 'Ibu']
+const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
 
 const jenisUnitList = [
   'HP Android', 'HP iPhone', 'Tablet',
@@ -750,7 +750,7 @@ export default function Transaksi() {
                 {/* Nama + Status */}
                 <div className="flex justify-between items-start mb-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-sm">{trx.namaPelanggan}</span>
+                    <span className="font-bold text-sm">{trx.sapaan || 'Kak'} {trx.namaPelanggan}</span>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
                       {trx.status}
                     </span>
@@ -925,8 +925,9 @@ export default function Transaksi() {
                 <label className="text-xs text-gray-500 mb-1 block">Diinput oleh</label>
                 <select name="karyawan" value={form.karyawan}
                   onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
-                  {urutkanKaryawan(daftarKaryawan
-                    .filter((k) => k.kodeToko === form.kodeToko))
+                  {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —
+                      supaya karyawan lintas toko bisa saling bantu/menginput. */}
+                  {urutkanKaryawan(daftarKaryawan)
                     .map((k) => (
                       <option key={k.id} value={k.namaPanggilan || k.nama}>
                         {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}

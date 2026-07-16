@@ -229,8 +229,9 @@ export default function SetoranPusat() {
                 <select value={formSetoran.karyawan}
                   onChange={(e) => setFormSetoran((f) => ({ ...f, karyawan: e.target.value }))}
                   className="border rounded px-2.5 py-1.5 w-full text-sm">
-                  {urutkanKaryawan(daftarKaryawan
-                    .filter((k) => k.kodeToko === kodeToko))
+                  {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —
+                      supaya karyawan lintas toko bisa saling bantu/menginput. */}
+                  {urutkanKaryawan(daftarKaryawan)
                     .map((k) => (
                       <option key={k.id} value={k.namaPanggilan || k.nama}>
                         {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}

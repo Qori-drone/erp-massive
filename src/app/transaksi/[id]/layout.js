@@ -13,6 +13,9 @@ import {
 } from '@/lib/notaPDF'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+// Catatan default utk "Kembalian yang Didonasikan" (kelebihan bayar) — harus sama
+// persis dengan fallback text di notaPDF.js supaya konsisten di nota.
+const CATATAN_DONASI_DEFAULT = 'Untuk beasiswa kursus & pendidikan tim kami. Terima kasih!'
 // Tampilkan estimasi biaya sebagai rentang kalau min & max beda, kalau tidak
 // (atau data lama yang cuma punya 1 nilai) tampilkan sebagai angka tunggal.
 const formatEstimasiBiaya = (trx) => {
@@ -352,7 +355,7 @@ function DropdownGarapan({
         }`}>
         <div className="flex flex-col items-start min-w-0 flex-1 text-left">
           <span className={`font-bold text-sm truncate leading-tight ${showFilterDropdown ? 'text-blue-700' : 'text-gray-800'}`}>
-            {transaksi.namaPelanggan}
+            {transaksi.sapaan || 'Kak'} {transaksi.namaPelanggan}
           </span>
           <span className="text-xs text-gray-400 truncate leading-tight">
             {transaksi.merk} • {transaksi.kodeService}
@@ -391,7 +394,7 @@ function DropdownGarapan({
                     }`}>
                     <div className="flex-1 min-w-0">
                       <p className={`text-sm font-semibold truncate ${isAktif ? 'text-blue-700' : 'text-gray-800'}`}>
-                        {t.namaPelanggan}
+                        {t.sapaan || 'Kak'} {t.namaPelanggan}
                         {isAktif && <span className="text-blue-400 ml-1.5 text-xs font-normal">← sedang dibuka</span>}
                       </p>
                       <p className="text-xs text-gray-400 truncate mt-0.5">{t.merk} • {t.kodeService}</p>
@@ -478,10 +481,50 @@ export default function TransaksiLayout() {
   const [showBayar, setShowBayar] = useState(false)
   const [editPekerjaanId, setEditPekerjaanId] = useState(null)
   const [form, setForm] = useState(formPekerjaanKosong)
-  const [pembayaran, setPembayaran] = useState({
-    bayarCash: '', nominalTF: '', bayarVia: '',
-    tanggalBayar: new Date().toISOString().slice(0, 10),
+  const slotKosong = () => ({ nominal: '', via: '', tanggal: '' })
+  const pembayaranKosong = () => ({
+    diskon: '', alasanDiskon: '',
+    slot: [slotKosong(), slotKosong(), slotKosong()],
+    bonusNominal: '', bonusAlasan: '', pakaiCatatanDefault: true,
   })
+  const [pembayaran, setPembayaran] = useState(pembayaranKosong())
+
+  // Migrasi dari skema lama (1 field bayarCash + 1 field nominalTF/bayarVia)
+  // ke skema baru (sampai 3 slot pembayaran, masing-masing punya nominal,
+  // via, & tanggal sendiri) — supaya data lama tetap kebaca benar.
+  const migrasiPembayaran = (data) => {
+    if (Array.isArray(data.pembayaranSlot) && data.pembayaranSlot.length > 0) {
+      const slot = [0, 1, 2].map((i) => {
+        const s = data.pembayaranSlot[i] || {}
+        return {
+          nominal: s.nominal ? s.nominal.toString() : '',
+          via: s.via || '',
+          tanggal: s.tanggal || '',
+        }
+      })
+      return {
+        diskon: data.diskon || '', alasanDiskon: data.alasanDiskon || '',
+        slot,
+        bonusNominal: data.bonusNominal || '', bonusAlasan: data.bonusAlasan || '',
+        pakaiCatatanDefault: !data.bonusAlasan,
+      }
+    }
+    const slot = [
+      data.bayarCash > 0
+        ? { nominal: data.bayarCash.toString(), via: 'Cash', tanggal: data.tanggalBayar || '' }
+        : slotKosong(),
+      data.nominalTF > 0
+        ? { nominal: data.nominalTF.toString(), via: data.bayarVia || '', tanggal: data.tanggalBayar || '' }
+        : slotKosong(),
+      slotKosong(),
+    ]
+    return {
+      diskon: data.diskon || '', alasanDiskon: data.alasanDiskon || '',
+      slot,
+      bonusNominal: data.bonusNominal || '', bonusAlasan: data.bonusAlasan || '',
+      pakaiCatatanDefault: !data.bonusAlasan,
+    }
+  }
 
   // Layout ini persist antar navigasi sesama /transaksi/[id] (tidak remount),
   // jadi semua listener di bawah cukup ganti target-nya saja saat id berubah —
@@ -492,12 +535,7 @@ export default function TransaksiLayout() {
       if (snap.exists()) {
         const data = { id: snap.id, ...snap.data() }
         setTransaksi(data)
-        setPembayaran({
-          bayarCash: data.bayarCash || '',
-          nominalTF: data.nominalTF || '',
-          bayarVia: data.bayarVia || '',
-          tanggalBayar: data.tanggalBayar || new Date().toISOString().slice(0, 10),
-        })
+        setPembayaran(migrasiPembayaran(data))
       }
     })
   }, [id])
@@ -534,13 +572,36 @@ export default function TransaksiLayout() {
   const kategoriFiltered = transaksi
     ? daftarKategori.filter((k) => k.jenisUnit === transaksi.jenisUnit) : []
   const kategoriList = [...new Set(kategoriFiltered.map((k) => k.kategori))]
-  const subKategoriList = kategoriFiltered.filter((k) => k.kategori === form.kategori)
+  const subKategoriList = kategoriFiltered
+    .filter((k) => k.kategori === form.kategori)
+    .sort((a, b) => (a.subKategori || '').localeCompare(b.subKategori || '', 'id'))
+
+  // Index teknisi sekarang pakai format "Jabatan Nama Panggilan" (mis. "Teknisi
+  // Afif"), bukan nama lengkap lagi — supaya konsisten dan gampang dibaca di
+  // dropdown maupun di kartu pekerjaan.
+  const labelTeknisi = (k) => `${k.jabatan || ''} ${k.namaPanggilan || k.nama || ''}`.trim()
+
+  // Cocokkan teknisi yang tersimpan ke format resmi "Jabatan Nama Panggilan" di
+  // Master Karyawan. Data lama ada yang tersimpan sebagai nama lengkap saja,
+  // ada yang nama panggilan saja, ada juga yang sudah format baru — jadi
+  // dicocokkan ke semua kemungkinan itu, dengan toleransi spasi berlebih &
+  // besar-kecil huruf. Kalau ketemu cocok, otomatis dibetulkan ke format resmi
+  // supaya rapi lagi saat disimpan ulang.
+  const cocokkanTeknisi = (namaTersimpan) => {
+    if (!namaTersimpan) return namaTersimpan
+    const normal = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+    const cocok = daftarKaryawan.find((k) =>
+      normal(labelTeknisi(k)) === normal(namaTersimpan) ||
+      normal(k.nama) === normal(namaTersimpan) ||
+      normal(k.namaPanggilan) === normal(namaTersimpan))
+    return cocok ? labelTeknisi(cocok) : namaTersimpan
+  }
 
   const bukaFormPekerjaan = (p = null) => {
     if (p) {
       setEditPekerjaanId(p.id)
       setForm({
-        teknisi: p.teknisi || '',
+        teknisi: cocokkanTeknisi(p.teknisi || ''),
         kategori: p.kategori || '',
         subKategori: p.subKategori || '',
         rincian: p.rincian || '',
@@ -555,7 +616,7 @@ export default function TransaksiLayout() {
       setEditPekerjaanId(null)
       setForm({
         ...formPekerjaanKosong,
-        teknisi: daftarKaryawan[0]?.nama || '',
+        teknisi: daftarKaryawan[0] ? labelTeknisi(daftarKaryawan[0]) : '',
         kategori: kategoriList[0] || '',
       })
     }
@@ -563,7 +624,9 @@ export default function TransaksiLayout() {
   }
 
   const simpanPekerjaan = async () => {
-    if (!form.teknisi || !form.kategori || !form.biayaDeal) return
+    // Modal TF, Modal Cash, & Biaya Deal boleh dikosongkan (mis. pekerjaan
+    // gratis/free) — otomatis dianggap 0, tidak menghalangi simpan.
+    if (!form.teknisi || !form.kategori) return
     const modalTF = Number(parseAngka(form.modalTF || '0')) || 0
     const modalCash = Number(parseAngka(form.modalCash || '0')) || 0
     const biayaDeal = Number(parseAngka(form.biayaDeal || '0')) || 0
@@ -589,11 +652,30 @@ export default function TransaksiLayout() {
   }
 
   const simpanPembayaran = async () => {
+    const slotBersih = pembayaran.slot.map((s) => ({
+      nominal: Number(parseAngka(s.nominal?.toString() || '0')) || 0,
+      via: s.via || '',
+      tanggal: s.tanggal || '',
+    }))
+    // bayarCash/nominalTF/bayarVia/tanggalBayar tetap dihitung & disimpan
+    // (field lama) supaya halaman lain yang masih baca field itu (daftar
+    // Transaksi, Laporan, Kas Opname, Nota) tetap jalan normal tanpa perlu
+    // diubah satu-satu.
+    const bayarCash = slotBersih.filter((s) => s.via === 'Cash').reduce((sum, s) => sum + s.nominal, 0)
+    const nonCash = slotBersih.filter((s) => s.via && s.via !== 'Cash')
+    const nominalTF = nonCash.reduce((sum, s) => sum + s.nominal, 0)
+    const bayarVia = [...new Set(nonCash.filter((s) => s.nominal > 0).map((s) => s.via))].join(', ')
+    const tanggalBayar = slotBersih.map((s) => s.tanggal).filter(Boolean).sort().pop() || ''
+
     await updateDoc(doc(db, 'transaksi', id), {
-      bayarCash: Number(parseAngka(pembayaran.bayarCash?.toString() || '0')) || 0,
-      nominalTF: Number(parseAngka(pembayaran.nominalTF?.toString() || '0')) || 0,
-      bayarVia: pembayaran.bayarVia,
-      tanggalBayar: pembayaran.tanggalBayar,
+      pembayaranSlot: slotBersih,
+      bayarCash, nominalTF, bayarVia, tanggalBayar,
+      diskon: Number(parseAngka(pembayaran.diskon?.toString() || '0')) || 0,
+      alasanDiskon: pembayaran.alasanDiskon || '',
+      // Nominal donasi = otomatis dari kelebihan bayar (tidak diinput manual),
+      // supaya selalu pas dengan selisih Total Dibayar - Biaya Akhir.
+      bonusNominal: kelebihanBayar > 0 ? kelebihanBayar : 0,
+      bonusAlasan: pembayaran.pakaiCatatanDefault ? CATATAN_DONASI_DEFAULT : (pembayaran.bonusAlasan || ''),
     })
     setShowBayar(false)
   }
@@ -603,7 +685,7 @@ export default function TransaksiLayout() {
     const noHp = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
     if (tipe === 'nota_tinggal') {
       judul = 'Nota Tinggal'
-      const baris = [`Halo Kak ${trx.namaPelanggan},`, ``,
+      const baris = [`Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
         `Terima kasih sudah mempercayakan perangkat Kakak kepada kami.`, ``,
         `Detail service:`, `- No. Service : ${trx.kodeService}`,
         `- Perangkat   : ${trx.merk}`, `- Keluhan     : ${trx.kerusakan}`,]
@@ -677,10 +759,14 @@ export default function TransaksiLayout() {
   const totalBiaya = daftarPekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0)
   const totalModal = daftarPekerjaan.reduce((s, p) => s + (p.modalTF || 0) + (p.modalCash || 0), 0)
   const totalMargin = daftarPekerjaan.reduce((s, p) => s + (p.margin || 0), 0)
-  const totalBayar =
-    (Number(parseAngka(pembayaran.bayarCash?.toString() || '0')) || 0) +
-    (Number(parseAngka(pembayaran.nominalTF?.toString() || '0')) || 0)
-  const sisaBayar = totalBiaya - totalBayar
+  const totalBayar = pembayaran.slot.reduce(
+    (s, sl) => s + (Number(parseAngka(sl.nominal?.toString() || '0')) || 0), 0)
+  const diskonVoucher = Number(parseAngka(pembayaran.diskon?.toString() || '0')) || 0
+  const biayaAkhir = Math.max(totalBiaya - diskonVoucher, 0)
+  // Positif = masih kurang bayar. Negatif = bayar lebih (sebelum dikurangi bonus
+  // yang sudah dicatat sebagai "hadiah dari customer", bukan kembalian).
+  const sisaBayar = biayaAkhir - totalBayar
+  const kelebihanBayar = totalBayar - biayaAkhir
   const previewModalTF = Number(parseAngka(form.modalTF || '0')) || 0
   const previewBiayaDeal = Number(parseAngka(form.biayaDeal || '0')) || 0
   const previewModalCash = Number(parseAngka(form.modalCash || '0')) || 0
@@ -713,9 +799,19 @@ export default function TransaksiLayout() {
                 <select value={form.teknisi}
                   onChange={(e) => setForm((f) => ({ ...f, teknisi: e.target.value }))}
                   className="border rounded px-3 py-2 w-full text-sm">
-                  {daftarKaryawan.map((k) => (
-                    <option key={k.id} value={k.nama}>{k.namaPanggilan || k.nama}</option>
-                  ))}
+                  {/* Kalau nilai teknisi yang tersimpan di data ini tidak persis cocok
+                      dengan format "Jabatan Nama Panggilan" manapun di daftarKaryawan
+                      sekarang, tetap tampilkan apa adanya di sini — supaya dropdown
+                      tidak "salah tampil" jadi karyawan lain yang kebetulan jadi opsi
+                      pertama. Kalau tidak diubah, nilai aslinya tetap tersimpan. */}
+                  {form.teknisi && !daftarKaryawan.some((k) => labelTeknisi(k) === form.teknisi) && (
+                    <option value={form.teknisi}>{form.teknisi} (tidak cocok data karyawan)</option>
+                  )}
+                  {[...daftarKaryawan]
+                    .sort((a, b) => labelTeknisi(a).localeCompare(labelTeknisi(b), 'id'))
+                    .map((k) => (
+                      <option key={k.id} value={labelTeknisi(k)}>{labelTeknisi(k)}</option>
+                    ))}
                 </select>
               </div>
               <div>
@@ -746,10 +842,19 @@ export default function TransaksiLayout() {
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Garansi</label>
-                <input type="text" placeholder="contoh: 1 bulan"
-                  value={form.garansi}
+                <select value={form.garansi}
                   onChange={(e) => setForm((f) => ({ ...f, garansi: e.target.value }))}
-                  className="border rounded px-3 py-2 w-full text-sm" />
+                  className="border rounded px-3 py-2 w-full text-sm">
+                  <option value="">Tidak Ada Garansi</option>
+                  <option value="1 Minggu">1 Minggu</option>
+                  <option value="1 Bulan">1 Bulan</option>
+                  <option value="1 Tahun">1 Tahun</option>
+                  {/* Data lama bisa saja punya nilai bebas (bukan salah satu dari 4 opsi
+                      di atas) — tetap ditampilkan di sini supaya tidak "salah tampil". */}
+                  {form.garansi && !['1 Minggu', '1 Bulan', '1 Tahun'].includes(form.garansi) && (
+                    <option value={form.garansi}>{form.garansi}</option>
+                  )}
+                </select>
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">
@@ -813,54 +918,150 @@ export default function TransaksiLayout() {
 
       {showBayar && (
         <Modal judul="Catat Pembayaran" onTutup={() => setShowBayar(false)}>
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
+
+            {/* 1. Daftar pekerjaan & biaya */}
+            <div>
+              <p className="text-xs text-gray-500 font-semibold uppercase tracking-wide mb-1.5">Daftar Pekerjaan</p>
+              <div className="border rounded overflow-hidden">
+                {daftarPekerjaan.length === 0 ? (
+                  <p className="text-xs text-gray-400 p-3">Belum ada item pekerjaan.</p>
+                ) : (
+                  daftarPekerjaan.map((p, i) => (
+                    <div key={p.id} className={`flex justify-between px-3 py-1.5 text-sm ${i > 0 ? 'border-t' : ''}`}>
+                      <span>
+                        {p.subKategori || p.kategori}
+                        {p.tanggalSelesai && <span className="block text-[10px] text-gray-400">{p.tanggalSelesai}</span>}
+                      </span>
+                      <span className="font-medium">{formatRp(p.biayaDeal)}</span>
+                    </div>
+                  ))
+                )}
+                <div className="flex justify-between px-3 py-1.5 text-sm bg-gray-50 border-t font-bold">
+                  <span>Total Biaya Deal</span>
+                  <span>{formatRp(totalBiaya)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Diskon / Voucher */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Bayar Cash (Rp)</label>
+                <label className="text-xs text-gray-500 mb-1 block">Diskon / Voucher (Rp)</label>
                 <input type="text" placeholder="0"
-                  value={formatAngka(pembayaran.bayarCash)}
-                  onChange={(e) => setPembayaran((p) => ({ ...p, bayarCash: parseAngka(e.target.value) }))}
+                  value={formatAngka(pembayaran.diskon)}
+                  onChange={(e) => setPembayaran((p) => ({ ...p, diskon: parseAngka(e.target.value) }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
               </div>
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Nominal TF (Rp)</label>
-                <input type="text" placeholder="0"
-                  value={formatAngka(pembayaran.nominalTF)}
-                  onChange={(e) => setPembayaran((p) => ({ ...p, nominalTF: parseAngka(e.target.value) }))}
-                  className="border rounded px-3 py-2 w-full text-sm" />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Transfer Via</label>
-                <select value={pembayaran.bayarVia}
-                  onChange={(e) => setPembayaran((p) => ({ ...p, bayarVia: e.target.value }))}
-                  className="border rounded px-3 py-2 w-full text-sm">
-                  <option value="">-- Pilih --</option>
-                  <option value="BRI">BRI</option>
-                  <option value="BCA">BCA</option>
-                  <option value="Seabank">Seabank</option>
-                  <option value="Dana">Dana</option>
-                  <option value="ShopeePay">ShopeePay</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Tanggal Bayar</label>
-                <input type="date" value={pembayaran.tanggalBayar}
-                  onChange={(e) => setPembayaran((p) => ({ ...p, tanggalBayar: e.target.value }))}
+                <label className="text-xs text-gray-500 mb-1 block">Alasan Diskon</label>
+                <input type="text" placeholder="contoh: Voucher promo"
+                  value={pembayaran.alasanDiskon}
+                  onChange={(e) => setPembayaran((p) => ({ ...p, alasanDiskon: e.target.value }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
               </div>
             </div>
+
+            {/* 3. Biaya akhir (setelah diskon) */}
+            <div className="bg-blue-50 border border-blue-200 rounded p-3 flex justify-between items-center">
+              <span className="text-sm font-semibold text-blue-800">Biaya Akhir</span>
+              <span className="text-lg font-bold text-blue-800">{formatRp(biayaAkhir)}</span>
+            </div>
+
+            {/* 4. Sampai 3 slot pembayaran */}
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-gray-500 font-semibold uppercase tracking-wide">Pembayaran</p>
+              {pembayaran.slot.map((s, i) => (
+                <div key={i} className="grid grid-cols-3 gap-2 items-end">
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Nominal {i + 1} (Rp)</label>
+                    <input type="text" placeholder="0"
+                      value={formatAngka(s.nominal)}
+                      onChange={(e) => setPembayaran((p) => {
+                        const slot = [...p.slot]
+                        slot[i] = { ...slot[i], nominal: parseAngka(e.target.value) }
+                        return { ...p, slot }
+                      })}
+                      className="border rounded px-2.5 py-1.5 w-full text-sm" />
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Via</label>
+                    <select value={s.via}
+                      onChange={(e) => setPembayaran((p) => {
+                        const slot = [...p.slot]
+                        slot[i] = { ...slot[i], via: e.target.value }
+                        return { ...p, slot }
+                      })}
+                      className="border rounded px-2.5 py-1.5 w-full text-sm">
+                      <option value="">-- Pilih --</option>
+                      <option value="Cash">Cash</option>
+                      <option value="BRI">BRI</option>
+                      <option value="BCA">BCA</option>
+                      <option value="Seabank">Seabank</option>
+                      <option value="Dana">Dana</option>
+                      <option value="ShopeePay">ShopeePay</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">Tgl Bayar</label>
+                    <input type="date" value={s.tanggal}
+                      onChange={(e) => setPembayaran((p) => {
+                        const slot = [...p.slot]
+                        slot[i] = { ...slot[i], tanggal: e.target.value }
+                        return { ...p, slot }
+                      })}
+                      className="border rounded px-2.5 py-1.5 w-full text-sm" />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 5. Status Lunas / Sisa */}
             <div className="bg-gray-50 rounded p-3 text-sm flex flex-col gap-1">
               <div className="flex justify-between">
-                <span className="text-gray-500">Total Biaya Deal</span>
-                <span className="font-medium">{formatRp(totalBiaya)}</span>
+                <span className="text-gray-500">Total Dibayar</span>
+                <span className="font-medium">{formatRp(totalBayar)}</span>
               </div>
               <div className="flex justify-between border-t pt-1 font-bold">
-                <span>Sisa</span>
+                <span>{kelebihanBayar > 0 ? 'Lebih Bayar' : 'Sisa'}</span>
                 <span className={sisaBayar <= 0 ? 'text-green-600' : 'text-red-500'}>
-                  {sisaBayar <= 0 ? 'LUNAS' : formatRp(sisaBayar)}
+                  {kelebihanBayar > 0 ? formatRp(kelebihanBayar) : sisaBayar === 0 ? 'LUNAS' : formatRp(sisaBayar)}
                 </span>
               </div>
             </div>
+
+            {/* 6. Kalau pembayaran lebih dari biaya akhir, nominal lebihnya otomatis
+                dicatat penuh sebagai "Kembalian yang Didonasikan" — tidak
+                perlu diinput manual, tinggal isi alasan/catatan kalau perlu. */}
+            {kelebihanBayar > 0 && (
+              <div className="bg-yellow-50 border border-yellow-300 rounded p-3 flex flex-col gap-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="text-yellow-800 font-medium">Kembalian yang Didonasikan</span>
+                  <span className="font-bold text-yellow-800">{formatRp(kelebihanBayar)}</span>
+                </div>
+                <p className="text-[11px] text-yellow-700">
+                  Kembalian dari customer yang tidak diambil dan sengaja didonasikan.
+                </p>
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
+                    <input type="checkbox" checked={!!pembayaran.pakaiCatatanDefault}
+                      onChange={(e) => setPembayaran((p) => ({
+                        ...p,
+                        pakaiCatatanDefault: e.target.checked,
+                        bonusAlasan: e.target.checked ? '' : p.bonusAlasan,
+                      }))} />
+                    Pakai catatan default: &quot;{CATATAN_DONASI_DEFAULT}&quot;
+                  </label>
+                  {!pembayaran.pakaiCatatanDefault && (
+                    <input type="text" placeholder="contoh: Uang kembalian diikhlaskan"
+                      value={pembayaran.bonusAlasan || ''}
+                      onChange={(e) => setPembayaran((p) => ({ ...p, bonusAlasan: e.target.value }))}
+                      className="border rounded px-3 py-2 w-full text-sm mt-1" />
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="flex gap-3">
               <button onClick={() => setShowBayar(false)}
                 className="flex-1 bg-gray-100 text-gray-700 rounded px-4 py-2 text-sm">Batal</button>
@@ -911,7 +1112,7 @@ export default function TransaksiLayout() {
       <div className="flex flex-1 overflow-hidden gap-3 p-3">
 
         {/* Kolom kiri */}
-        <div className="w-64 shrink-0 flex flex-col gap-3 overflow-y-auto">
+        <div className="shrink-0 flex flex-col gap-3 overflow-y-auto" style={{ width: '300px' }}>
           <div className="bg-white rounded-xl p-4 text-sm flex flex-col gap-2">
             <p className="font-semibold text-gray-500 text-xs uppercase tracking-wide">Info Transaksi</p>
             <div>
@@ -952,36 +1153,85 @@ export default function TransaksiLayout() {
                 {totalBayar > 0 ? 'Edit' : '+ Catat'}
               </button>
             </div>
-            {totalBayar === 0 ? (
+            {totalBayar === 0 && daftarPekerjaan.length === 0 ? (
               <p className="text-xs text-gray-400">Belum ada pembayaran.</p>
-            ) : (
-              <div className="flex flex-col gap-1 text-xs">
-                {transaksi.bayarCash > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Cash</span>
-                    <span>{formatRp(transaksi.bayarCash)}</span>
+            ) : (() => {
+              const diskonTersimpan = transaksi.diskon || 0
+              const biayaFinal = totalBiaya - diskonTersimpan
+              const slotTersimpan = (Array.isArray(transaksi.pembayaranSlot) && transaksi.pembayaranSlot.length > 0
+                ? transaksi.pembayaranSlot
+                : [
+                    transaksi.bayarCash > 0 ? { nominal: transaksi.bayarCash, via: 'Cash', tanggal: transaksi.tanggalBayar } : null,
+                    transaksi.nominalTF > 0 ? { nominal: transaksi.nominalTF, via: transaksi.bayarVia || 'TF', tanggal: transaksi.tanggalBayar } : null,
+                  ].filter(Boolean)
+              ).filter((s) => (s.nominal || 0) > 0)
+              const totalDibayarTersimpan = slotTersimpan.reduce((s, sl) => s + (sl.nominal || 0), 0)
+              const sisaTagihan = biayaFinal - totalDibayarTersimpan
+
+              return (
+                <div className="flex flex-col gap-1 text-xs">
+                  {daftarPekerjaan.map((p, i) => (
+                    <div key={p.id} className="flex justify-between">
+                      <span className="text-gray-500">
+                        Eksekusi {i + 1} <span className="text-gray-400">({p.subKategori || p.kategori})</span>
+                        {p.tanggalSelesai && <span className="block text-[10px] text-gray-400">{p.tanggalSelesai}</span>}
+                      </span>
+                      <span className="font-medium">{formatRp(p.biayaDeal)}</span>
+                    </div>
+                  ))}
+                  {diskonTersimpan > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">
+                        Discount
+                        {transaksi.alasanDiskon && (
+                          <span className="block text-[10px] text-gray-400 italic">{transaksi.alasanDiskon}</span>
+                        )}
+                      </span>
+                      <span className="font-medium text-orange-600">- {formatRp(diskonTersimpan)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between border-t pt-1 font-bold">
+                    <span>Biaya Final</span>
+                    <span>{formatRp(biayaFinal)}</span>
                   </div>
-                )}
-                {transaksi.nominalTF > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">TF {transaksi.bayarVia && `(${transaksi.bayarVia})`}</span>
-                    <span>{formatRp(transaksi.nominalTF)}</span>
+
+                  {slotTersimpan.map((s, i) => (
+                    <div key={i} className="flex justify-between">
+                      <span className="text-gray-500">
+                        Payment {i + 1} <span className="text-gray-400">({s.via || '-'})</span>
+                        {s.tanggal && <span className="block text-[10px] text-gray-400">{s.tanggal}</span>}
+                      </span>
+                      <span className="font-medium">{formatRp(s.nominal)}</span>
+                    </div>
+                  ))}
+
+                  {transaksi.bonusNominal > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">
+                        Kembalian yang Didonasikan
+                        {transaksi.bonusAlasan && (
+                          <span className="block text-[10px] text-gray-400 italic">{transaksi.bonusAlasan}</span>
+                        )}
+                      </span>
+                      <span className="font-medium text-blue-600">{formatRp(transaksi.bonusNominal)}</span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between border-t pt-1">
+                    <span className="text-gray-500">Sisa Tagihan</span>
+                    <span className={`font-medium ${sisaTagihan <= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                      {formatRp(Math.max(sisaTagihan, 0))}
+                    </span>
                   </div>
-                )}
-                {transaksi.tanggalBayar && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-400">Tgl Bayar</span>
-                    <span>{transaksi.tanggalBayar}</span>
+                  <div className="flex justify-between border-t pt-1.5 mt-0.5 font-bold text-sm">
+                    <span>Status</span>
+                    <span className={sisaTagihan <= 0 ? 'text-green-600' : 'text-red-500'}>
+                      {sisaTagihan <= 0 ? 'LUNAS' : `Sisa ${formatRp(sisaTagihan)}`}
+                    </span>
                   </div>
-                )}
-                <div className="flex justify-between border-t pt-1 font-bold">
-                  <span>Status</span>
-                  <span className={sisaBayar <= 0 ? 'text-green-600' : 'text-red-500'}>
-                    {sisaBayar <= 0 ? 'LUNAS' : `Sisa ${formatRp(sisaBayar)}`}
-                  </span>
                 </div>
-              </div>
-            )}
+              )
+            })()}
           </div>
         </div>
 

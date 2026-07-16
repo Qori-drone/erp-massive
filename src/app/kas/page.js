@@ -540,8 +540,9 @@ export default function KasOpname() {
                   <label className="text-xs text-gray-500">Diinput oleh:</label>
                   <select name="karyawan" value={form.karyawan}
                     onChange={handleChange} className="border border-gray-300 rounded px-2 py-1 text-sm text-left bg-white focus:outline-none focus:border-blue-400 cursor-pointer">
-                    {urutkanKaryawan(daftarKaryawan
-                      .filter((k) => k.kodeToko === form.kodeToko))
+                    {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —
+                        supaya karyawan lintas toko bisa saling bantu/menginput. */}
+                    {urutkanKaryawan(daftarKaryawan)
                       .map((k) => (
                         <option key={k.id} value={k.namaPanggilan || k.nama}>
                           {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}

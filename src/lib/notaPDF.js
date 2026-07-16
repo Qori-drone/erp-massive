@@ -32,9 +32,12 @@ export const NOTA_CSS = `
   #nota-cetak-area .alamat { text-align: center; font-size: 9px; margin: 1px 0; }
   #nota-cetak-area .info-row {
     display: flex; justify-content: space-between;
-    font-size: 10px; margin: 1px 0;
+    font-size: 10px; margin: 2px 0;
   }
   #nota-cetak-area .info-row .v { font-weight: bold; text-align: right; max-width: 55%; }
+  #nota-cetak-area .info-block { font-size: 10px; margin: 2px 0; }
+  #nota-cetak-area .info-block .label { }
+  #nota-cetak-area .info-block .value { font-weight: bold; margin-top: 1px; word-break: break-word; }
   #nota-cetak-area .kode-service {
     text-align: center; font-weight: bold;
     font-size: 13px; margin: 3px 0; letter-spacing: 1px;
@@ -43,18 +46,20 @@ export const NOTA_CSS = `
     display: flex; justify-content: space-between;
     font-weight: bold; font-size: 10px; margin: 1px 0;
   }
-  #nota-cetak-area .item { margin: 2px 0; font-size: 10px; }
-  #nota-cetak-area .item-nama { font-weight: bold; }
-  #nota-cetak-area .item-sub { font-size: 9px; padding-left: 2mm; }
-  #nota-cetak-area .item-harga {
-    display: flex; justify-content: space-between;
-    font-size: 10px; padding-left: 2mm;
+  #nota-cetak-area .item { margin: 0 0 4px; font-size: 10px; }
+  #nota-cetak-area .item-nama {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-weight: bold; margin-bottom: 1px;
   }
+  #nota-cetak-area .item-nama .nm { word-break: break-word; }
+  #nota-cetak-area .item-nama .hg { white-space: nowrap; padding-left: 2mm; }
+  #nota-cetak-area .item-sub { font-size: 9px; padding-left: 2mm; margin-bottom: 1px; word-break: break-word; }
   #nota-cetak-area .total-row {
     display: flex; justify-content: space-between;
-    font-size: 10px; margin: 1px 0;
+    font-size: 10px; margin: 2px 0;
   }
   #nota-cetak-area .total-row.grand { font-size: 12px; font-weight: bold; }
+  #nota-cetak-area .diskon-note { font-size: 8.5px; color: #333; margin: 0 0 3px; }
   #nota-cetak-area .status {
     text-align: center; font-weight: bold;
     font-size: 13px; margin: 3px 0; letter-spacing: 2px;
@@ -77,7 +82,9 @@ const logoClassUntuk = (kodeToko) => (kodeToko === 'QT' ? 'logo' : 'logo logo-be
 export function bangunHtmlNota(trx, pekerjaan, toko) {
   const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
   const totalBiaya = pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0)
-  const sisa = totalBiaya - ((trx.bayarCash || 0) + (trx.nominalTF || 0))
+  const diskon = trx.diskon || 0
+  const biayaAkhir = Math.max(totalBiaya - diskon, 0)
+  const sisa = biayaAkhir - ((trx.bayarCash || 0) + (trx.nominalTF || 0))
   const adaGaransi = pekerjaan.filter((p) => p.garansi)
   const logoSrc = trx.kodeToko === 'QT' ? '/logo-qt.png' : '/logo-btm.png'
   const logoClass = logoClassUntuk(trx.kodeToko)
@@ -87,6 +94,18 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(linkCek)}`
   const garis = '--------------------------------'
   const garisTbl = '================================'
+
+  // Dukung data pembayaran format baru (array pembayaranSlot, tiap slot punya
+  // tanggal sendiri) maupun format lama (bayarCash/nominalTF satu tanggalBayar
+  // untuk semuanya), supaya nota tetap tampil benar untuk transaksi lama.
+  const daftarPembayaran = (Array.isArray(trx.pembayaranSlot) && trx.pembayaranSlot.length > 0
+    ? trx.pembayaranSlot
+        .filter((s) => (s?.nominal || 0) > 0)
+        .map((s) => ({ nominal: s.nominal, via: s.via || '-', tanggal: s.tanggal || '' }))
+    : [
+        trx.bayarCash > 0 ? { nominal: trx.bayarCash, via: 'Cash', tanggal: trx.tanggalBayar || '' } : null,
+        trx.nominalTF > 0 ? { nominal: trx.nominalTF, via: trx.bayarVia || 'TF', tanggal: trx.tanggalBayar || '' } : null,
+      ].filter(Boolean))
 
   return `
     <div class="${logoClass}"><img src="${logoSrc}" alt="Logo" crossorigin="anonymous" /></div>
@@ -102,9 +121,9 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
 
     <div class="garis">${garis}</div>
 
-    <div class="info-row"><span>Pelanggan</span><span class="v">${trx.namaPelanggan}</span></div>
+    <div class="info-row"><span>Pelanggan</span><span class="v">${trx.sapaan || 'Kak'} ${trx.namaPelanggan}</span></div>
     <div class="info-row"><span>Perangkat</span><span class="v">${trx.merk}</span></div>
-    <div class="info-row"><span>Keluhan</span><span class="v">${trx.kerusakan}</span></div>
+    <div class="info-block"><div class="label">Keluhan</div><div class="value">${trx.kerusakan}</div></div>
     <div class="info-row"><span>Tgl Masuk</span><span class="v">${trx.tanggalMasuk}</span></div>
     ${trx.tanggalDiambil ? `<div class="info-row"><span>Tgl Selesai</span><span class="v">${trx.tanggalDiambil}</span></div>` : ''}
 
@@ -115,21 +134,42 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
 
     ${pekerjaan.map((p, i) => `
       <div class="item">
-        <div class="item-nama">${i + 1}. ${p.subKategori || p.kategori}</div>
-        ${p.rincian ? `<div class="item-sub">   ${p.rincian}</div>` : ''}
-        ${p.garansi ? `<div class="item-sub">   Garansi: ${p.garansi}</div>` : ''}
-        <div class="item-harga"><span></span><span>Rp ${(p.biayaDeal || 0).toLocaleString('id-ID')}</span></div>
+        <div class="item-nama"><span class="nm">${i + 1}. ${p.subKategori || p.kategori}</span><span class="hg">Rp ${(p.biayaDeal || 0).toLocaleString('id-ID')}</span></div>
+        ${p.rincian ? `<div class="item-sub">${p.rincian}</div>` : ''}
+        ${p.garansi ? `<div class="item-sub">Garansi: ${p.garansi}</div>` : ''}
       </div>
     `).join('')}
 
     <div class="garis">${garis}</div>
 
-    ${trx.bayarCash > 0 ? `<div class="total-row"><span>Cash</span><span>Rp ${trx.bayarCash.toLocaleString('id-ID')}</span></div>` : ''}
-    ${trx.nominalTF > 0 ? `<div class="total-row"><span>TF${trx.bayarVia ? ` (${trx.bayarVia})` : ''}</span><span>Rp ${trx.nominalTF.toLocaleString('id-ID')}</span></div>` : ''}
+    <div class="total-row"><span>Subtotal</span><span>Rp ${totalBiaya.toLocaleString('id-ID')}</span></div>
+    ${diskon > 0 ? `
+    <div class="total-row"><span>Diskon</span><span>- Rp ${diskon.toLocaleString('id-ID')}</span></div>
+    ${trx.alasanDiskon ? `<div class="diskon-note">${trx.alasanDiskon}</div>` : ''}
+    ` : ''}
 
     <div class="garis">${garisTbl}</div>
-    <div class="total-row grand"><span>TOTAL</span><span>Rp ${totalBiaya.toLocaleString('id-ID')}</span></div>
+    <div class="total-row grand"><span>BIAYA AKHIR</span><span>Rp ${biayaAkhir.toLocaleString('id-ID')}</span></div>
     <div class="garis">${garisTbl}</div>
+
+    ${daftarPembayaran.length > 0 ? `
+    <div class="garansi-title">PEMBAYARAN:</div>
+    ${daftarPembayaran.map((s, i) => {
+      const label = daftarPembayaran.length > 1 ? `Payment ${i + 1}` : 'Payment'
+      const ket = [s.via, s.tanggal].filter(Boolean).join(', ')
+      return `
+      <div class="total-row"><span>${label}</span><span>Rp ${s.nominal.toLocaleString('id-ID')}</span></div>
+      ${ket ? `<div class="diskon-note">${ket}</div>` : ''}
+      `
+    }).join('')}
+    <div class="garis">${garis}</div>
+    ` : ''}
+
+    ${trx.bonusNominal > 0 ? `
+    <div class="total-row"><span>Kembalian yang Didonasikan</span><span>Rp ${trx.bonusNominal.toLocaleString('id-ID')}</span></div>
+    <div class="diskon-note">${trx.bonusAlasan || 'Untuk beasiswa kursus & pendidikan tim kami. Terima kasih!'}</div>
+    <div class="garis">${garis}</div>
+    ` : ''}
 
     <div class="status">${sisa <= 0 ? '** LUNAS **' : `SISA: Rp ${sisa.toLocaleString('id-ID')}`}</div>
 
@@ -158,7 +198,7 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
 export function siapkanPesanNotaWA(trx, toko) {
   const noHpPelanggan = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
   const baris = [
-    `Halo Kak ${trx.namaPelanggan},😊`,
+    `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},😊`,
     '',
     `Perangkat Kakak ${trx.merk} dengan kode service ${trx.kodeService} telah selesai nih. Rinciannya sudah tertera di nota yg kami lampirkan ini ya Kak 📋`,
     '',

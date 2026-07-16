@@ -162,8 +162,11 @@ export default function MasterKategori() {
   }
 
   const filtered = daftarKategori.filter((k) => k.jenisUnit === filterJenis)
+  // Sub-kategori diurutkan abjad (A-Z) per kategori, bukan urutan input/Firestore.
   const groupedByKategori = kategoriList.reduce((acc, kat) => {
-    acc[kat] = filtered.filter((k) => k.kategori === kat)
+    acc[kat] = filtered
+      .filter((k) => k.kategori === kat)
+      .sort((a, b) => (a.subKategori || '').localeCompare(b.subKategori || '', 'id'))
     return acc
   }, {})
 
