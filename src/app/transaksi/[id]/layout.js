@@ -902,6 +902,17 @@ function TransaksiLayoutInner() {
   const totalBiaya = daftarPekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0)
   const totalModal = daftarPekerjaan.reduce((s, p) => s + (p.modalTF || 0) + (p.modalCash || 0), 0)
   const totalMargin = daftarPekerjaan.reduce((s, p) => s + (p.margin || 0), 0)
+
+  // Tandai sudah/belum dicek — field yang sama dipakai & ditampilkan di
+  // halaman Garansi Habis/Garansi Berjalan. Hanya berlaku untuk data Warm.
+  const toggleDicekGaransi = async () => {
+    if (src !== 'warm' || !transaksi) return
+    try {
+      await updateDoc(doc(dbWarm, 'transaksi', id), { dicekGaransi: !transaksi.dicekGaransi })
+    } catch (e) {
+      alert(`Gagal menandai: ${e.message}`)
+    }
+  }
   const totalBayar = pembayaran.slot.reduce(
     (s, sl) => s + (Number(parseAngka(sl.nominal?.toString() || '0')) || 0), 0)
   const diskonVoucher = Number(parseAngka(pembayaran.diskon?.toString() || '0')) || 0
@@ -1138,11 +1149,12 @@ function TransaksiLayoutInner() {
                       className="border rounded px-2.5 py-1.5 w-full text-sm">
                       <option value="">-- Pilih --</option>
                       <option value="Cash">Cash</option>
-                      <option value="BRI">BRI</option>
-                      <option value="BCA">BCA</option>
-                      <option value="Seabank">Seabank</option>
-                      <option value="Dana">Dana</option>
-                      <option value="ShopeePay">ShopeePay</option>
+                      <option value="e-Wallet Dana">e-Wallet Dana</option>
+                      <option value="e-Wallet ShopeePay">e-Wallet ShopeePay</option>
+                      <option value="QRIS BRI">QRIS BRI</option>
+                      <option value="TF BCA">TF BCA</option>
+                      <option value="TF BRI">TF BRI</option>
+                      <option value="TF Seabank">TF Seabank</option>
                     </select>
                   </div>
                   <div>
@@ -1300,6 +1312,12 @@ function TransaksiLayoutInner() {
               <p className="text-xs text-gray-400">Tanggal Masuk</p>
               <p className="font-medium">{transaksi.tanggalMasuk}</p>
             </div>
+            {transaksi.tanggalDiambil && (
+              <div>
+                <p className="text-xs text-gray-400">Tanggal Diambil</p>
+                <p className="font-medium">{transaksi.tanggalDiambil}</p>
+              </div>
+            )}
           </div>
 
           {(transaksi.riwayatKerusakan || transaksi.riwayatService || transaksi.hasilPengecekan) && (
@@ -1413,12 +1431,31 @@ function TransaksiLayoutInner() {
                 <p className="font-semibold text-sm">Pekerjaan</p>
                 <span className="text-xs text-gray-400">{daftarPekerjaan.length} item</span>
               </div>
-              {!isReadOnly && (
-                <button onClick={() => bukaFormPekerjaan()}
-                  className="bg-blue-600 text-white rounded px-3 py-1.5 text-xs hover:bg-blue-700 font-medium">
-                  + Tambah Item
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {src === 'warm' && transaksi && (
+                  <button
+                    onClick={toggleDicekGaransi}
+                    className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                      transaksi.dicekGaransi ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                    }`}
+                  >
+                    <span className={`relative inline-block w-6 h-3.5 rounded-full transition-colors ${
+                      transaksi.dicekGaransi ? 'bg-green-500' : 'bg-gray-300'
+                    }`}>
+                      <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 bg-white rounded-full transition-transform ${
+                        transaksi.dicekGaransi ? 'translate-x-2.5' : ''
+                      }`} />
+                    </span>
+                    {transaksi.dicekGaransi ? 'Sudah Dicek' : 'Perlu Dicek'}
+                  </button>
+                )}
+                {!isReadOnly && (
+                  <button onClick={() => bukaFormPekerjaan()}
+                    className="bg-blue-600 text-white rounded px-3 py-1.5 text-xs hover:bg-blue-700 font-medium">
+                    + Tambah Item
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-3 grid grid-cols-[repeat(auto-fill,520px)] gap-2 content-start">

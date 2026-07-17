@@ -2,10 +2,25 @@
 
 import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
 import { collection, onSnapshot, query, where, getDocs, doc, updateDoc } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
+
+// Format tampilan teknisi disamakan dengan halaman Transaksi: "Jabatan Nama
+// Panggilan" (mis. "Teknisi Afif"), dicocokkan ke Master Karyawan supaya data
+// lama (tersimpan sebagai nama lengkap/nama panggilan saja) tetap tampil rapi.
+const labelTeknisi = (k) => `${k.jabatan || ''} ${k.namaPanggilan || k.nama || ''}`.trim()
+const cocokkanTeknisi = (namaTersimpan, daftarKaryawan) => {
+  if (!namaTersimpan) return namaTersimpan
+  const normal = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+  const cocok = daftarKaryawan.find((k) =>
+    normal(labelTeknisi(k)) === normal(namaTersimpan) ||
+    normal(k.nama) === normal(namaTersimpan) ||
+    normal(k.namaPanggilan) === normal(namaTersimpan))
+  return cocok ? labelTeknisi(cocok) : namaTersimpan
+}
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const approvalColor = {
@@ -106,10 +121,18 @@ export default function GaransiHabisPage() {
   // di-expand (bukan sekaligus untuk semua kartu, supaya hemat baca Firestore).
   const [pekerjaanMap, setPekerjaanMap] = useState({})
   const [loadingPekerjaanId, setLoadingPekerjaanId] = useState(null)
+  const [daftarKaryawan, setDaftarKaryawan] = useState([])
 
   useEffect(() => {
     if (user?.role === 'toko') setFilterToko(user.kodeToko)
   }, [user])
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'karyawan'), (snapshot) => {
+      setDaftarKaryawan(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
+    })
+    return () => unsub()
+  }, [])
 
   const hariIni = tanggalLokal()
   const isCustomTahun = rentang === 'custom_tahun'
@@ -241,34 +264,34 @@ export default function GaransiHabisPage() {
                 {t.status}
               </span>
             </div>
-            <div className="flex flex-col items-end gap-1 shrink-0 ml-1">
+            <div className="flex items-center gap-1 shrink-0 ml-1">
               <span className="text-xs text-gray-500 font-semibold">{t.kodeService}</span>
-              {!isCustomTahun && (
-                <button
-                  onClick={() => toggleDicek(t)}
-                  className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full font-medium ${
-                    t.dicekGaransi ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                  }`}
-                >
-                  <span className={`relative inline-block w-6 h-3.5 rounded-full transition-colors ${
-                    t.dicekGaransi ? 'bg-green-500' : 'bg-gray-300'
-                  }`}>
-                    <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 bg-white rounded-full transition-transform ${
-                      t.dicekGaransi ? 'translate-x-2.5' : ''
-                    }`} />
-                  </span>
-                  {t.dicekGaransi ? 'Sudah Dicek' : 'Perlu Dicek'}
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Alamat */}
-          {(t.alamat || t.kecamatan || t.kabupaten) && (
-            <div className="text-xs text-gray-400 mb-1">
-              {[t.alamat, t.kecamatan, t.kabupaten].filter(Boolean).join(', ')}
+          {/* Alamat + Tombol Sudah/Perlu Dicek, sejajar */}
+          <div className="flex justify-between items-center gap-2 mb-1">
+            <div className="text-xs text-gray-400">
+              {[t.alamat, t.kecamatan, t.kabupaten].filter(Boolean).join(', ') || ' '}
             </div>
-          )}
+            {!isCustomTahun && (
+              <button
+                onClick={() => toggleDicek(t)}
+                className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full font-medium shrink-0 ${
+                  t.dicekGaransi ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                }`}
+              >
+                <span className={`relative inline-block w-6 h-3.5 rounded-full transition-colors ${
+                  t.dicekGaransi ? 'bg-green-500' : 'bg-gray-300'
+                }`}>
+                  <span className={`absolute top-0.5 left-0.5 w-2.5 h-2.5 bg-white rounded-full transition-transform ${
+                    t.dicekGaransi ? 'translate-x-2.5' : ''
+                  }`} />
+                </span>
+                {t.dicekGaransi ? 'Sudah Dicek' : 'Perlu Dicek'}
+              </button>
+            )}
+          </div>
 
           {/* Merk + Kendala */}
           <div className="text-xs mb-2">
@@ -310,7 +333,7 @@ export default function GaransiHabisPage() {
                       <div className="flex justify-between items-start mb-1">
                         <div>
                           <p className="font-semibold">{p.subKategori || p.kategori}</p>
-                          <p className="text-gray-400">{p.kategori} • {p.teknisi}</p>
+                          <p className="text-gray-400">{p.kategori} • {cocokkanTeknisi(p.teknisi, daftarKaryawan)}</p>
                           {p.rincian && <p className="text-gray-400">{p.rincian}</p>}
                           {p.garansi && <p className="text-gray-500">Garansi: {p.garansi}</p>}
                         </div>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
+import { dbWarm } from '@/lib/firebase-warm'
 import {
   collection,
   getDocs,
@@ -32,15 +33,27 @@ export default function KontrolTF() {
     ambilData()
   }, [])
 
+  // Ambil transaksi dari Hot DAN Warm — begitu garapan Selesai/Batal, datanya
+  // pindah dari Hot ke Warm (lihat pindahKeWarm di halaman detail transaksi),
+  // tapi TF sparepart yang belum di-approve/reject ikut pindah juga dan tetap
+  // perlu muncul di sini. Kalau cuma baca Hot, item yang sudah di Warm
+  // "hilang" dari Kontrol TF walau statusnya masih Menunggu Approval.
   const ambilData = async () => {
     setLoading(true)
-    const snapTrx = await getDocs(collection(db, 'transaksi'))
-    const trxAll = snapTrx.docs.map((d) => ({ id: d.id, ...d.data() }))
+    const [snapTrxHot, snapTrxWarm] = await Promise.all([
+      getDocs(collection(db, 'transaksi')),
+      getDocs(collection(dbWarm, 'transaksi')),
+    ])
+    const trxAll = [
+      ...snapTrxHot.docs.map((d) => ({ id: d.id, sumber: 'hot', ...d.data() })),
+      ...snapTrxWarm.docs.map((d) => ({ id: d.id, sumber: 'warm', ...d.data() })),
+    ]
 
     const semuaPekerjaan = []
     await Promise.all(trxAll.map(async (trx) => {
+      const dbSumber = trx.sumber === 'warm' ? dbWarm : db
       const snapPek = await getDocs(
-        collection(db, 'transaksi', trx.id, 'pekerjaan')
+        collection(dbSumber, 'transaksi', trx.id, 'pekerjaan')
       )
       snapPek.docs.forEach((d) => {
         const p = d.data()
@@ -48,6 +61,7 @@ export default function KontrolTF() {
           semuaPekerjaan.push({
             id: d.id,
             idTransaksi: trx.id,
+            sumber: trx.sumber,
             kodeService: trx.kodeService,
             kodeToko: trx.kodeToko,
             namaPelanggan: trx.namaPelanggan,
@@ -66,9 +80,11 @@ export default function KontrolTF() {
     setLoading(false)
   }
 
+  const dbUntuk = (item) => (item.sumber === 'warm' ? dbWarm : db)
+
   const approve = async (item) => {
     await updateDoc(
-      doc(db, 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
+      doc(dbUntuk(item), 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
       {
         statusApproval: 'Approved',
         tanggalApproval: new Date().toISOString().slice(0, 10),
@@ -87,7 +103,7 @@ export default function KontrolTF() {
   const reject = async (item) => {
     const alasan = alasanReject[item.id] || ''
     await updateDoc(
-      doc(db, 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
+      doc(dbUntuk(item), 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
       {
         statusApproval: 'Rejected',
         tanggalApproval: new Date().toISOString().slice(0, 10),
@@ -107,7 +123,7 @@ export default function KontrolTF() {
 
   const resetApproval = async (item) => {
     await updateDoc(
-      doc(db, 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
+      doc(dbUntuk(item), 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
       {
         statusApproval: 'Menunggu Approval',
         tanggalApproval: '',
