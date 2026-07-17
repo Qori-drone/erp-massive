@@ -1,10 +1,12 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useState, useEffect, useRef, Suspense } from 'react'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { db } from '@/lib/firebase'
+import { dbWarm } from '@/lib/firebase-warm'
+import { dbCold } from '@/lib/firebase-cold'
 import {
-  doc, updateDoc, addDoc, deleteDoc,
+  doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
 } from 'firebase/firestore'
 import {
@@ -515,9 +517,38 @@ function DropdownGarapan({
   )
 }
 
+// useSearchParams() (dipakai untuk baca ?src=warm/cold) mewajibkan komponen
+// yang memanggilnya dibungkus <Suspense> supaya tidak bikin build produksi
+// (Vercel) gagal/bail-out — dibungkus di sini lewat wrapper tipis ini.
 export default function TransaksiLayout() {
+  return (
+    <Suspense fallback={<div className="h-screen flex items-center justify-center text-sm text-gray-400 bg-gray-100">Memuat...</div>}>
+      <TransaksiLayoutInner />
+    </Suspense>
+  )
+}
+
+function TransaksiLayoutInner() {
   const { id } = useParams()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  // Halaman Garansi Berjalan/Habis & arsip lain bisa link ke sini dengan
+  // ?src=warm atau ?src=cold supaya dokumen dibaca dari database yang benar
+  // (bukan cuma Hot). Tanpa param ini dianggap src=hot seperti biasa.
+  // Cold tetap read-only murni (arsip lama, tidak boleh diedit dari sini).
+  // Warm SEMENTARA dibuka bisa diedit juga (permintaan langsung: ada beberapa
+  // data di Warm yang perlu diperbaiki manual) — kalau nanti mau dikunci lagi
+  // jadi read-only, tinggal ubah baris isReadOnly di bawah ini balik ke
+  // `src === 'cold'` diganti `src !== 'hot'`.
+  const src = searchParams.get('src') || 'hot'
+  const isReadOnly = src === 'cold'
+  const bukanHot = src !== 'hot' // dipakai utk navigasi/dropdown (bukan izin edit)
+  // Halaman asal (dikirim lewat query ?from=... oleh halaman pemanggil) —
+  // dipakai supaya tombol kembali balik ke halaman yang benar. src=warm bisa
+  // datang dari Garansi Berjalan MAUPUN Garansi Habis, jadi src saja tidak
+  // cukup untuk menentukan tujuan kembali.
+  const from = searchParams.get('from')
+  const dbSumber = src === 'warm' ? dbWarm : src === 'cold' ? dbCold : db
   const [transaksi, setTransaksi] = useState(null)
   const [daftarPekerjaan, setDaftarPekerjaan] = useState([])
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
@@ -584,22 +615,38 @@ export default function TransaksiLayout() {
   // tidak ada bagian yang blank/reload, cuma nilainya yang update begitu data baru datang.
   useEffect(() => {
     if (!id) return
-    return onSnapshot(doc(db, 'transaksi', id), (snap) => {
+    setTransaksi(null) // reset dulu supaya tidak nyangkut data tier sebelumnya saat src berganti
+    return onSnapshot(doc(dbSumber, 'transaksi', id), (snap) => {
       if (snap.exists()) {
         const data = { id: snap.id, ...snap.data() }
         setTransaksi(data)
         setPembayaran(migrasiPembayaran(data))
       }
     })
-  }, [id])
+  }, [id, dbSumber])
 
   useEffect(() => {
     if (!id) return
     return onSnapshot(
-      collection(db, 'transaksi', id, 'pekerjaan'),
+      collection(dbSumber, 'transaksi', id, 'pekerjaan'),
       (snap) => setDaftarPekerjaan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
     )
-  }, [id])
+  }, [id, dbSumber])
+
+  // Field `garansiHinggaTanggal` di dokumen transaksi itu cuma ringkasan yang
+  // dihitung sekali saat pindah ke Warm (lihat pindahKeWarm) — kalau item
+  // pekerjaannya diedit belakangan (mis. nambah/ubah masa garansi) sambil
+  // masih di Warm, ringkasannya jadi basi dan halaman Garansi Berjalan/Habis
+  // tidak ikut update. Effect ini menjaga ringkasannya tetap sinkron setiap
+  // kali daftar pekerjaan berubah, khusus untuk data yang sedang dibuka di
+  // mode Warm (Cold read-only, Hot belum punya field ini).
+  useEffect(() => {
+    if (src !== 'warm' || !transaksi || isReadOnly) return
+    const baru = hitungGaransiHinggaTanggal(daftarPekerjaan, transaksi.tanggalDiambil)
+    if (baru !== (transaksi.garansiHinggaTanggal || '')) {
+      updateDoc(doc(dbWarm, 'transaksi', id), { garansiHinggaTanggal: baru }).catch(() => {})
+    }
+  }, [src, id, daftarPekerjaan, transaksi, isReadOnly])
 
   useEffect(() => {
     return onSnapshot(collection(db, 'karyawan'), (snap) => {
@@ -677,6 +724,7 @@ export default function TransaksiLayout() {
   }
 
   const simpanPekerjaan = async () => {
+    if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diedit di sini.'); return }
     // Modal TF, Modal Cash, & Biaya Deal boleh dikosongkan (mis. pekerjaan
     // gratis/free) — otomatis dianggap 0, tidak menghalangi simpan.
     if (!form.teknisi || !form.kategori) return
@@ -691,9 +739,9 @@ export default function TransaksiLayout() {
       modalCash, biayaDeal, margin: biayaDeal - modalTF - modalCash,
     }
     if (editPekerjaanId) {
-      await updateDoc(doc(db, 'transaksi', id, 'pekerjaan', editPekerjaanId), data)
+      await updateDoc(doc(dbSumber, 'transaksi', id, 'pekerjaan', editPekerjaanId), data)
     } else {
-      await addDoc(collection(db, 'transaksi', id, 'pekerjaan'), data)
+      await addDoc(collection(dbSumber, 'transaksi', id, 'pekerjaan'), data)
     }
     setShowPekerjaan(false)
     setEditPekerjaanId(null)
@@ -701,10 +749,12 @@ export default function TransaksiLayout() {
   }
 
   const hapusPekerjaan = async (pid) => {
-    await deleteDoc(doc(db, 'transaksi', id, 'pekerjaan', pid))
+    if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diedit di sini.'); return }
+    await deleteDoc(doc(dbSumber, 'transaksi', id, 'pekerjaan', pid))
   }
 
   const simpanPembayaran = async () => {
+    if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diedit di sini.'); return }
     const slotBersih = pembayaran.slot.map((s) => ({
       nominal: Number(parseAngka(s.nominal?.toString() || '0')) || 0,
       via: s.via || '',
@@ -720,7 +770,7 @@ export default function TransaksiLayout() {
     const bayarVia = [...new Set(nonCash.filter((s) => s.nominal > 0).map((s) => s.via))].join(', ')
     const tanggalBayar = slotBersih.map((s) => s.tanggal).filter(Boolean).sort().pop() || ''
 
-    await updateDoc(doc(db, 'transaksi', id), {
+    await updateDoc(doc(dbSumber, 'transaksi', id), {
       pembayaranSlot: slotBersih,
       bayarCash, nominalTF, bayarVia, tanggalBayar,
       diskon: Number(parseAngka(pembayaran.diskon?.toString() || '0')) || 0,
@@ -751,29 +801,62 @@ export default function TransaksiLayout() {
     return { judul, pesan, noHp }
   }
 
-  // Catatan: transaksi berstatus final (Selesai/Batal) SENGAJA TIDAK langsung
-  // dipindah ke Warm di sini lagi. Statusnya tetap disimpan di Hot dulu supaya
-  // ada "ruang tunggu" untuk memantau/menyelesaikan nota dsb sebelum benar-benar
-  // dikirim ke arsip Warm secara manual lewat halaman /ruang-tunggu-warm
-  // (lihat pindahKeWarm di file itu, logikanya sama seperti yang dipakai di sini
-  // sebelumnya).
+  // Kriteria pindah Hot -> Warm: begitu status jadi final (Selesai/Batal,
+  // unit sudah diambil). Prosesnya: tulis ke Warm dulu (+ subcollection
+  // pekerjaan) -> verifikasi -> baru hapus dari Hot, supaya tidak ada window
+  // kehilangan data kalau prosesnya terputus di tengah jalan.
+  const pindahKeWarm = async (dataFinal) => {
+    const snapPekerjaan = await getDocs(collection(db, 'transaksi', id, 'pekerjaan'))
+    const daftarPekerjaanUntukHitung = snapPekerjaan.docs.map((p) => p.data())
+    dataFinal.garansiHinggaTanggal = hitungGaransiHinggaTanggal(daftarPekerjaanUntukHitung, dataFinal.tanggalDiambil)
+
+    await setDoc(doc(dbWarm, 'transaksi', id), dataFinal)
+    const cekWarm = await getDoc(doc(dbWarm, 'transaksi', id))
+    if (!cekWarm.exists()) {
+      throw new Error('Gagal memverifikasi transaksi tersalin ke Warm, transaksi TIDAK dihapus dari Hot.')
+    }
+    for (const p of snapPekerjaan.docs) {
+      await setDoc(doc(dbWarm, 'transaksi', id, 'pekerjaan', p.id), p.data())
+    }
+    for (const p of snapPekerjaan.docs) {
+      await deleteDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id))
+    }
+    await deleteDoc(doc(db, 'transaksi', id))
+  }
+
   const handleUbahStatus = async (statusBaru) => {
+    if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diubah statusnya di sini.'); return }
     const updateData = { status: statusBaru }
     if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = new Date().toISOString().slice(0, 10)
     if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = new Date().toISOString().slice(0, 10)
 
-    await updateDoc(doc(db, 'transaksi', id), updateData)
+    // Status final (Selesai/Batal) khusus untuk data yang masih di Hot: langsung
+    // dipindah ke Warm, lalu otomatis dibuka lagi halamannya dalam mode Warm.
+    if (src === 'hot' && (statusBaru === 'Selesai' || statusBaru === 'Batal')) {
+      const dataFinal = { ...transaksi, ...updateData }
+      delete dataFinal.id
+      try {
+        await pindahKeWarm(dataFinal)
+        router.replace(`/transaksi/${id}?src=warm`)
+      } catch (e) {
+        alert('Gagal memindahkan transaksi ke Warm: ' + e.message + '\n\nStatus TIDAK diubah, silakan coba lagi.')
+      }
+      return
+    }
+
+    await updateDoc(doc(dbSumber, 'transaksi', id), updateData)
   }
 
   const statusBisaUlang = ['Selesai', 'Batal', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)']
 
   const handleUlangStatus = async () => {
+    if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diubah statusnya di sini.'); return }
     if (!transaksi) return
     // Buka lagi garapan yang sudah dianggap kelar (baik sudah diambil maupun belum)
     // jadi "Masih Proses" — dipakai kalau customer batal cancel, atau minta
     // revisi/tambah pekerjaan setelah unit ditandai selesai/batal.
     if (!statusBisaUlang.includes(transaksi.status)) return
-    await updateDoc(doc(db, 'transaksi', id), {
+    await updateDoc(doc(dbSumber, 'transaksi', id), {
       status: 'Masih Proses',
       tanggalDone: '',
       tanggalDiambil: '',
@@ -1132,32 +1215,57 @@ export default function TransaksiLayout() {
         </Modal>
       )}
 
+      {isReadOnly && (
+        <div className="bg-amber-100 border-b border-amber-300 text-amber-800 text-xs px-3 py-1.5 shrink-0 flex items-center gap-1.5">
+          🔒 Data arsip (Cold) — tampilan baca saja, tidak bisa diedit dari sini.
+        </div>
+      )}
+      {src === 'warm' && (
+        <div className="bg-blue-100 border-b border-blue-300 text-blue-800 text-xs px-3 py-1.5 shrink-0 flex items-center gap-1.5">
+          ✏️ Data arsip (Warm) — mode edit sementara aktif, perubahan langsung tersimpan ke Warm.
+        </div>
+      )}
+
       {/* Top bar */}
       <div className="bg-white border-b shrink-0 px-3 py-2 flex items-center gap-3">
-        <button onClick={() => router.push('/transaksi')}
+        <button onClick={() => router.push(
+          from === 'garansi-habis' ? '/garansi-habis' :
+          from === 'garansi-berjalan' ? '/garansi-berjalan' :
+          bukanHot ? (src === 'warm' ? '/garansi-berjalan' : '/garansi-habis') : '/transaksi'
+        )}
           className="text-gray-400 hover:text-gray-700 text-lg shrink-0 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-all"
           title="Kembali">
           ←
         </button>
 
-        <DropdownGarapan
-          transaksi={transaksi}
-          id={id}
-          showFilterDropdown={showFilterDropdown}
-          setShowFilterDropdown={setShowFilterDropdown}
-          filterDropdown={filterDropdown}
-          setFilterDropdown={setFilterDropdown}
-          adaFilterSelesai={adaFilterSelesai}
-          filterBulanSelesai={filterBulanSelesai}
-          setFilterBulanSelesai={setFilterBulanSelesai}
-          trxDropdown={trxDropdown}
-          toggleFilter={toggleFilter}
-        />
+        {!bukanHot && (
+          <DropdownGarapan
+            transaksi={transaksi}
+            id={id}
+            showFilterDropdown={showFilterDropdown}
+            setShowFilterDropdown={setShowFilterDropdown}
+            filterDropdown={filterDropdown}
+            setFilterDropdown={setFilterDropdown}
+            adaFilterSelesai={adaFilterSelesai}
+            filterBulanSelesai={filterBulanSelesai}
+            setFilterBulanSelesai={setFilterBulanSelesai}
+            trxDropdown={trxDropdown}
+            toggleFilter={toggleFilter}
+          />
+        )}
+        {bukanHot && (
+          <div className="flex flex-col min-w-0">
+            <span className="font-bold text-sm truncate">{namaDenganSapaan(transaksi.sapaan, transaksi.namaPelanggan)}</span>
+            <span className="text-xs text-gray-400 truncate">{transaksi.merk} • {transaksi.kodeService}</span>
+          </div>
+        )}
 
         <div className="flex flex-col gap-1 shrink-0 ml-auto items-end">
-          <div className="flex items-center gap-1">
-            <TombolStatusSaja trx={transaksi} onUbahStatus={handleUbahStatus} onUlangStatus={handleUlangStatus} />
-          </div>
+          {!isReadOnly && (
+            <div className="flex items-center gap-1">
+              <TombolStatusSaja trx={transaksi} onUbahStatus={handleUbahStatus} onUlangStatus={handleUlangStatus} />
+            </div>
+          )}
           <div className="flex items-center gap-1">
             <TombolNotaSaja
               trx={transaksi}
@@ -1208,10 +1316,12 @@ export default function TransaksiLayout() {
           <div className="bg-white rounded-xl p-4 text-sm">
             <div className="flex justify-between items-center mb-2">
               <p className="font-semibold text-gray-500 text-xs uppercase tracking-wide">Pembayaran</p>
-              <button onClick={() => setShowBayar(true)}
-                className="text-xs text-green-600 hover:text-green-700 font-medium">
-                {totalBayar > 0 ? 'Edit' : '+ Catat'}
-              </button>
+              {!isReadOnly && (
+                <button onClick={() => setShowBayar(true)}
+                  className="text-xs text-green-600 hover:text-green-700 font-medium">
+                  {totalBayar > 0 ? 'Edit' : '+ Catat'}
+                </button>
+              )}
             </div>
             {totalBayar === 0 && daftarPekerjaan.length === 0 ? (
               <p className="text-xs text-gray-400">Belum ada pembayaran.</p>
@@ -1303,10 +1413,12 @@ export default function TransaksiLayout() {
                 <p className="font-semibold text-sm">Pekerjaan</p>
                 <span className="text-xs text-gray-400">{daftarPekerjaan.length} item</span>
               </div>
-              <button onClick={() => bukaFormPekerjaan()}
-                className="bg-blue-600 text-white rounded px-3 py-1.5 text-xs hover:bg-blue-700 font-medium">
-                + Tambah Item
-              </button>
+              {!isReadOnly && (
+                <button onClick={() => bukaFormPekerjaan()}
+                  className="bg-blue-600 text-white rounded px-3 py-1.5 text-xs hover:bg-blue-700 font-medium">
+                  + Tambah Item
+                </button>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-3 grid grid-cols-[repeat(auto-fill,520px)] gap-2 content-start">
@@ -1363,12 +1475,14 @@ export default function TransaksiLayout() {
                       <div className="text-right ml-3 shrink-0">
                         <p className="font-bold">{formatRp(p.biayaDeal)}</p>
                         <p className="text-xs text-green-600">+{formatRp(p.margin)}</p>
-                        <div className="flex gap-2 mt-1 justify-end">
-                          <button onClick={() => bukaFormPekerjaan(p)}
-                            className="text-xs text-blue-500 hover:text-blue-700">Edit</button>
-                          <button onClick={() => hapusPekerjaan(p.id)}
-                            className="text-xs text-red-400 hover:text-red-600">Hapus</button>
-                        </div>
+                        {!isReadOnly && (
+                          <div className="flex gap-2 mt-1 justify-end">
+                            <button onClick={() => bukaFormPekerjaan(p)}
+                              className="text-xs text-blue-500 hover:text-blue-700">Edit</button>
+                            <button onClick={() => hapusPekerjaan(p.id)}
+                              className="text-xs text-red-400 hover:text-red-600">Hapus</button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>

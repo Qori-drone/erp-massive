@@ -9,7 +9,6 @@ import { AuthProvider, useAuth } from '@/lib/auth'
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TRANSAKSI' },
-  { label: 'Ruang Tunggu Warm', icon: '📦', href: '/ruang-tunggu-warm', grup: 'TRANSAKSI' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TRANSAKSI' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TRANSAKSI' },
   { label: 'Garansi Berjalan', icon: '🛡️', href: '/garansi-berjalan', grup: 'TRANSAKSI' },
@@ -42,13 +41,12 @@ const menuManajemen = menuOwner.filter(
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis', '/ruang-tunggu-warm',
+  '/transaksi', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 function NavbarToko({ user, onLogout, pathname }) {
   const navItems = [
     { label: 'Transaksi', href: '/transaksi' },
-    { label: 'Ruang Tunggu Warm', href: '/ruang-tunggu-warm' },
     { label: 'Kas Opname', href: '/kas' },
     { label: 'Setoran & Modal', href: '/setoran' },
     { label: 'Garansi Berjalan', href: '/garansi-berjalan' },
