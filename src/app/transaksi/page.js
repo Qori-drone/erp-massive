@@ -17,6 +17,23 @@ import { useAuth } from '@/lib/auth'
 
 const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
 
+// Data lama belum punya field `sapaan` terpisah — kata sapaannya kadang masih
+// nempel di depan nama pelanggan (mis. "Pak Budi"). Kalau field sapaan kosong,
+// deteksi dari kata pertama nama & pakai itu sebagai sapaan yang ditampilkan
+// (walau jadinya sementara dobel "Pak Pak Budi" — nama pelanggan itu sendiri
+// belum dibersihkan, itu migrasi data terpisah yang belum dilakukan di sini).
+const ALIAS_SAPAAN = {
+  bapak: 'Pak', pak: 'Pak', ibu: 'Bu', bu: 'Bu',
+  mas: 'Mas', mbak: 'Mbak', kak: 'Kak',
+  tuan: 'Tuan', nyonya: 'Nyonya', tn: 'Tuan', ny: 'Nyonya',
+}
+const namaDenganSapaan = (sapaanTersimpan, nama) => {
+  if (sapaanTersimpan) return `${sapaanTersimpan} ${nama || ''}`.trim()
+  const kataPertama = (nama || '').trim().split(/\s+/)[0]?.toLowerCase().replace(/\.$/, '')
+  const sapaanTerdeteksi = kataPertama && ALIAS_SAPAAN[kataPertama]
+  return `${sapaanTerdeteksi || 'Kak'} ${nama || ''}`.trim()
+}
+
 const jenisUnitList = [
   'HP Android', 'HP iPhone', 'Tablet',
   'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain'
@@ -569,7 +586,7 @@ export default function Transaksi() {
     if (tipe === 'nota_tinggal') {
       judul = 'Nota Tinggal'
       const baris = [
-        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
+        `Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,
         `Terima kasih sudah mempercayakan perangkat Kakak kepada kami.`, ``,
         `Detail service:`,
         `- No. Service : ${trx.kodeService}`,
@@ -584,7 +601,7 @@ export default function Transaksi() {
     } else if (tipe === 'nota_done') {
       judul = 'Nota Done'
       const baris = [
-        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
+        `Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,
         `Perangkat ${trx.merk} Kakak sudah selesai dan siap diambil!`, ``,
         `No. Service: ${trx.kodeService}`,
       ]
@@ -599,7 +616,7 @@ export default function Transaksi() {
     } else if (tipe === 'nota_cancel') {
       judul = 'Nota Cancel'
       const baris = [
-        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
+        `Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,
         `Kami informasikan bahwa proses service ${trx.merk} Kakak tidak dapat dilanjutkan.`, ``,
         `No. Service: ${trx.kodeService}`, ``,
         `Silakan datang ke toko untuk mengambil kembali perangkat Kakak.`,
@@ -609,7 +626,7 @@ export default function Transaksi() {
     } else if (tipe === 'nota_selesai') {
       judul = 'Nota Transaksi Selesai'
       const baris = [
-        `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
+        `Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,
         `Terima kasih sudah mengambil perangkat Kakak!`, ``,
         `Ringkasan lengkap service Kakak:`, ``,
         `No. Service : ${trx.kodeService}`,
@@ -750,7 +767,7 @@ export default function Transaksi() {
                 {/* Nama + Status */}
                 <div className="flex justify-between items-start mb-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-sm">{trx.sapaan || 'Kak'} {trx.namaPelanggan}</span>
+                    <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
                       {trx.status}
                     </span>

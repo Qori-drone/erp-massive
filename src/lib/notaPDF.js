@@ -8,6 +8,23 @@
 
 let cachedHtml2CanvasPromise = null
 
+// Data lama belum punya field `sapaan` terpisah — kata sapaannya kadang masih
+// nempel di depan nama pelanggan (mis. "Pak Budi"). Kalau field sapaan kosong,
+// deteksi dari kata pertama nama & pakai itu sebagai sapaan yang ditampilkan
+// (walau jadinya sementara dobel "Pak Pak Budi" — nama pelanggan itu sendiri
+// belum dibersihkan, itu migrasi data terpisah yang belum dilakukan di sini).
+const ALIAS_SAPAAN = {
+  bapak: 'Pak', pak: 'Pak', ibu: 'Bu', bu: 'Bu',
+  mas: 'Mas', mbak: 'Mbak', kak: 'Kak',
+  tuan: 'Tuan', nyonya: 'Nyonya', tn: 'Tuan', ny: 'Nyonya',
+}
+export const namaDenganSapaan = (sapaanTersimpan, nama) => {
+  if (sapaanTersimpan) return `${sapaanTersimpan} ${nama || ''}`.trim()
+  const kataPertama = (nama || '').trim().split(/\s+/)[0]?.toLowerCase().replace(/\.$/, '')
+  const sapaanTerdeteksi = kataPertama && ALIAS_SAPAAN[kataPertama]
+  return `${sapaanTerdeteksi || 'Kak'} ${nama || ''}`.trim()
+}
+
 export const NOTA_CSS = `
   #nota-cetak-area, #nota-cetak-area * { box-sizing: border-box; }
   #nota-cetak-area {
@@ -121,7 +138,7 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
 
     <div class="garis">${garis}</div>
 
-    <div class="info-row"><span>Pelanggan</span><span class="v">${trx.sapaan || 'Kak'} ${trx.namaPelanggan}</span></div>
+    <div class="info-row"><span>Pelanggan</span><span class="v">${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span></div>
     <div class="info-row"><span>Perangkat</span><span class="v">${trx.merk}</span></div>
     <div class="info-block"><div class="label">Keluhan</div><div class="value">${trx.kerusakan}</div></div>
     <div class="info-row"><span>Tgl Masuk</span><span class="v">${trx.tanggalMasuk}</span></div>
@@ -198,7 +215,7 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
 export function siapkanPesanNotaWA(trx, toko) {
   const noHpPelanggan = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
   const baris = [
-    `Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},😊`,
+    `Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},😊`,
     '',
     `Perangkat Kakak ${trx.merk} dengan kode service ${trx.kodeService} telah selesai nih. Rinciannya sudah tertera di nota yg kami lampirkan ini ya Kak 📋`,
     '',

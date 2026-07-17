@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { db } from '@/lib/firebase'
 import {
-  doc, getDoc, updateDoc, addDoc, deleteDoc,
+  doc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
 } from 'firebase/firestore'
 import {
@@ -13,9 +13,62 @@ import {
 } from '@/lib/notaPDF'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+// Data lama belum punya field `sapaan` terpisah — kata sapaannya kadang masih
+// nempel di depan nama pelanggan (mis. "Pak Budi"). Kalau field sapaan kosong,
+// deteksi dari kata pertama nama & pakai itu sebagai sapaan yang ditampilkan
+// (walau jadinya sementara dobel "Pak Pak Budi" — nama pelanggan itu sendiri
+// belum dibersihkan, itu migrasi data terpisah yang belum dilakukan di sini).
+const ALIAS_SAPAAN = {
+  bapak: 'Pak', pak: 'Pak', ibu: 'Bu', bu: 'Bu',
+  mas: 'Mas', mbak: 'Mbak', kak: 'Kak',
+  tuan: 'Tuan', nyonya: 'Nyonya', tn: 'Tuan', ny: 'Nyonya',
+}
+const namaDenganSapaan = (sapaanTersimpan, nama) => {
+  if (sapaanTersimpan) return `${sapaanTersimpan} ${nama || ''}`.trim()
+  const kataPertama = (nama || '').trim().split(/\s+/)[0]?.toLowerCase().replace(/\.$/, '')
+  const sapaanTerdeteksi = kataPertama && ALIAS_SAPAAN[kataPertama]
+  return `${sapaanTerdeteksi || 'Kak'} ${nama || ''}`.trim()
+}
 // Catatan default utk "Kembalian yang Didonasikan" (kelebihan bayar) — harus sama
 // persis dengan fallback text di notaPDF.js supaya konsisten di nota.
 const CATATAN_DONASI_DEFAULT = 'Untuk beasiswa kursus & pendidikan tim kami. Terima kasih!'
+
+// Ubah teks garansi ("1 Minggu"/"1 Bulan"/"1 Tahun", dst) jadi jumlah hari.
+// Teks bebas yang tidak match pola angka+satuan dianggap tidak bisa dihitung
+// (return null) — item itu tidak dianggap "masih garansi" dari sisi hitungan
+// tanggal (aman, tidak salah tampil "berjalan" untuk teks yang tidak jelas).
+const parseGaransiHari = (garansi) => {
+  const m = (garansi || '').trim().toLowerCase().match(/^(\d+)\s*(hari|minggu|bulan|tahun)/)
+  if (!m) return null
+  const n = Number(m[1])
+  const satuan = m[2]
+  if (satuan === 'hari') return n
+  if (satuan === 'minggu') return n * 7
+  if (satuan === 'bulan') return n * 30
+  if (satuan === 'tahun') return n * 365
+  return null
+}
+
+// Dari daftar pekerjaan sebuah transaksi, hitung tanggal terakhir garansi
+// habis (yang paling jauh di antara semua item) — dipakai sebagai satu field
+// ringkas `garansiHinggaTanggal` di dokumen transaksi supaya halaman Garansi
+// Berjalan/Habis bisa query langsung tanpa perlu baca subcollection pekerjaan
+// tiap transaksi satu-satu (jauh lebih hemat baca Firestore).
+const hitungGaransiHinggaTanggal = (pekerjaan, tanggalSelesaiDefault) => {
+  let terjauh = ''
+  for (const p of pekerjaan || []) {
+    const hari = parseGaransiHari(p.garansi)
+    if (hari === null) continue
+    const basis = p.tanggalSelesai || tanggalSelesaiDefault
+    if (!basis) continue
+    const d = new Date(basis)
+    if (isNaN(d.getTime())) continue
+    d.setDate(d.getDate() + hari)
+    const habis = d.toISOString().slice(0, 10)
+    if (!terjauh || habis > terjauh) terjauh = habis
+  }
+  return terjauh
+}
 // Tampilkan estimasi biaya sebagai rentang kalau min & max beda, kalau tidak
 // (atau data lama yang cuma punya 1 nilai) tampilkan sebagai angka tunggal.
 const formatEstimasiBiaya = (trx) => {
@@ -355,7 +408,7 @@ function DropdownGarapan({
         }`}>
         <div className="flex flex-col items-start min-w-0 flex-1 text-left">
           <span className={`font-bold text-sm truncate leading-tight ${showFilterDropdown ? 'text-blue-700' : 'text-gray-800'}`}>
-            {transaksi.sapaan || 'Kak'} {transaksi.namaPelanggan}
+            {namaDenganSapaan(transaksi.sapaan, transaksi.namaPelanggan)}
           </span>
           <span className="text-xs text-gray-400 truncate leading-tight">
             {transaksi.merk} • {transaksi.kodeService}
@@ -394,7 +447,7 @@ function DropdownGarapan({
                     }`}>
                     <div className="flex-1 min-w-0">
                       <p className={`text-sm font-semibold truncate ${isAktif ? 'text-blue-700' : 'text-gray-800'}`}>
-                        {t.sapaan || 'Kak'} {t.namaPelanggan}
+                        {namaDenganSapaan(t.sapaan, t.namaPelanggan)}
                         {isAktif && <span className="text-blue-400 ml-1.5 text-xs font-normal">← sedang dibuka</span>}
                       </p>
                       <p className="text-xs text-gray-400 truncate mt-0.5">{t.merk} • {t.kodeService}</p>
@@ -685,7 +738,7 @@ export default function TransaksiLayout() {
     const noHp = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
     if (tipe === 'nota_tinggal') {
       judul = 'Nota Tinggal'
-      const baris = [`Halo ${trx.sapaan || 'Kak'} ${trx.namaPelanggan},`, ``,
+      const baris = [`Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,
         `Terima kasih sudah mempercayakan perangkat Kakak kepada kami.`, ``,
         `Detail service:`, `- No. Service : ${trx.kodeService}`,
         `- Perangkat   : ${trx.merk}`, `- Keluhan     : ${trx.kerusakan}`,]
@@ -698,10 +751,17 @@ export default function TransaksiLayout() {
     return { judul, pesan, noHp }
   }
 
+  // Catatan: transaksi berstatus final (Selesai/Batal) SENGAJA TIDAK langsung
+  // dipindah ke Warm di sini lagi. Statusnya tetap disimpan di Hot dulu supaya
+  // ada "ruang tunggu" untuk memantau/menyelesaikan nota dsb sebelum benar-benar
+  // dikirim ke arsip Warm secara manual lewat halaman /ruang-tunggu-warm
+  // (lihat pindahKeWarm di file itu, logikanya sama seperti yang dipakai di sini
+  // sebelumnya).
   const handleUbahStatus = async (statusBaru) => {
     const updateData = { status: statusBaru }
     if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = new Date().toISOString().slice(0, 10)
     if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = new Date().toISOString().slice(0, 10)
+
     await updateDoc(doc(db, 'transaksi', id), updateData)
   }
 
