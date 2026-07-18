@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
+import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan } from '@/lib/keuanganHarian'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
@@ -762,11 +763,35 @@ function TransaksiLayoutInner() {
       modalTF, tanggalTF: modalTF > 0 ? (form.tanggalTF || '') : '',
       modalCash, biayaDeal, margin: biayaDeal - modalTF - modalCash,
     }
+    // Modal Cash tidak punya tanggal sendiri (dianggap keluar pada tanggal
+    // garapan masuk); Modal TF pakai tanggalTF-nya sendiri.
+    const tglModalCash = transaksi?.tanggalMasuk
+    const bucketSesudah = {}
+    if (data.modalTF > 0 && data.tanggalTF) bucketSesudah[data.tanggalTF] = { modalTF: data.modalTF }
+    if (data.modalCash > 0 && tglModalCash) {
+      bucketSesudah[tglModalCash] = { ...(bucketSesudah[tglModalCash] || {}), modalCash: data.modalCash }
+    }
+
+    let bucketSebelum = {}
     if (editPekerjaanId) {
+      const lama = daftarPekerjaan.find((p) => p.id === editPekerjaanId)
+      if (lama) {
+        if (lama.modalTF > 0 && lama.tanggalTF) {
+          bucketSebelum[lama.tanggalTF] = { modalTF: lama.modalTF }
+        }
+        if (lama.modalCash > 0 && tglModalCash) {
+          bucketSebelum[tglModalCash] = { ...(bucketSebelum[tglModalCash] || {}), modalCash: lama.modalCash }
+        }
+      }
       await updateDoc(doc(dbSumber, 'transaksi', id, 'pekerjaan', editPekerjaanId), data)
     } else {
       await addDoc(collection(dbSumber, 'transaksi', id, 'pekerjaan'), data)
     }
+
+    if (transaksi?.kodeToko) {
+      catatSelisihBucket(transaksi.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
+    }
+
     setShowPekerjaan(false)
     setEditPekerjaanId(null)
     setForm(formPekerjaanKosong)
@@ -774,7 +799,17 @@ function TransaksiLayoutInner() {
 
   const hapusPekerjaan = async (pid) => {
     if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diedit di sini.'); return }
+    const lama = daftarPekerjaan.find((p) => p.id === pid)
     await deleteDoc(doc(dbSumber, 'transaksi', id, 'pekerjaan', pid))
+    if (lama && transaksi?.kodeToko) {
+      const tglModalCash = transaksi.tanggalMasuk
+      if (lama.modalTF > 0 && lama.tanggalTF) {
+        catatDeltaKeuangan(transaksi.kodeToko, lama.tanggalTF, { modalTF: -lama.modalTF }).catch(() => {})
+      }
+      if (lama.modalCash > 0 && tglModalCash) {
+        catatDeltaKeuangan(transaksi.kodeToko, tglModalCash, { modalCash: -lama.modalCash }).catch(() => {})
+      }
+    }
   }
 
   const simpanPembayaran = async () => {
@@ -794,6 +829,14 @@ function TransaksiLayoutInner() {
     const bayarVia = [...new Set(nonCash.filter((s) => s.nominal > 0).map((s) => s.via))].join(', ')
     const tanggalBayar = slotBersih.map((s) => s.tanggal).filter(Boolean).sort().pop() || ''
 
+    // Ambil kondisi SEBELUM diedit (dari data transaksi yang sudah dimuat)
+    // supaya rangkuman keuanganHarian di-update lewat SELISIH, bukan
+    // ditambah begitu saja — kalau tidak, tiap kali "Simpan" diklik ulang
+    // (misal cuma ganti keterangan) angkanya bisa dobel terus-terusan.
+    const slotSebelum = Array.isArray(transaksi.pembayaranSlot) ? transaksi.pembayaranSlot : []
+    const bucketSebelum = bucketDariSlotPembayaran(slotSebelum)
+    const bucketSesudah = bucketDariSlotPembayaran(slotBersih)
+
     await updateDoc(doc(dbSumber, 'transaksi', id), {
       pembayaranSlot: slotBersih,
       bayarCash, nominalTF, bayarVia, tanggalBayar,
@@ -804,6 +847,11 @@ function TransaksiLayoutInner() {
       bonusNominal: kelebihanBayar > 0 ? kelebihanBayar : 0,
       bonusAlasan: pembayaran.pakaiCatatanDefault ? CATATAN_DONASI_DEFAULT : (pembayaran.bonusAlasan || ''),
     })
+
+    if (transaksi.kodeToko) {
+      catatSelisihBucket(transaksi.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
+    }
+
     setShowBayar(false)
   }
 

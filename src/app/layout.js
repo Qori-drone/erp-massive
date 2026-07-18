@@ -19,6 +19,8 @@ const menuOwner = [
   { label: 'KPI', icon: '📊', href: '/kpi', grup: 'SDM' },
   { label: 'Penentuan Gaji', icon: '💵', href: '/penggajian', grup: 'SDM' },
   { label: 'Laporan', icon: '📈', href: '/laporan', grup: 'FINANCE' },
+  { label: 'Kontrol Keuangan Toko', icon: '🧾', href: '/kontrol-keuangan-toko', grup: 'FINANCE' },
+  { label: 'Cek Data Lawas', icon: '🗄️', href: '/cek-data-lawas', grup: 'FINANCE' },
   { label: 'Kas Pusat', icon: '🏛️', href: '/kas-pusat', grup: 'FINANCE' },
   { label: 'Aset', icon: '🖥️', href: '/aset', grup: 'FINANCE' },
   { label: 'Kontrol Setoran', icon: '💳', href: '/kontrol-setoran', grup: 'FINANCE' },

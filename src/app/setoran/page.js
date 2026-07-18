@@ -14,6 +14,7 @@ import {
   deleteDoc,
   updateDoc,
 } from 'firebase/firestore'
+import { catatDeltaKeuangan } from '@/lib/keuanganHarian'
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
@@ -162,16 +163,27 @@ export default function SetoranPusat() {
     if (!formSetoran.jumlah || !kodeToko) return
 
     if (editingSetoranId) {
-      // Mode edit: update data yang sudah ada, tidak menambah baris baru
+      // Mode edit: update data yang sudah ada, tidak menambah baris baru.
+      // Rangkuman keuanganHarian ikut dikoreksi lewat SELISIH (hapus dari
+      // toko+tanggal lama, tambahkan ke toko+tanggal baru) — jaga-jaga kalau
+      // tanggal atau nominalnya ikut diubah saat edit.
+      const lama = daftarSetoran.find((s) => s.id === editingSetoranId)
+      const jumlahBaru = Number(parseAngka(formSetoran.jumlah))
       await updateDoc(doc(db, 'setoran', editingSetoranId), {
         kodeToko,
         karyawan: formSetoran.karyawan,
         jenis: formSetoran.jenis,
         arah: 'keluar',
-        jumlah: Number(parseAngka(formSetoran.jumlah)),
+        jumlah: jumlahBaru,
         keterangan: formSetoran.keterangan,
         tanggal: formSetoran.tanggal,
       })
+      if (lama && lama.kodeToko && lama.tanggal) {
+        catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { setoranKeluar: -(lama.jumlah || 0) }).catch(() => {})
+      }
+      if (kodeToko && formSetoran.tanggal) {
+        catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { setoranKeluar: jumlahBaru }).catch(() => {})
+      }
       setEditingSetoranId(null)
       setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
       return
@@ -201,6 +213,7 @@ export default function SetoranPusat() {
       tanggal: formSetoran.tanggal,
       statusApproval: 'Menunggu',
     })
+    catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { setoranKeluar: jumlahAngka }).catch(() => {})
     setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
   }
 
@@ -223,15 +236,27 @@ export default function SetoranPusat() {
 
   const hapusSetoran = async (id) => {
     if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return
+    const lama = daftarSetoran.find((s) => s.id === id)
     await deleteDoc(doc(db, 'setoran', id))
+    if (lama && lama.kodeToko && lama.tanggal) {
+      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { setoranKeluar: -(lama.jumlah || 0) }).catch(() => {})
+    }
     if (editingSetoranId === id) batalEditSetoran()
   }
 
   const konfirmasiTerima = async (id) => {
+    const tglKonfirmasi = tanggalLokal()
     await updateDoc(doc(db, 'modalPusat', id), {
       statusTerima: 'Sudah Diterima',
-      tanggalKonfirmasi: tanggalLokal(),
+      tanggalKonfirmasi: tglKonfirmasi,
     })
+    // Modal dari pusat baru masuk hitungan keuanganHarian begitu benar-benar
+    // dikonfirmasi diterima toko (bukan sejak dikirim) — dicatat pada tanggal
+    // konfirmasinya, bukan tanggal kirimnya.
+    const m = daftarModalPusat.find((x) => x.id === id)
+    if (m && m.kodeToko && m.jumlah) {
+      catatDeltaKeuangan(m.kodeToko, tglKonfirmasi, { modalMasukPusat: m.jumlah }).catch(() => {})
+    }
   }
 
   // Filter rentang: Hari Ini (default), 7/14/30 Hari Terakhir, Tahun Ini,
