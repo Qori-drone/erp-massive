@@ -11,7 +11,8 @@ import {
   where,
   getDocs,
   setDoc,
-  getDoc
+  getDoc,
+  getCountFromServer,
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 
@@ -39,9 +40,13 @@ const jenisUnitList = [
   'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain'
 ]
 
+// 'Selesai' & 'Batal' sengaja tidak dimasukkan di sini lagi — begitu garapan
+// berstatus itu, datanya otomatis pindah ke Warm (lihat pindahKeWarm di
+// halaman detail transaksi), jadi opsi filter itu di halaman Transaksi (Hot)
+// ini sudah tidak relevan; riwayatnya dicek lewat Garansi Berjalan/Habis.
 const statusList = [
   'Diterima', 'Masih Proses', 'Pending (Mitra)', 'Pending (User)',
-  'Selesai (Blm Diambil)', 'Batal (Blm Diambil)', 'Selesai', 'Batal', 'Klaim Garansi'
+  'Selesai (Blm Diambil)', 'Batal (Blm Diambil)', 'Klaim Garansi'
 ]
 
 // Tampilan default halaman Transaksi: hanya garapan yang masih "hidup"
@@ -262,6 +267,9 @@ export default function Transaksi() {
   const [waModal, setWaModal] = useState(null)
   const [editingTrxId, setEditingTrxId] = useState(null)
   const [grupTersembunyi, setGrupTersembunyi] = useState(() => new Set())
+  const [jumlahPerTombol, setJumlahPerTombol] = useState({
+    Aktif: null, 'Selesai (Blm Diambil)': null, 'Batal (Blm Diambil)': null,
+  })
   const karyawanDipilihManual = useRef(false)
 
   const toggleGrupTersembunyi = (idx) => {
@@ -310,6 +318,33 @@ export default function Transaksi() {
 
     return () => unsubTransaksi()
   }, [filterStatus])
+
+  // Jumlah unit per tombol (Aktif / Selesai (Blm Diambil) / Batal (Blm
+  // Diambil)) — pakai count aggregation query (getCountFromServer), BUKAN
+  // ambil semua dokumennya, supaya hemat kuota baca (aggregation query cuma
+  // dihitung 1 kali baca di Firestore, terlepas dari berapa banyak dokumen
+  // yang cocok). Dihitung ulang tiap kali daftar transaksi berubah (ganti
+  // tombol aktif, ada data baru/status berubah lewat listener utama di atas).
+  useEffect(() => {
+    const muatJumlah = async () => {
+      try {
+        const [aktif, selesaiBlm, batalBlm] = await Promise.all([
+          getCountFromServer(query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_DEFAULT))),
+          getCountFromServer(query(collection(db, 'transaksi'), where('status', '==', 'Selesai (Blm Diambil)'))),
+          getCountFromServer(query(collection(db, 'transaksi'), where('status', '==', 'Batal (Blm Diambil)'))),
+        ])
+        setJumlahPerTombol({
+          Aktif: aktif.data().count,
+          'Selesai (Blm Diambil)': selesaiBlm.data().count,
+          'Batal (Blm Diambil)': batalBlm.data().count,
+        })
+      } catch {
+        // Diamkan saja kalau gagal (mis. index belum siap) — tombol tetap
+        // berfungsi, cuma angkanya belum tampil.
+      }
+    }
+    muatJumlah()
+  }, [daftarTransaksi])
 
   const hitungRingkasan = (pekerjaan) => ({
     jumlah: pekerjaan.length,
@@ -1114,13 +1149,23 @@ export default function Transaksi() {
             {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
           </select>
         )}
-        <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}
-          className="border rounded px-3 py-1.5 text-sm">
-          <option value="Aktif">Aktif (Default)</option>
-          {statusList
-            .filter((s) => !STATUS_AKTIF_DEFAULT.includes(s))
-            .map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <div className="flex gap-1.5">
+          {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
+            <button key={s} onClick={() => setFilterStatus(s)}
+              className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium border ${
+                filterStatus === s
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+              }`}>
+              {s}
+              <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
+                filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+              }`}>
+                {jumlahPerTombol[s] ?? '…'}
+              </span>
+            </button>
+          ))}
+        </div>
         {STATUS_BUTUH_BULAN_TAHUN.includes(filterStatus) && (
           <>
             <select value={filterBulan} onChange={(e) => setFilterBulan(e.target.value === '' ? '' : Number(e.target.value))}

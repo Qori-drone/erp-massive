@@ -613,9 +613,25 @@ function TransaksiLayoutInner() {
   // Layout ini persist antar navigasi sesama /transaksi/[id] (tidak remount),
   // jadi semua listener di bawah cukup ganti target-nya saja saat id berubah —
   // tidak ada bagian yang blank/reload, cuma nilainya yang update begitu data baru datang.
+  //
+  // Khusus src==='cold': Cold itu arsip read-only (tidak pernah ditulis lagi
+  // dari halaman ini), jadi sengaja baca SEKALI (getDoc/getDocs) alih-alih
+  // listener realtime (onSnapshot). onSnapshot menahan koneksi tetap terbuka
+  // selama halaman ini dibuka dan ikut menyumbang kuota baca Cold habis
+  // walau datanya "sudah tidak dipakai" untuk ditulis.
   useEffect(() => {
     if (!id) return
     setTransaksi(null) // reset dulu supaya tidak nyangkut data tier sebelumnya saat src berganti
+    if (src === 'cold') {
+      let batal = false
+      getDoc(doc(dbSumber, 'transaksi', id)).then((snap) => {
+        if (batal || !snap.exists()) return
+        const data = { id: snap.id, ...snap.data() }
+        setTransaksi(data)
+        setPembayaran(migrasiPembayaran(data))
+      })
+      return () => { batal = true }
+    }
     return onSnapshot(doc(dbSumber, 'transaksi', id), (snap) => {
       if (snap.exists()) {
         const data = { id: snap.id, ...snap.data() }
@@ -623,15 +639,23 @@ function TransaksiLayoutInner() {
         setPembayaran(migrasiPembayaran(data))
       }
     })
-  }, [id, dbSumber])
+  }, [id, dbSumber, src])
 
   useEffect(() => {
     if (!id) return
+    if (src === 'cold') {
+      let batal = false
+      getDocs(collection(dbSumber, 'transaksi', id, 'pekerjaan')).then((snap) => {
+        if (batal) return
+        setDaftarPekerjaan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+      })
+      return () => { batal = true }
+    }
     return onSnapshot(
       collection(dbSumber, 'transaksi', id, 'pekerjaan'),
       (snap) => setDaftarPekerjaan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
     )
-  }, [id, dbSumber])
+  }, [id, dbSumber, src])
 
   // Field `garansiHinggaTanggal` di dokumen transaksi itu cuma ringkasan yang
   // dihitung sekali saat pindah ke Warm (lihat pindahKeWarm) — kalau item

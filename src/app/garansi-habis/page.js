@@ -175,15 +175,23 @@ export default function GaransiHabisPage() {
       })
       return () => unsub()
     } else {
+      // Cold itu arsip read-only (datanya tidak pernah berubah lagi setelah
+      // masuk sana) — jadi cukup baca SEKALI (getDocs), bukan listener
+      // realtime (onSnapshot). onSnapshot menahan koneksi tetap terbuka
+      // selama tab dibuka dan bisa berulang kali re-fetch seluruh koleksi 1
+      // tahun tiap kali reconnect, itu yang bikin kuota baca Cold cepat habis
+      // padahal "sudah tidak dipakai".
       setLoadingCold(true)
+      let batal = false
       const awal = `${customTahun}-01-01`
       const akhir = `${customTahun}-12-31`
       const q = query(collection(dbCold, 'transaksi'), where('tanggalMasuk', '>=', awal), where('tanggalMasuk', '<=', akhir))
-      const unsub = onSnapshot(q, (snapshot) => {
+      getDocs(q).then((snapshot) => {
+        if (batal) return
         setDaftar(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
         setLoadingCold(false)
-      })
-      return () => unsub()
+      }).catch(() => setLoadingCold(false))
+      return () => { batal = true }
     }
   }, [isCustomTahun, customTahun])
 
