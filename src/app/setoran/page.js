@@ -14,7 +14,7 @@ import {
   deleteDoc,
   updateDoc,
 } from 'firebase/firestore'
-import { catatDeltaKeuangan } from '@/lib/keuanganHarian'
+import { catatDeltaKeuangan, kolomSetoran, kolomModalPusat } from '@/lib/keuanganHarian'
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
@@ -165,12 +165,20 @@ export default function SetoranPusat() {
     if (editingSetoranId) {
       // Mode edit: update data yang sudah ada, tidak menambah baris baru.
       // Rangkuman keuanganHarian ikut dikoreksi lewat SELISIH (hapus dari
-      // toko+tanggal lama, tambahkan ke toko+tanggal baru) — jaga-jaga kalau
-      // tanggal atau nominalnya ikut diubah saat edit.
+      // tanggal lama, tambahkan ke tanggal baru) — jaga-jaga kalau tanggal
+      // atau nominalnya ikut diubah saat edit.
+      //
+      // PENTING: kodeToko DIKUNCI ke toko ASLI pemilik record (lama.kodeToko),
+      // BUKAN ikut dropdown toko yang sedang aktif di halaman ini (state
+      // `kodeToko` itu cuma "toko yang sedang dilihat", bisa diganti-ganti
+      // owner/manajemen kapan saja) — supaya kalau user tanpa sengaja ganti
+      // toko di dropdown sebelum klik "Update", setoran orang lain tidak
+      // ikut kepindah kepemilikan ke toko yang sedang dipilih.
       const lama = daftarSetoran.find((s) => s.id === editingSetoranId)
+      const kodeTokoAsli = lama?.kodeToko || kodeToko
       const jumlahBaru = Number(parseAngka(formSetoran.jumlah))
       await updateDoc(doc(db, 'setoran', editingSetoranId), {
-        kodeToko,
+        kodeToko: kodeTokoAsli,
         karyawan: formSetoran.karyawan,
         jenis: formSetoran.jenis,
         arah: 'keluar',
@@ -178,11 +186,22 @@ export default function SetoranPusat() {
         keterangan: formSetoran.keterangan,
         tanggal: formSetoran.tanggal,
       })
-      if (lama && lama.kodeToko && lama.tanggal) {
-        catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { setoranKeluar: -(lama.jumlah || 0) }).catch(() => {})
+      // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
+      // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
+      // terpisah (bukan cuma 1 kolom yang sama).
+      //
+      // PENTING: setoran berstatus 'Rejected' TIDAK ikut dihitung di
+      // keuanganHarian (lihat kontrol-setoran/page.js rejectSetoran) — jadi
+      // kalau record yang diedit sedang Rejected, jangan balikkan delta lama-
+      // nya (tidak pernah ditambahkan, jadi tidak boleh dikurangi) ataupun
+      // tambahkan delta barunya (statusnya tetap Rejected setelah edit, belum
+      // ikut dihitung sampai di-Approve/Reset). Kalau tidak dijaga, edit pada
+      // setoran yang lagi Rejected akan mengotori keuanganHarian toko lain.
+      if (lama && lama.kodeToko && lama.tanggal && lama.statusApproval !== 'Rejected') {
+        catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
       }
-      if (kodeToko && formSetoran.tanggal) {
-        catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { setoranKeluar: jumlahBaru }).catch(() => {})
+      if (kodeTokoAsli && formSetoran.tanggal && lama?.statusApproval !== 'Rejected') {
+        catatDeltaKeuangan(kodeTokoAsli, formSetoran.tanggal, { [kolomSetoran(formSetoran.jenis)]: jumlahBaru }).catch(() => {})
       }
       setEditingSetoranId(null)
       setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
@@ -213,7 +232,7 @@ export default function SetoranPusat() {
       tanggal: formSetoran.tanggal,
       statusApproval: 'Menunggu',
     })
-    catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { setoranKeluar: jumlahAngka }).catch(() => {})
+    catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { [kolomSetoran(formSetoran.jenis)]: jumlahAngka }).catch(() => {})
     setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
   }
 
@@ -238,8 +257,11 @@ export default function SetoranPusat() {
     if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return
     const lama = daftarSetoran.find((s) => s.id === id)
     await deleteDoc(doc(db, 'setoran', id))
-    if (lama && lama.kodeToko && lama.tanggal) {
-      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { setoranKeluar: -(lama.jumlah || 0) }).catch(() => {})
+    // Sama seperti di atas: setoran berstatus 'Rejected' tidak pernah ikut
+    // dihitung di keuanganHarian, jadi hapus record Rejected tidak boleh
+    // ikut mengurangi keuanganHarian (tidak pernah ditambahkan sebelumnya).
+    if (lama && lama.kodeToko && lama.tanggal && lama.statusApproval !== 'Rejected') {
+      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
     }
     if (editingSetoranId === id) batalEditSetoran()
   }
@@ -252,10 +274,11 @@ export default function SetoranPusat() {
     })
     // Modal dari pusat baru masuk hitungan keuanganHarian begitu benar-benar
     // dikonfirmasi diterima toko (bukan sejak dikirim) — dicatat pada tanggal
-    // konfirmasinya, bukan tanggal kirimnya.
+    // konfirmasinya, bukan tanggal kirimnya. Dipecah kolomnya sesuai jenis
+    // (Modal Susuk vs MBS) supaya bisa dihitung terpisah di Arus Kas Toko.
     const m = daftarModalPusat.find((x) => x.id === id)
     if (m && m.kodeToko && m.jumlah) {
-      catatDeltaKeuangan(m.kodeToko, tglKonfirmasi, { modalMasukPusat: m.jumlah }).catch(() => {})
+      catatDeltaKeuangan(m.kodeToko, tglKonfirmasi, { [kolomModalPusat(m.jenis)]: m.jumlah }).catch(() => {})
     }
   }
 

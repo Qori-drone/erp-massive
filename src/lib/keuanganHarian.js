@@ -13,9 +13,22 @@
 import { db } from '@/lib/firebase'
 import { doc, setDoc, increment } from 'firebase/firestore'
 
+// PENTING: setoran & modal-dari-pusat dipecah per JENIS (bukan digabung 1
+// kolom lagi) — supaya halaman Kontrol Keuangan Toko bisa hitung "Saldo
+// Seharusnya" terpisah untuk sisi Cash (Kas Susuk & Pemasukan) dan sisi MBS
+// (Kas Modal Belanja Sp), sama seperti rumus di halaman Kas Opname:
+//  - Cash:  modalSusukMasuk + masukCash - setoranUmum
+//  - MBS:   mbsMasuk - modalCash - setoranTutupMBS
 export const KOLOM_KEUANGAN = [
-  'masukCash', 'masukTF', 'modalTF', 'modalCash', 'setoranKeluar', 'modalMasukPusat',
+  'masukCash', 'masukTF', 'modalTF', 'modalCash',
+  'setoranUmum', 'setoranTutupMBS', 'modalSusukMasuk', 'mbsMasuk',
 ]
+
+// jenis setoran ('Setoran' / 'Tutup Buku MBS') -> kolom keuanganHarian yang sesuai.
+export const kolomSetoran = (jenis) => jenis === 'Tutup Buku MBS' ? 'setoranTutupMBS' : 'setoranUmum'
+
+// jenis modal dari pusat ('Modal Susuk' / 'MBS') -> kolom keuanganHarian yang sesuai.
+export const kolomModalPusat = (jenis) => jenis === 'MBS' ? 'mbsMasuk' : 'modalSusukMasuk'
 
 // deltaPerKolom: { masukCash: 50000, modalTF: -20000, ... } — kolom yang
 // tidak disebut/0 tidak ikut ditulis (hemat write). Dipanggil setiap kali ada
@@ -64,4 +77,35 @@ export const bucketDariSlotPembayaran = (slots) => {
     bucket[s.tanggal][kolom] = (bucket[s.tanggal][kolom] || 0) + nominal
   })
   return bucket
+}
+
+// ---------------------------------------------------------------------------
+// marginHarian — KOLEKSI TERPISAH dari keuanganHarian, khusus untuk Daftar
+// Margin Toko. Bedanya dengan keuanganHarian:
+//  - HANYA menghitung garapan yang statusnya sudah 'Selesai' (unit sudah
+//    diambil customer) — garapan yang masih berjalan/belum diambil TIDAK
+//    ikut dihitung sama sekali, sekalipun sudah ada pembayaran/modal masuk.
+//  - Tanggalnya merujuk ke tanggalDiambil (kapan unit benar2 diambil),
+//    BUKAN tanggal pembayaran/modal aktual seperti di keuanganHarian.
+// Arus Kas Toko (keuanganHarian) sengaja TETAP pakai tanggal aktual — itu
+// mencerminkan kapan uang benar2 keluar/masuk kas toko, beda tujuan dengan
+// Margin Toko yang mencerminkan untung-rugi per garapan yang sudah tuntas.
+//
+// Ditulis SEKALI per garapan, tepat saat statusnya berubah jadi 'Selesai'
+// (lihat transaksi/page.js handleUbahStatus untuk aksi cepat di list, dan
+// transaksi/[id]/layout.js pindahKeWarm untuk aksi di halaman detail) — dan
+// DIBALIK (delta negatif) kalau statusnya di-"Ulang" lagi sebelum sempat
+// diarsipkan ke Warm (lihat handleUlangStatus).
+export const KOLOM_MARGIN = ['masukCash', 'masukTF', 'modalTF', 'modalCash']
+
+export async function catatDeltaMargin(kodeToko, tanggalDiambil, deltaPerKolom) {
+  if (!kodeToko || !tanggalDiambil) return
+  const kolomDipakai = KOLOM_MARGIN.filter((k) => deltaPerKolom[k])
+  if (kolomDipakai.length === 0) return
+
+  const id = `${kodeToko}_${tanggalDiambil}`
+  const updateData = { kodeToko, tanggal: tanggalDiambil }
+  kolomDipakai.forEach((k) => { updateData[k] = increment(deltaPerKolom[k]) })
+
+  await setDoc(doc(db, 'marginHarian', id), updateData, { merge: true })
 }

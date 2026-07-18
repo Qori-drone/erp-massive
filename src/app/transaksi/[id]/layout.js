@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
-import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan } from '@/lib/keuanganHarian'
+import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
@@ -894,6 +894,23 @@ function TransaksiLayoutInner() {
       await deleteDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id))
     }
     await deleteDoc(doc(db, 'transaksi', id))
+
+    // Catat Margin Toko: untuk garapan 'Selesai' maupun 'Batal' (keduanya
+    // sudah final & diambil, lihat tanggalDiambil di atas), dikunci ke
+    // tanggalDiambil — bukan tanggal pembayaran/modal aktual.
+    if (dataFinal.status === 'Selesai' || dataFinal.status === 'Batal') {
+      let modalTF = 0, modalCash = 0
+      daftarPekerjaanUntukHitung.forEach((p) => {
+        modalTF += Number(p.modalTF) || 0
+        modalCash += Number(p.modalCash) || 0
+      })
+      await catatDeltaMargin(dataFinal.kodeToko, dataFinal.tanggalDiambil, {
+        masukCash: Number(dataFinal.bayarCash) || 0,
+        masukTF: Number(dataFinal.nominalTF) || 0,
+        modalTF,
+        modalCash,
+      })
+    }
   }
 
   const handleUbahStatus = async (statusBaru) => {
@@ -928,6 +945,28 @@ function TransaksiLayoutInner() {
     // jadi "Masih Proses" — dipakai kalau customer batal cancel, atau minta
     // revisi/tambah pekerjaan setelah unit ditandai selesai/batal.
     if (!statusBisaUlang.includes(transaksi.status)) return
+
+    // Kalau sebelumnya sempat tercatat sebagai Margin Toko (status 'Selesai'
+    // atau 'Batal' dengan tanggalDiambil), balikkan dulu deltanya sebelum
+    // status direset — ini hanya bisa kejadian selagi masih di Hot (belum
+    // sempat diarsipkan ke Warm lewat pindahKeWarm, karena begitu pindah Warm
+    // otomatis isReadOnly).
+    if ((transaksi.status === 'Selesai' || transaksi.status === 'Batal') && transaksi.tanggalDiambil) {
+      const snapPekerjaan = await getDocs(collection(db, 'transaksi', id, 'pekerjaan'))
+      let modalTF = 0, modalCash = 0
+      snapPekerjaan.docs.forEach((p) => {
+        const d = p.data()
+        modalTF += Number(d.modalTF) || 0
+        modalCash += Number(d.modalCash) || 0
+      })
+      await catatDeltaMargin(transaksi.kodeToko, transaksi.tanggalDiambil, {
+        masukCash: -(Number(transaksi.bayarCash) || 0),
+        masukTF: -(Number(transaksi.nominalTF) || 0),
+        modalTF: -modalTF,
+        modalCash: -modalCash,
+      })
+    }
+
     await updateDoc(doc(dbSumber, 'transaksi', id), {
       status: 'Masih Proses',
       tanggalDone: '',

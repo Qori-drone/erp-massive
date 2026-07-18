@@ -12,6 +12,7 @@ import {
   query,
   orderBy
 } from 'firebase/firestore'
+import { catatDeltaKeuangan, kolomSetoran } from '@/lib/keuanganHarian'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const formatAngka = (nilai) => {
@@ -97,32 +98,59 @@ export default function KontrolSetoran() {
     .filter((m) => m.statusTerima === 'Sudah Diterima')
     .reduce((s, x) => s + (x.jumlah || 0), 0)
 
+  // PENTING soal keuanganHarian: setoran SUDAH dihitung masuk ke rangkuman
+  // keuanganHarian sejak dibuat toko (statusApproval 'Menunggu'), BUKAN baru
+  // dihitung setelah di-Approve pusat — supaya toko tidak perlu menunggu
+  // approval dulu baru laporan keuangannya update. Konsekuensinya: begitu
+  // pusat me-Reject sebuah setoran (ternyata salah/tidak valid), delta yang
+  // sudah kadung masuk keuanganHarian WAJIB dibalik (dikurangi) di sini —
+  // kalau tidak, uang yang "dianggap keluar toko" jadi menggantung permanen
+  // padahal sebenarnya tidak jadi disetor. Sebaliknya kalau status Rejected
+  // itu di-reset lagi ke Menunggu, deltanya harus dikembalikan (ditambah lagi).
   const approveSetoran = async (id) => {
+    const s = daftarSetoran.find((x) => x.id === id)
     await updateDoc(doc(db, 'setoran', id), {
       statusApproval: 'Approved',
       tanggalApproval: new Date().toISOString().slice(0, 10),
       alasanReject: '',
     })
+    // Kalau sebelumnya Rejected (deltanya sudah dibalik saat reject), begitu
+    // di-approve langsung dari status Rejected, delta perlu ditambahkan lagi.
+    if (s && s.statusApproval === 'Rejected' && s.kodeToko && s.tanggal) {
+      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomSetoran(s.jenis)]: s.jumlah || 0 }).catch(() => {})
+    }
   }
 
   const rejectSetoran = async (id) => {
     const alasan = alasanReject[id] || ''
     if (!alasan) return
+    const s = daftarSetoran.find((x) => x.id === id)
     await updateDoc(doc(db, 'setoran', id), {
       statusApproval: 'Rejected',
       tanggalApproval: new Date().toISOString().slice(0, 10),
       alasanReject: alasan,
     })
+    // Hanya balik delta kalau sebelumnya BELUM Rejected (supaya klik reject
+    // dua kali tidak dobel mengurangi).
+    if (s && s.statusApproval !== 'Rejected' && s.kodeToko && s.tanggal) {
+      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomSetoran(s.jenis)]: -(s.jumlah || 0) }).catch(() => {})
+    }
     setShowReject(null)
     setAlasanReject((prev) => { const n = { ...prev }; delete n[id]; return n })
   }
 
   const resetSetoran = async (id) => {
+    const s = daftarSetoran.find((x) => x.id === id)
     await updateDoc(doc(db, 'setoran', id), {
       statusApproval: 'Menunggu',
       tanggalApproval: '',
       alasanReject: '',
     })
+    // Kalau sebelumnya Rejected (deltanya sudah dibalik), reset ke Menunggu
+    // berarti setorannya dianggap valid lagi — delta perlu ditambahkan lagi.
+    if (s && s.statusApproval === 'Rejected' && s.kodeToko && s.tanggal) {
+      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomSetoran(s.jenis)]: s.jumlah || 0 }).catch(() => {})
+    }
   }
 
   // Skema ID dokumen custom (sama dengan skema Setoran di halaman Setoran &

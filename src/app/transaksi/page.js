@@ -15,6 +15,7 @@ import {
   getCountFromServer,
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
+import { catatDeltaMargin } from '@/lib/keuanganHarian'
 
 const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
 
@@ -716,6 +717,24 @@ export default function Transaksi() {
     if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = new Date().toISOString().slice(0, 10)
     if (statusBaru === 'Selesai') updateData.tanggalDiambil = new Date().toISOString().slice(0, 10)
     await updateDoc(doc(db, 'transaksi', trx.id), updateData)
+    // Catat Margin Toko: hanya di sini (status baru saja jadi 'Selesai'),
+    // dikunci ke tanggalDiambil (bukan tanggal transaksi berjalan). Ambil
+    // rincian pekerjaan untuk menjumlahkan modalTF/modalCash.
+    if (statusBaru === 'Selesai') {
+      const snapPekerjaan = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
+      let modalTF = 0, modalCash = 0
+      snapPekerjaan.docs.forEach((p) => {
+        const d = p.data()
+        modalTF += Number(d.modalTF) || 0
+        modalCash += Number(d.modalCash) || 0
+      })
+      await catatDeltaMargin(trx.kodeToko, updateData.tanggalDiambil, {
+        masukCash: Number(trx.bayarCash) || 0,
+        masukTF: Number(trx.nominalTF) || 0,
+        modalTF,
+        modalCash,
+      })
+    }
     if (tipNota) {
       const hasil = await buatPesan({ ...trx, ...updateData }, tipNota)
       setWaModal(hasil)
