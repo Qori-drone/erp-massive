@@ -50,6 +50,24 @@ const urutkanKaryawan = (list) => [...list].sort((a, b) => {
   return (ia === -1 ? URUTAN_JABATAN.length : ia) - (ib === -1 ? URUTAN_JABATAN.length : ib)
 })
 
+const tahunSekarang = new Date().getFullYear()
+// Mundur N hari dari hari ini, format YYYY-MM-DD (untuk batas bawah rentang).
+const mundurHari = (n) => {
+  const d = new Date()
+  d.setDate(d.getDate() - n)
+  return tanggalLokal(d)
+}
+const DAFTAR_TAHUN = Array.from({ length: 6 }, (_, i) => tahunSekarang - i)
+
+const RENTANG_LIST = [
+  { value: 'hari_ini', label: 'Hari Ini' },
+  { value: '7hari', label: '7 Hari Terakhir' },
+  { value: '14hari', label: '14 Hari Terakhir' },
+  { value: '30hari', label: '30 Hari Terakhir' },
+  { value: 'tahun_ini', label: 'Tahun Ini' },
+  { value: 'custom_tahun', label: 'Custom Tahun' },
+]
+
 const JENIS_SETORAN = [
   {
     value: 'Setoran',
@@ -82,6 +100,8 @@ export default function SetoranPusat() {
     tanggal: tanggalLokal(),
   })
   const [editingSetoranId, setEditingSetoranId] = useState(null)
+  const [rentang, setRentang] = useState('hari_ini')
+  const [customTahun, setCustomTahun] = useState(tahunSekarang)
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
@@ -191,17 +211,30 @@ export default function SetoranPusat() {
     })
   }
 
-  // 7 hari terakhir saja, cukup untuk kebutuhan sehari-hari.
-  const tujuhHariLalu = new Date()
-  tujuhHariLalu.setDate(tujuhHariLalu.getDate() - 6)
-  const batasTanggal = tanggalLokal(tujuhHariLalu)
+  // Filter rentang: Hari Ini (default), 7/14/30 Hari Terakhir, Tahun Ini,
+  // atau Custom Tahun (pilih tahun bebas, tidak dibatasi tanggal).
+  const hariIni = tanggalLokal()
+  const isCustomTahun = rentang === 'custom_tahun'
+  const batasBawah =
+    rentang === 'hari_ini' ? hariIni :
+    rentang === '7hari' ? mundurHari(6) :
+    rentang === '14hari' ? mundurHari(13) :
+    rentang === '30hari' ? mundurHari(29) :
+    null // tahun_ini & custom_tahun — tidak dibatasi tanggal, cuma tahun
+
+  const cocokRentang = (tgl) => {
+    if (!tgl) return false
+    if (isCustomTahun) return tgl.startsWith(String(customTahun))
+    if (rentang === 'tahun_ini') return tgl.startsWith(String(tahunSekarang))
+    return tgl >= batasBawah
+  }
 
   const riwayatSetoran = daftarSetoran
-    .filter((s) => s.kodeToko === kodeToko && s.tanggal >= batasTanggal)
+    .filter((s) => s.kodeToko === kodeToko && cocokRentang(s.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
   const riwayatModalPusat = daftarModalPusat
-    .filter((m) => m.kodeToko === kodeToko && m.tanggal >= batasTanggal)
+    .filter((m) => m.kodeToko === kodeToko && cocokRentang(m.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
   return (
@@ -282,8 +315,20 @@ export default function SetoranPusat() {
 
             {/* Riwayat Setoran */}
             <div className="bg-gray-50 border rounded-lg overflow-hidden shrink-0 mt-1">
-              <div className="px-3 py-2 border-b bg-white">
-                <h2 className="font-semibold text-sm">Riwayat Setoran <span className="text-xs font-normal text-gray-400">(7 hari terakhir)</span></h2>
+              <div className="px-3 py-2 border-b bg-white flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="font-semibold text-sm">Riwayat Setoran</h2>
+                <div className="flex items-center gap-1.5">
+                  <select value={rentang} onChange={(e) => setRentang(e.target.value)}
+                    className="border rounded px-2 py-1 text-xs bg-white">
+                    {RENTANG_LIST.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                  </select>
+                  {isCustomTahun && (
+                    <select value={customTahun} onChange={(e) => setCustomTahun(Number(e.target.value))}
+                      className="border rounded px-2 py-1 text-xs bg-white">
+                      {DAFTAR_TAHUN.map((th) => <option key={th} value={th}>{th}</option>)}
+                    </select>
+                  )}
+                </div>
               </div>
               {riwayatSetoran.length === 0 ? (
                 <div className="p-4 text-center text-gray-400 text-xs">Belum ada data.</div>
@@ -360,8 +405,20 @@ export default function SetoranPusat() {
 
         {/* Modal dari Pusat */}
         <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0">
-          <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0">
-            <p className="font-semibold text-sm">Modal dari Pusat <span className="text-xs font-normal text-gray-400">(7 hari terakhir)</span></p>
+          <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0 flex-wrap">
+            <p className="font-semibold text-sm">Modal dari Pusat</p>
+            <div className="flex items-center gap-1.5">
+              <select value={rentang} onChange={(e) => setRentang(e.target.value)}
+                className="border rounded px-2 py-1 text-xs bg-white">
+                {RENTANG_LIST.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+              {isCustomTahun && (
+                <select value={customTahun} onChange={(e) => setCustomTahun(Number(e.target.value))}
+                  className="border rounded px-2 py-1 text-xs bg-white">
+                  {DAFTAR_TAHUN.map((th) => <option key={th} value={th}>{th}</option>)}
+                </select>
+              )}
+            </div>
           </div>
           <div className="flex-1 overflow-y-auto p-2.5">
             {riwayatModalPusat.length === 0 ? (
