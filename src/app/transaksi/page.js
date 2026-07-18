@@ -328,10 +328,24 @@ export default function Transaksi() {
   useEffect(() => {
     const muatJumlah = async () => {
       try {
+        // PENTING: hitungan tombol wajib ikut filter toko yang sama dengan
+        // kartu yang ditampilkan (cocokDasar) — sebelumnya query ini menghitung
+        // SEMUA toko tanpa filter, jadi angka di tombol (mis. "Aktif 11") tidak
+        // nyambung dengan jumlah kartu yang benar-benar tampil untuk toko yang
+        // sedang login/dipilih (mis. cuma 1 kartu BTM tapi tombol bilang 11,
+        // karena 11 itu jumlah aktif dari SEMUA toko).
+        // Catatan: filter pencarian (searchQuery) sengaja TIDAK diikutkan di
+        // sini (count aggregation tidak mendukung filter teks bebas seperti
+        // itu) — jadi angka tombol tetap murni jumlah per status+toko saja.
+        const filterKodeToko = filterToko === 'Semua' ? null : filterToko
+        const withToko = (q) => filterKodeToko
+          ? query(q, where('kodeToko', '==', filterKodeToko))
+          : q
+
         const [aktif, selesaiBlm, batalBlm] = await Promise.all([
-          getCountFromServer(query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_DEFAULT))),
-          getCountFromServer(query(collection(db, 'transaksi'), where('status', '==', 'Selesai (Blm Diambil)'))),
-          getCountFromServer(query(collection(db, 'transaksi'), where('status', '==', 'Batal (Blm Diambil)'))),
+          getCountFromServer(withToko(query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_DEFAULT)))),
+          getCountFromServer(withToko(query(collection(db, 'transaksi'), where('status', '==', 'Selesai (Blm Diambil)')))),
+          getCountFromServer(withToko(query(collection(db, 'transaksi'), where('status', '==', 'Batal (Blm Diambil)')))),
         ])
         setJumlahPerTombol({
           Aktif: aktif.data().count,
@@ -344,7 +358,7 @@ export default function Transaksi() {
       }
     }
     muatJumlah()
-  }, [daftarTransaksi])
+  }, [daftarTransaksi, filterToko])
 
   const hitungRingkasan = (pekerjaan) => ({
     jumlah: pekerjaan.length,

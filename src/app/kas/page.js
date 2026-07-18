@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
+import { dbWarm } from '@/lib/firebase-warm'
 import { useAuth } from '@/lib/auth'
 import {
   collection,
@@ -93,7 +94,7 @@ const Uang = ({ n, prefix = '', className = '' }) => (
 // meng-unmount lalu mount ulang <input> di dalamnya, sehingga fokus hilang dan
 // user harus klik lagi setiap habis mengetik 1 digit. Ditaruh di top-level supaya
 // identitas komponennya stabil antar render dan <input> tidak pernah di-remount.
-const TabelDenominasi = ({ title, denom, setDenom, seharusnya }) => {
+const TabelDenominasi = ({ title, denom, setDenom, seharusnya, readOnly = false }) => {
   const total = hitungTotal(denom)
   const selisih = total - seharusnya
   let jenisLama = null
@@ -137,7 +138,9 @@ const TabelDenominasi = ({ title, denom, setDenom, seharusnya }) => {
                     onChange={(e) => setDenom((prev) => ({
                       ...prev, [d.key]: e.target.value
                     }))}
-                    className="w-full text-center border border-gray-200 rounded py-0.5 text-xs focus:border-blue-400 focus:outline-none"
+                    readOnly={readOnly}
+                    disabled={readOnly}
+                    className={`w-full text-center border border-gray-200 rounded py-0.5 text-xs focus:border-blue-400 focus:outline-none ${readOnly ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`}
                   />
                 </td>
                 <td className={`border border-gray-200 px-1.5 py-1 text-right ${kosong ? 'text-gray-300' : ''}`}>
@@ -209,6 +212,9 @@ const formKosong = {
 export default function KasOpname() {
   const { user } = useAuth()
   const tokoLogin = user?.role === 'toko' ? user.kodeToko : null
+  // Selain login toko (owner/manajemen), tidak boleh mengisi Qty — mereka cuma
+  // boleh melihat (misal untuk mengecek toko lain / rekap Semua Toko).
+  const bisaEditQty = !!tokoLogin
 
   const [daftarKas, setDaftarKas] = useState([])
   const [daftarToko, setDaftarToko] = useState([])
@@ -303,18 +309,39 @@ export default function KasOpname() {
       // PENTING soal kuota Firestore: JANGAN ambil seluruh koleksi transaksi
       // (sudah 2500+ dokumen) lalu difilter di klien — difilter di server
       // pakai where kodeToko, sama seperti perbaikan di halaman Transaksi.
-      const snapTrx = await getDocs(
-        query(collection(db, 'transaksi'), where('kodeToko', '==', form.kodeToko))
-      )
-      const trxHariIni = snapTrx.docs.map((d) => ({ id: d.id, ...d.data() }))
+      //
+      // PENTING #2: garapan yang sudah Selesai/Batal otomatis PINDAH dari Hot
+      // ke Warm (lihat pindahKeWarm) — kalau cuma baca Hot, bayarCash/modalCash
+      // dari hampir semua garapan yang sudah tuntas jadi hilang total dari
+      // hitungan "Seharusnya" (Hot cuma menyisakan garapan yang masih aktif).
+      // Makanya di sini SENGAJA baca Hot & Warm sekaligus lalu digabung. Cold
+      // (arsip tahun sebelumnya) sengaja TIDAK diikutkan — selain kuota
+      // bacanya rawan habis, data Cold itu dari sebelum alur kas-opname ini
+      // ada, jadi asumsinya sudah direkonsiliasi lewat opname manual dulu.
+      // Mode "Semua Toko": jangan filter kodeToko sama sekali, ambil seluruh
+      // koleksi transaksi (Hot & Warm) lalu jumlahkan lintas toko.
+      const semuaToko = form.kodeToko === 'Semua'
+      const [snapTrxHot, snapTrxWarm] = await Promise.all([
+        getDocs(semuaToko
+          ? collection(db, 'transaksi')
+          : query(collection(db, 'transaksi'), where('kodeToko', '==', form.kodeToko))),
+        getDocs(semuaToko
+          ? collection(dbWarm, 'transaksi')
+          : query(collection(dbWarm, 'transaksi'), where('kodeToko', '==', form.kodeToko))),
+      ])
+      const trxSemua = [
+        ...snapTrxHot.docs.map((d) => ({ id: d.id, sumber: 'hot', ...d.data() })),
+        ...snapTrxWarm.docs.map((d) => ({ id: d.id, sumber: 'warm', ...d.data() })),
+      ]
 
-      const totalCash = trxHariIni.reduce((s, t) => s + (t.bayarCash || 0), 0)
+      const totalCash = trxSemua.reduce((s, t) => s + (t.bayarCash || 0), 0)
       setTotalCashHariIni(totalCash)
 
       let totalModalCash = 0
-      await Promise.all(trxHariIni.map(async (trx) => {
+      await Promise.all(trxSemua.map(async (trx) => {
+        const dbSumber = trx.sumber === 'warm' ? dbWarm : db
         const snapPek = await getDocs(
-          collection(db, 'transaksi', trx.id, 'pekerjaan')
+          collection(dbSumber, 'transaksi', trx.id, 'pekerjaan')
         )
         snapPek.docs.forEach((d) => {
           totalModalCash += (d.data().modalCash || 0)
@@ -329,24 +356,46 @@ export default function KasOpname() {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
   }
 
+  // Jumlahkan Qty semua toko per denominasi — dipakai saat "Semua Toko" dipilih.
+  const jumlahkanDenomSemuaToko = (lsKeyFn) => {
+    const hasil = defaultDenominasi()
+    daftarToko.forEach((t) => {
+      const denomToko = muatDenomTersimpan(lsKeyFn(t.kode))
+      DENOMINASI.forEach((d) => {
+        hasil[d.key] = (Number(hasil[d.key]) || 0) + (Number(denomToko[d.key]) || 0)
+      })
+    })
+    return hasil
+  }
+
   // Ganti toko (khusus owner/manajemen yang bisa pilih toko manual): muat ulang
   // Qty tersimpan milik toko yang baru dipilih, supaya tidak ketukar dengan toko lain.
+  // Kalau "Semua Toko" dipilih, Qty adalah HASIL JUMLAH dari Qty semua toko
+  // (bukan disimpan sendiri) — dan hanya login toko yang boleh mengisi Qty,
+  // jadi mode ini otomatis read-only, lihat prop `readOnly` di TabelDenominasi.
   useEffect(() => {
     if (!form.kodeToko) return
+    if (form.kodeToko === 'Semua') {
+      setDenomUmum(jumlahkanDenomSemuaToko(LS_KEY_UMUM))
+      setDenomSparepart(jumlahkanDenomSemuaToko(LS_KEY_MBS))
+      return
+    }
     setDenomUmum(muatDenomTersimpan(LS_KEY_UMUM(form.kodeToko)))
     setDenomSparepart(muatDenomTersimpan(LS_KEY_MBS(form.kodeToko)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.kodeToko])
+  }, [form.kodeToko, daftarToko])
 
   // Simpan isian Qty ke localStorage setiap berubah, supaya tetap ada
   // meskipun halaman di-reload — hilang hanya kalau dihapus manual.
+  // Mode "Semua Toko" TIDAK disimpan (bukan Qty milik satu toko tertentu,
+  // dan mode ini memang read-only, jadi tidak pernah berubah dari input user).
   useEffect(() => {
-    if (!form.kodeToko) return
+    if (!form.kodeToko || form.kodeToko === 'Semua') return
     window.localStorage.setItem(LS_KEY_UMUM(form.kodeToko), JSON.stringify(denomUmum))
   }, [denomUmum, form.kodeToko])
 
   useEffect(() => {
-    if (!form.kodeToko) return
+    if (!form.kodeToko || form.kodeToko === 'Semua') return
     window.localStorage.setItem(LS_KEY_MBS(form.kodeToko), JSON.stringify(denomSparepart))
   }, [denomSparepart, form.kodeToko])
 
@@ -359,7 +408,7 @@ export default function KasOpname() {
   // dihitung ulang dari nol setiap kali dari seluruh riwayat data mentah.
   const setoranHariIni = (kodeToko, jenis) =>
     daftarSetoran
-      .filter((s) => s.kodeToko === kodeToko && s.jenis === jenis)
+      .filter((s) => (kodeToko === 'Semua' || s.kodeToko === kodeToko) && s.jenis === jenis)
       .reduce((sum, s) => sum + (s.jumlah || 0), 0)
 
   // PENTING: modal dari pusat baru boleh dihitung masuk kas toko kalau memang
@@ -368,7 +417,7 @@ export default function KasOpname() {
   // jadi kalau ikut dihitung di sini "Seharusnya" akan meleset dari fisik asli.
   const modalPusatHariIni = (kodeToko, jenis) =>
     daftarModalPusat
-      .filter((m) => m.kodeToko === kodeToko && m.jenis === jenis && m.statusTerima === 'Sudah Diterima')
+      .filter((m) => (kodeToko === 'Semua' || m.kodeToko === kodeToko) && m.jenis === jenis && m.statusTerima === 'Sudah Diterima')
       .reduce((sum, m) => sum + (m.jumlah || 0), 0)
 
   // Modal Susuk: dari setoran toko + dari pusat
@@ -515,8 +564,18 @@ export default function KasOpname() {
 
         {/* Input Kas Opname */}
         <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm shrink-0 w-[736px]">
-            <div className="px-3 py-2.5 border-b shrink-0">
+            <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
               <p className="font-semibold text-sm">Input Kas Opname</p>
+              {!tokoLogin && (
+                <select name="kodeToko" value={form.kodeToko}
+                  onChange={handleChange}
+                  className="border rounded px-2.5 py-1.5 text-xs bg-white">
+                  <option value="Semua">Semua Toko</option>
+                  {daftarToko.map((t) => (
+                    <option key={t.id} value={t.kode}>{t.nama}</option>
+                  ))}
+                </select>
+              )}
             </div>
             <div className="p-2.5 flex flex-col gap-2">
 
@@ -526,12 +585,14 @@ export default function KasOpname() {
                   denom={denomUmum}
                   setDenom={setDenomUmum}
                   seharusnya={seharusnyaUmum}
+                  readOnly={!bisaEditQty || form.kodeToko === 'Semua'}
                 />
                 <TabelDenominasi
                   title="Kas Modal Belanja Sp"
                   denom={denomSparepart}
                   setDenom={setDenomSparepart}
                   seharusnya={seharusnyaSparepart}
+                  readOnly={!bisaEditQty || form.kodeToko === 'Semua'}
                 />
               </div>
 
@@ -551,8 +612,12 @@ export default function KasOpname() {
                   </select>
                 </div>
                 <button onClick={simpanKasOpname}
-                  disabled={selisihUmum !== 0 || selisihSparepart !== 0}
-                  title={selisihUmum !== 0 || selisihSparepart !== 0 ? 'Belum bisa disimpan — masih ada selisih yang belum Pas' : ''}
+                  disabled={selisihUmum !== 0 || selisihSparepart !== 0 || !bisaEditQty || form.kodeToko === 'Semua'}
+                  title={
+                    !bisaEditQty ? 'Hanya login toko yang boleh menyimpan kas opname'
+                    : form.kodeToko === 'Semua' ? 'Pilih toko tertentu untuk menyimpan kas opname'
+                    : (selisihUmum !== 0 || selisihSparepart !== 0) ? 'Belum bisa disimpan — masih ada selisih yang belum Pas' : ''
+                  }
                   className="bg-blue-600 text-white rounded px-4 py-1 text-sm font-medium hover:bg-blue-700 shrink-0 disabled:bg-gray-300 disabled:cursor-not-allowed disabled:hover:bg-gray-300">
                   Simpan
                 </button>
