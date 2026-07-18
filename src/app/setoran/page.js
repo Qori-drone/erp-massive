@@ -5,11 +5,12 @@ import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
 import {
   collection,
-  addDoc,
   onSnapshot,
   query,
   orderBy,
   doc,
+  setDoc,
+  getDoc,
   deleteDoc,
   updateDoc,
 } from 'firebase/firestore'
@@ -30,6 +31,14 @@ const formatAngka = (nilai) => {
   return Number(nilai.toString().replace(/\D/g, '')).toLocaleString('id-ID')
 }
 const parseAngka = (nilai) => nilai.toString().replace(/\./g, '').replace(/\D/g, '')
+
+// Skema ID dokumen custom (sesuai konvensi setoran/modal lainnya, biar gampang
+// dicari langsung di Firestore console): jenisTanpaSpasi-kodeToko-tanggal-nominal
+// mis. "Setoran-BTM-2026-07-15-50000". Spasi pada "jenis" DIHAPUS total (bukan
+// diganti underscore) — sesuai instruksi eksplisit sebelumnya untuk "ModalSusuk".
+const slugJenis = (s) => (s || '').replace(/\s+/g, '')
+const buatIdSetoran = (jenis, kodeToko, tanggal, jumlah) =>
+  `${slugJenis(jenis)}-${kodeToko}-${tanggal}-${jumlah}`
 
 const formatTanggal = (str) => {
   if (!str) return ''
@@ -168,12 +177,26 @@ export default function SetoranPusat() {
       return
     }
 
-    await addDoc(collection(db, 'setoran'), {
+    const jumlahAngka = Number(parseAngka(formSetoran.jumlah))
+
+    // Pakai ID dokumen custom (jenis-kodeToko-tanggal-nominal), BUKAN ID acak
+    // dari addDoc — supaya konsisten dengan skema ID setoran/modal yang lain
+    // dan gampang dicari langsung di Firestore console. Jaga-jaga kalau ID itu
+    // ternyata sudah dipakai (mis. dua setoran jenis+nominal+tanggal sama
+    // persis), tambahkan angka di belakangnya supaya tidak saling menimpa.
+    let idDokumen = buatIdSetoran(formSetoran.jenis, kodeToko, formSetoran.tanggal, jumlahAngka)
+    let salt = 1
+    while ((await getDoc(doc(db, 'setoran', idDokumen))).exists()) {
+      salt++
+      idDokumen = `${buatIdSetoran(formSetoran.jenis, kodeToko, formSetoran.tanggal, jumlahAngka)}-${salt}`
+    }
+
+    await setDoc(doc(db, 'setoran', idDokumen), {
       kodeToko,
       karyawan: formSetoran.karyawan,
       jenis: formSetoran.jenis,
       arah: 'keluar',
-      jumlah: Number(parseAngka(formSetoran.jumlah)),
+      jumlah: jumlahAngka,
       keterangan: formSetoran.keterangan,
       tanggal: formSetoran.tanggal,
       statusApproval: 'Menunggu',

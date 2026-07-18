@@ -4,9 +4,10 @@ import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
   collection,
-  addDoc,
   onSnapshot,
   doc,
+  setDoc,
+  getDoc,
   updateDoc,
   query,
   orderBy
@@ -124,12 +125,32 @@ export default function KontrolSetoran() {
     })
   }
 
+  // Skema ID dokumen custom (sama dengan skema Setoran di halaman Setoran &
+  // Modal): jenisTanpaSpasi-kodeToko-tanggal-nominal, mis.
+  // "ModalSusuk-BTM-2026-07-15-75000" — supaya tidak perlu direvisi manual
+  // lagi lewat Firestore console tiap kali ada modal baru dari pusat.
+  const slugJenis = (s) => (s || '').replace(/\s+/g, '')
+  const buatIdModal = (jenis, kodeToko, tanggal, jumlah) =>
+    `${slugJenis(jenis)}-${kodeToko}-${tanggal}-${jumlah}`
+
   const tambahModal = async () => {
     if (!formModal.jumlah || !formModal.kodeToko) return
-    await addDoc(collection(db, 'modalPusat'), {
+    const jumlahAngka = Number(parseAngka(formModal.jumlah))
+
+    // Jaga-jaga kalau ID itu ternyata sudah dipakai (mis. dua modal jenis+
+    // nominal+tanggal sama persis untuk toko yang sama), tambahkan angka di
+    // belakangnya supaya tidak saling menimpa.
+    let idDokumen = buatIdModal(formModal.jenis, formModal.kodeToko, formModal.tanggal, jumlahAngka)
+    let salt = 1
+    while ((await getDoc(doc(db, 'modalPusat', idDokumen))).exists()) {
+      salt++
+      idDokumen = `${buatIdModal(formModal.jenis, formModal.kodeToko, formModal.tanggal, jumlahAngka)}-${salt}`
+    }
+
+    await setDoc(doc(db, 'modalPusat', idDokumen), {
       kodeToko: formModal.kodeToko,
       jenis: formModal.jenis,
-      jumlah: Number(parseAngka(formModal.jumlah)),
+      jumlah: jumlahAngka,
       rekening: formModal.rekening,
       keterangan: formModal.keterangan,
       tanggal: formModal.tanggal,
