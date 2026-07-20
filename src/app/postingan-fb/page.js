@@ -156,13 +156,25 @@ export default function PostinganFB() {
     })
   }
 
+  // Buka banyak tab sekaligus lewat window.open() dalam 1 klik sering
+  // diblokir popup blocker browser (kebanyakan browser cuma mengizinkan
+  // window PERTAMA yang dibuka langsung dari event klik, sisanya dianggap
+  // bukan aksi pengguna & diblokir diam-diam — makanya cuma tab pertama yang
+  // kebuka). Fix umum: beri jeda kecil antar window.open() supaya browser
+  // tetap menganggapnya masih bagian dari interaksi pengguna yang sama.
+  function bukaBanyakTab(urlList) {
+    urlList.forEach((url, idx) => {
+      setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'), idx * 300)
+    })
+  }
+
   function bukaSemuaGrup() {
     const dipilih = rows.filter((g) => selectedIds.has(g.id))
     if (!dipilih.length) {
       alert('Pilih dulu grup yang mau dibuka.')
       return
     }
-    dipilih.forEach((g) => window.open(g.url, '_blank', 'noopener,noreferrer'))
+    bukaBanyakTab(dipilih.map((g) => g.url))
   }
 
   function cekSemuaPostingan() {
@@ -171,9 +183,7 @@ export default function PostinganFB() {
       alert('Pilih dulu grup yang mau dicek postingannya.')
       return
     }
-    dipilih.forEach((g) =>
-      window.open(`${g.url.replace(/\/$/, '')}/user/${pemosting}`, '_blank', 'noopener,noreferrer')
-    )
+    bukaBanyakTab(dipilih.map((g) => `${g.url.replace(/\/$/, '')}/user/${pemosting}`))
   }
 
   function togglePosting(g) {
