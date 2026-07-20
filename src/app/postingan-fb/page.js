@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@/lib/auth'
 import { subscribeGrup, tambahGrup, updateGrup, hapusGrup } from '@/lib/medsosGrup'
 
 const emptyForm = { nama: '', url: '', kategori: '', catatan: '', anggota: '' }
@@ -32,6 +33,9 @@ function formatAnggota(n) {
 }
 
 export default function PostinganFB() {
+  const { user } = useAuth()
+  const punyaAkses = user?.role === 'owner' || user?.role === 'manajemen'
+
   const [grup, setGrup] = useState([])
   const [search, setSearch] = useState('')
   const [kategoriFilter, setKategoriFilter] = useState('')
@@ -51,9 +55,10 @@ export default function PostinganFB() {
   const [catatanSaving, setCatatanSaving] = useState(false)
 
   useEffect(() => {
+    if (!punyaAkses) return
     const unsub = subscribeGrup(setGrup)
     return () => unsub()
-  }, [])
+  }, [punyaAkses])
 
   const kategoriList = useMemo(() => {
     return [...new Set(grup.map((g) => g.kategori).filter(Boolean))]
@@ -207,6 +212,16 @@ export default function PostinganFB() {
       dipilih.forEach((g) => next.delete(g.id))
       return next
     })
+  }
+
+  if (!user) return null
+
+  if (!punyaAkses) {
+    return (
+      <div className="p-6 text-center text-gray-400 text-sm">
+        Halaman ini khusus untuk Owner & Manajemen.
+      </div>
+    )
   }
 
   return (
