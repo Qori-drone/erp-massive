@@ -339,14 +339,15 @@ export default function KontrolKeuanganToko() {
   // aktif kalau filter yang sedang dilihat adalah bulan berjalan (bulan ini),
   // karena hanya bulan ini yang datanya masih bisa berubah (bulan-bulan yang
   // sudah lewat datanya permanen/final). Caranya: pasang listener onSnapshot
-  // ke koleksi 'keuanganHarian' scope bulan+toko yang sedang difilter —
-  // koleksi ini SELALU langsung ditulis (via catatDeltaKeuangan) setiap kali
-  // ada aktivitas setoran/modal/transaksi apapun yang mempengaruhi laporan
-  // ini, jadi cukup dengar perubahan di koleksi ini saja (tidak perlu dengar
-  // 3-4 koleksi mentah sekaligus, lebih hemat). Begitu ada perubahan nyata
-  // terdeteksi -> panggil muatData() supaya semua kartu/tabel ikut ter-hitung
-  // ulang dengan benar (termasuk tulis-balik & saldo berkelanjutan).
-  const skipSnapshotPertama = useRef(true)
+  // ke 2 koleksi rangkuman scope bulan+toko yang sedang difilter —
+  // 'keuanganHarian' (SELALU langsung ditulis via catatDeltaKeuangan setiap
+  // ada aktivitas setoran/modal/transaksi) dan 'marginHarian' (ditulis via
+  // catatDeltaMargin setiap garapan selesai/diambil) — dua-duanya didengar
+  // SEKALIGUS supaya aktivitas apapun kedeteksi, tidak peduli tab mana yang
+  // sedang dilihat user. Tidak perlu dengar koleksi mentahnya langsung (lebih
+  // hemat kuota). Begitu ada perubahan nyata terdeteksi -> panggil muatData()
+  // supaya semua kartu/tabel ikut ter-hitung ulang dengan benar (termasuk
+  // tulis-balik & saldo berkelanjutan).
   useEffect(() => {
     if (!punyaAkses) return
     if (customBulan === 'SETAHUN') return
@@ -356,24 +357,36 @@ export default function KontrolKeuanganToko() {
     const awal = `${customTahun}-${String(customBulan).padStart(2, '0')}-01`
     const akhirHari = new Date(customTahun, customBulan, 0).getDate()
     const akhir = `${customTahun}-${String(customBulan).padStart(2, '0')}-${String(akhirHari).padStart(2, '0')}`
-    const q = filterToko === 'Semua'
-      ? query(collection(db, 'keuanganHarian'), where('tanggal', '>=', awal), where('tanggal', '<=', akhir))
-      : query(collection(db, 'keuanganHarian'), where('kodeToko', '==', filterToko), where('tanggal', '>=', awal), where('tanggal', '<=', akhir))
 
-    skipSnapshotPertama.current = true
-    const unsub = onSnapshot(q, (snap) => {
+    // Pasang listener ke 2 koleksi sekaligus: 'keuanganHarian' (sumber tab
+    // Arus Kas Susuk & MBS) DAN 'marginHarian' (sumber tab Margin Toko) —
+    // supaya aktivitas apapun yang mempengaruhi laporan ini terdeteksi,
+    // TIDAK PEDULI tab mana yang sedang dilihat user (kalau cuma dengar
+    // 'keuanganHarian' saja, garapan yang baru selesai/diambil hari ini
+    // -> yang mempengaruhi 'marginHarian' -> tidak akan pernah kedengaran).
+    const buatQuery = (namaKoleksi) => filterToko === 'Semua'
+      ? query(collection(db, namaKoleksi), where('tanggal', '>=', awal), where('tanggal', '<=', akhir))
+      : query(collection(db, namaKoleksi), where('kodeToko', '==', filterToko), where('tanggal', '>=', awal), where('tanggal', '<=', akhir))
+
+    const buatListener = (namaKoleksi) => {
       // Snapshot PERTAMA saat listener baru dipasang selalu langsung nembak
       // (berisi seluruh data yang sudah ada), itu BUKAN aktivitas baru —
       // diabaikan supaya tidak muat ulang dobel dengan muatData() awal.
-      if (skipSnapshotPertama.current) {
-        skipSnapshotPertama.current = false
-        return
-      }
-      if (sedangMuatUlangRef.current) return
-      if (snap.docChanges().length > 0) muatData()
-    }, () => {})
+      const skipPertama = { current: true }
+      return onSnapshot(buatQuery(namaKoleksi), (snap) => {
+        if (skipPertama.current) {
+          skipPertama.current = false
+          return
+        }
+        if (sedangMuatUlangRef.current) return
+        if (snap.docChanges().length > 0) muatData()
+      }, () => {})
+    }
 
-    return () => unsub()
+    const unsubKeuangan = buatListener('keuanganHarian')
+    const unsubMargin = buatListener('marginHarian')
+
+    return () => { unsubKeuangan(); unsubMargin() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [punyaAkses, customBulan, customTahun, filterToko])
 

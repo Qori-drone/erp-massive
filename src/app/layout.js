@@ -25,6 +25,7 @@ const menuOwner = [
   { label: 'Aset', icon: '🖥️', href: '/aset', grup: 'FINANCE' },
   { label: 'Kontrol Setoran', icon: '💳', href: '/kontrol-setoran', grup: 'FINANCE' },
   { label: 'Kasbon & Gaji', icon: '📝', href: '/kasbon', grup: 'FINANCE' },
+  { label: 'Postingan FB', icon: '📱', href: '/postingan-fb', grup: 'MARKETING' },
   { label: 'Toko', icon: '🏪', href: '/master/toko', grup: 'MASTER' },
   { label: 'Karyawan', icon: '👤', href: '/master/karyawan', grup: 'MASTER' },
   { label: 'Kategori', icon: '✂️', href: '/master/kategori', grup: 'MASTER' },
