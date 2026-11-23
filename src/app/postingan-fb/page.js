@@ -45,7 +45,6 @@ export default function PostinganFB() {
 
   const [grup, setGrup] = useState([])
   const [search, setSearch] = useState('')
-  const [kategoriFilter, setKategoriFilter] = useState('')
   const [kelompokFilter, setKelompokFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('aman')
   const [urutan, setUrutan] = useState('aktivitas_desc')
@@ -68,19 +67,14 @@ export default function PostinganFB() {
     return () => unsub()
   }, [punyaAkses])
 
-  const kategoriList = useMemo(() => {
-    return [...new Set(grup.map((g) => g.kategori).filter(Boolean))]
-  }, [grup])
-
   const rows = useMemo(() => {
     const q = search.toLowerCase()
     const filtered = grup.filter((g) => {
       const matchQ = !q || (g.nama || '').toLowerCase().includes(q) || (g.catatan || '').toLowerCase().includes(q)
-      const matchKategori = !kategoriFilter || g.kategori === kategoriFilter
       const matchKelompok = !kelompokFilter || g.kelompok === kelompokFilter
       const bermasalah = !!(g.catatan && g.catatan.trim())
       const matchStatus = !statusFilter || (statusFilter === 'bermasalah' ? bermasalah : !bermasalah)
-      return matchQ && matchKategori && matchKelompok && matchStatus
+      return matchQ && matchKelompok && matchStatus
     })
     const sorted = [...filtered]
     if (urutan === 'anggota_desc') sorted.sort((a, b) => (b.anggota || 0) - (a.anggota || 0))
@@ -90,7 +84,7 @@ export default function PostinganFB() {
       sorted.sort((a, b) => (skor[b.aktivitas] || 0) - (skor[a.aktivitas] || 0))
     }
     return sorted
-  }, [grup, search, kategoriFilter, kelompokFilter, statusFilter, urutan])
+  }, [grup, search, kelompokFilter, statusFilter, urutan])
 
   async function submitAdd() {
     if (!form.nama.trim() || !form.url.trim()) {
@@ -248,17 +242,6 @@ export default function PostinganFB() {
               className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
             />
           </div>
-          {kategoriList.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-semibold text-gray-400 px-0.5">Daerah posting</label>
-              <select value={kategoriFilter} onChange={(e) => setKategoriFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-                <option value="">Semua Daerah</option>
-                {kategoriList.map((k) => (
-                  <option key={k} value={k}>{k}</option>
-                ))}
-              </select>
-            </div>
-          )}
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-semibold text-gray-400 px-0.5">Kategori</label>
             <select value={kelompokFilter} onChange={(e) => setKelompokFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
