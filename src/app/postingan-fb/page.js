@@ -4,7 +4,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/lib/auth'
 import { subscribeGrup, tambahGrup, updateGrup, hapusGrup } from '@/lib/medsosGrup'
 
-const emptyForm = { nama: '', url: '', kategori: '', catatan: '', anggota: '' }
+const emptyForm = { nama: '', url: '', kategori: '', kelompok: '', catatan: '', anggota: '' }
+
+const KELOMPOK_LIST = ['A', 'B', 'C']
+const KELOMPOK_WARNA = {
+  A: 'bg-amber-100 text-amber-800',
+  B: 'bg-sky-100 text-sky-800',
+  C: 'bg-orange-100 text-orange-800',
+}
 
 const PEMOSTING_LIST = [
   { id: '100001529513330', nama: 'Qori Haqqun Nafi' },
@@ -39,6 +46,7 @@ export default function PostinganFB() {
   const [grup, setGrup] = useState([])
   const [search, setSearch] = useState('')
   const [kategoriFilter, setKategoriFilter] = useState('')
+  const [kelompokFilter, setKelompokFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('aman')
   const [urutan, setUrutan] = useState('aktivitas_desc')
   const [pemosting, setPemosting] = useState(PEMOSTING_LIST[0].id)
@@ -69,9 +77,10 @@ export default function PostinganFB() {
     const filtered = grup.filter((g) => {
       const matchQ = !q || (g.nama || '').toLowerCase().includes(q) || (g.catatan || '').toLowerCase().includes(q)
       const matchKategori = !kategoriFilter || g.kategori === kategoriFilter
+      const matchKelompok = !kelompokFilter || g.kelompok === kelompokFilter
       const bermasalah = !!(g.catatan && g.catatan.trim())
       const matchStatus = !statusFilter || (statusFilter === 'bermasalah' ? bermasalah : !bermasalah)
-      return matchQ && matchKategori && matchStatus
+      return matchQ && matchKategori && matchKelompok && matchStatus
     })
     const sorted = [...filtered]
     if (urutan === 'anggota_desc') sorted.sort((a, b) => (b.anggota || 0) - (a.anggota || 0))
@@ -81,7 +90,7 @@ export default function PostinganFB() {
       sorted.sort((a, b) => (skor[b.aktivitas] || 0) - (skor[a.aktivitas] || 0))
     }
     return sorted
-  }, [grup, search, kategoriFilter, statusFilter, urutan])
+  }, [grup, search, kategoriFilter, kelompokFilter, statusFilter, urutan])
 
   async function submitAdd() {
     if (!form.nama.trim() || !form.url.trim()) {
@@ -105,6 +114,7 @@ export default function PostinganFB() {
       nama: g.nama,
       url: g.url,
       kategori: g.kategori || '',
+      kelompok: g.kelompok || '',
       catatan: g.catatan || '',
       anggota: g.anggota || '',
     })
@@ -250,6 +260,15 @@ export default function PostinganFB() {
             </div>
           )}
           <div className="flex flex-col gap-1">
+            <label className="text-[10px] font-semibold text-gray-400 px-0.5">Kategori</label>
+            <select value={kelompokFilter} onChange={(e) => setKelompokFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+              <option value="">Semua (A/B/C)</option>
+              {KELOMPOK_LIST.map((k) => (
+                <option key={k} value={k}>Kategori {k}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
             <label className="text-[10px] font-semibold text-gray-400 px-0.5">Status Grup</label>
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
               <option value="">Semua</option>
@@ -364,6 +383,9 @@ export default function PostinganFB() {
                     <h3 className="font-bold text-blue-900 text-sm leading-snug truncate">{g.nama}</h3>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                    {g.kelompok && (
+                      <span className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${KELOMPOK_WARNA[g.kelompok] || 'bg-gray-100 text-gray-600'}`}>Kategori {g.kelompok}</span>
+                    )}
                     {g.kategori && (
                       <span className="shrink-0 bg-blue-50 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-full">{g.kategori}</span>
                     )}
@@ -430,6 +452,14 @@ export default function PostinganFB() {
             <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Kategori (opsional)</label>
             <input value={form.kategori} onChange={(e) => setForm({ ...form, kategori: e.target.value })} placeholder="mis. Pucang Gading" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
 
+            <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Kategori A/B/C (opsional)</label>
+            <select value={form.kelompok} onChange={(e) => setForm({ ...form, kelompok: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+              <option value="">Belum dikategorikan</option>
+              {KELOMPOK_LIST.map((k) => (
+                <option key={k} value={k}>Kategori {k}</option>
+              ))}
+            </select>
+
             <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Jumlah Anggota</label>
             <input type="number" value={form.anggota} onChange={(e) => setForm({ ...form, anggota: e.target.value })} placeholder="mis. 4000" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
 
@@ -460,6 +490,14 @@ export default function PostinganFB() {
 
             <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Kategori</label>
             <input value={editForm.kategori} onChange={(e) => setEditForm({ ...editForm, kategori: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+
+            <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Kategori A/B/C (opsional)</label>
+            <select value={editForm.kelompok} onChange={(e) => setEditForm({ ...editForm, kelompok: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+              <option value="">Belum dikategorikan</option>
+              {KELOMPOK_LIST.map((k) => (
+                <option key={k} value={k}>Kategori {k}</option>
+              ))}
+            </select>
 
             <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Jumlah Anggota</label>
             <input type="number" value={editForm.anggota} onChange={(e) => setEditForm({ ...editForm, anggota: e.target.value })} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />

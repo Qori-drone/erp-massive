@@ -22,11 +22,12 @@ export function subscribeGrup(callback) {
   })
 }
 
-export async function tambahGrup({ nama, url, kategori, catatan, anggota }) {
+export async function tambahGrup({ nama, url, kategori, kelompok, catatan, anggota }) {
   return addDoc(collection(dbMedsos, 'grup'), {
     nama: nama.trim(),
     url: url.trim(),
     kategori: (kategori || '').trim(),
+    kelompok: (kelompok || '').trim(),
     catatan: (catatan || '').trim(),
     anggota: Number(anggota) || 0,
     privasi: 'publik',
