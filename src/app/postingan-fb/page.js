@@ -7,7 +7,12 @@ import { subscribeGrup, tambahGrup, updateGrup, hapusGrup } from '@/lib/medsosGr
 const emptyForm = { nama: '', url: '', kategori: '', kelompok: '', catatan: '', anggota: '' }
 
 const KELOMPOK_LIST = ['A', 'B', 'C']
-const PER_HALAMAN = 25
+// Pilihan jumlah grup per halaman; 0 = tampilkan semua
+const OPSI_TAMPIL = [
+  { value: 10, label: '10 grup' },
+  { value: 20, label: '20 grup' },
+  { value: 0, label: 'Semua' },
+]
 const KELOMPOK_WARNA = {
   A: 'bg-amber-100 text-amber-800',
   B: 'bg-sky-100 text-sky-800',
@@ -52,6 +57,7 @@ export default function PostinganFB() {
   const [pemosting, setPemosting] = useState(PEMOSTING_LIST[0].id)
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [halaman, setHalaman] = useState({ kunci: '', nomor: 1 })
+  const [perHalaman, setPerHalaman] = useState(0) // default: Semua
 
   const [showAdd, setShowAdd] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -88,14 +94,15 @@ export default function PostinganFB() {
     return sorted
   }, [grup, search, kelompokFilter, statusFilter, urutan])
 
-  // ---------- Paginasi: 25 grup per halaman ----------
-  // Kalau filter/pencarian/urutan berubah, kunci berubah -> otomatis kembali ke halaman 1
-  const kunciFilter = [search, kelompokFilter, statusFilter, urutan].join('|')
+  // ---------- Paginasi: jumlah grup per halaman bisa dipilih (10 / 20 / Semua) ----------
+  // Kalau filter/pencarian/urutan/jumlah tampil berubah, kunci berubah -> otomatis kembali ke halaman 1
+  const kunciFilter = [search, kelompokFilter, statusFilter, urutan, perHalaman].join('|')
+  const PER_HALAMAN = perHalaman > 0 ? perHalaman : Math.max(rows.length, 1)
   const jumlahHalaman = Math.max(1, Math.ceil(rows.length / PER_HALAMAN))
   const halamanAktif = Math.min(halaman.kunci === kunciFilter ? halaman.nomor : 1, jumlahHalaman)
   const rowsHalaman = useMemo(
     () => rows.slice((halamanAktif - 1) * PER_HALAMAN, halamanAktif * PER_HALAMAN),
-    [rows, halamanAktif]
+    [rows, halamanAktif, PER_HALAMAN]
   )
 
   function pindahHalaman(n) {
@@ -287,6 +294,18 @@ export default function PostinganFB() {
             </select>
           </div>
           <div className="flex flex-col gap-1">
+            <label className="text-[10px] font-semibold text-gray-400 px-0.5">Tampilkan</label>
+            <select
+              value={perHalaman}
+              onChange={(e) => { setPerHalaman(Number(e.target.value)); setSelectedIds(new Set()) }}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
+            >
+              {OPSI_TAMPIL.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
             <label className="text-[10px] font-semibold text-gray-400 px-0.5">Akun Pemosting</label>
             <select value={pemosting} onChange={(e) => setPemosting(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
               {PEMOSTING_LIST.map((p) => (
@@ -319,7 +338,7 @@ export default function PostinganFB() {
                 checked={rowsHalaman.length > 0 && rowsHalaman.every((g) => selectedIds.has(g.id))}
                 onChange={toggleSelectAll}
               />
-              Pilih Semua (halaman ini)
+              {perHalaman > 0 ? 'Pilih Semua (halaman ini)' : 'Pilih Semua'}
             </label>
             <span className="text-xs text-gray-500">{selectedIds.size} dipilih</span>
             <div className="flex-1" />
