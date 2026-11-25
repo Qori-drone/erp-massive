@@ -7,6 +7,7 @@ import { subscribeGrup, tambahGrup, updateGrup, hapusGrup } from '@/lib/medsosGr
 const emptyForm = { nama: '', url: '', kategori: '', kelompok: '', catatan: '', anggota: '' }
 
 const KELOMPOK_LIST = ['A', 'B', 'C']
+const PER_HALAMAN = 25
 const KELOMPOK_WARNA = {
   A: 'bg-amber-100 text-amber-800',
   B: 'bg-sky-100 text-sky-800',
@@ -50,6 +51,7 @@ export default function PostinganFB() {
   const [urutan, setUrutan] = useState('aktivitas_desc')
   const [pemosting, setPemosting] = useState(PEMOSTING_LIST[0].id)
   const [selectedIds, setSelectedIds] = useState(new Set())
+  const [halaman, setHalaman] = useState({ kunci: '', nomor: 1 })
 
   const [showAdd, setShowAdd] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -85,6 +87,23 @@ export default function PostinganFB() {
     }
     return sorted
   }, [grup, search, kelompokFilter, statusFilter, urutan])
+
+  // ---------- Paginasi: 25 grup per halaman ----------
+  // Kalau filter/pencarian/urutan berubah, kunci berubah -> otomatis kembali ke halaman 1
+  const kunciFilter = [search, kelompokFilter, statusFilter, urutan].join('|')
+  const jumlahHalaman = Math.max(1, Math.ceil(rows.length / PER_HALAMAN))
+  const halamanAktif = Math.min(halaman.kunci === kunciFilter ? halaman.nomor : 1, jumlahHalaman)
+  const rowsHalaman = useMemo(
+    () => rows.slice((halamanAktif - 1) * PER_HALAMAN, halamanAktif * PER_HALAMAN),
+    [rows, halamanAktif]
+  )
+
+  function pindahHalaman(n) {
+    const tujuan = Math.min(Math.max(1, n), jumlahHalaman)
+    if (tujuan === halamanAktif) return
+    setHalaman({ kunci: kunciFilter, nomor: tujuan })
+    setSelectedIds(new Set()) // pilihan hanya berlaku untuk halaman yang sedang dibuka
+  }
 
   async function submitAdd() {
     if (!form.nama.trim() || !form.url.trim()) {
@@ -154,9 +173,9 @@ export default function PostinganFB() {
 
   function toggleSelectAll() {
     setSelectedIds((s) => {
-      const semuaTerpilih = rows.length > 0 && rows.every((g) => s.has(g.id))
+      const semuaTerpilih = rowsHalaman.length > 0 && rowsHalaman.every((g) => s.has(g.id))
       if (semuaTerpilih) return new Set()
-      return new Set(rows.map((g) => g.id))
+      return new Set(rowsHalaman.map((g) => g.id))
     })
   }
 
@@ -297,10 +316,10 @@ export default function PostinganFB() {
             <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
               <input
                 type="checkbox"
-                checked={rows.length > 0 && rows.every((g) => selectedIds.has(g.id))}
+                checked={rowsHalaman.length > 0 && rowsHalaman.every((g) => selectedIds.has(g.id))}
                 onChange={toggleSelectAll}
               />
-              Pilih Semua
+              Pilih Semua (halaman ini)
             </label>
             <span className="text-xs text-gray-500">{selectedIds.size} dipilih</span>
             <div className="flex-1" />
@@ -336,7 +355,7 @@ export default function PostinganFB() {
             </button>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-100 flex-1 min-h-0 overflow-y-auto pr-1">
-          {rows.map((g) => (
+          {rowsHalaman.map((g) => (
             <div
               key={g.id}
               className={`relative pl-4 pr-4 py-3 flex flex-col lg:flex-row lg:items-center gap-3 transition-colors ${
@@ -394,6 +413,42 @@ export default function PostinganFB() {
             </div>
           ))}
           </div>
+          {jumlahHalaman > 1 && (
+            <div className="flex items-center justify-between gap-3 flex-wrap mt-3 shrink-0">
+              <span className="text-xs text-gray-500">
+                Menampilkan {(halamanAktif - 1) * PER_HALAMAN + 1}–{Math.min(halamanAktif * PER_HALAMAN, rows.length)} dari {rows.length} grup
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => pindahHalaman(halamanAktif - 1)}
+                  disabled={halamanAktif === 1}
+                  className="border border-gray-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  ‹ Sebelumnya
+                </button>
+                {Array.from({ length: jumlahHalaman }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => pindahHalaman(n)}
+                    className={`min-w-[2rem] rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                      n === halamanAktif
+                        ? 'bg-blue-700 text-white'
+                        : 'border border-gray-300 bg-white text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+                <button
+                  onClick={() => pindahHalaman(halamanAktif + 1)}
+                  disabled={halamanAktif === jumlahHalaman}
+                  className="border border-gray-300 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Berikutnya ›
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
