@@ -141,6 +141,7 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
     <div class="info-row"><span>Pelanggan</span><span class="v">${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span></div>
     <div class="info-row"><span>Perangkat</span><span class="v">${trx.merk}</span></div>
     <div class="info-block"><div class="label">Keluhan</div><div class="value">${trx.kerusakan}</div></div>
+    ${trx.kelengkapan ? `<div class="info-block"><div class="label">Kelengkapan</div><div class="value">${trx.kelengkapan}</div></div>` : ''}
     <div class="info-row"><span>Tgl Masuk</span><span class="v">${trx.tanggalMasuk}</span></div>
     ${trx.tanggalDiambil ? `<div class="info-row"><span>Tgl Selesai</span><span class="v">${trx.tanggalDiambil}</span></div>` : ''}
 

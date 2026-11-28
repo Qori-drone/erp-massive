@@ -864,6 +864,7 @@ function TransaksiLayoutInner() {
         `Terima kasih sudah mempercayakan perangkat Kakak kepada kami.`, ``,
         `Detail service:`, `- No. Service : ${trx.kodeService}`,
         `- Perangkat   : ${trx.merk}`, `- Keluhan     : ${trx.kerusakan}`,]
+      if (trx.kelengkapan) baris.push(`- Kelengkapan: ${trx.kelengkapan}`)
       if (trx.estimasiPengerjaan) baris.push(`- Est. Waktu  : ${trx.estimasiPengerjaan}`)
       if (formatEstimasiBiaya(trx)) baris.push(`- Est. Biaya  : ${formatEstimasiBiaya(trx)}`)
       baris.push(``, `Pantau status: https://massiveindonesia.com/cek-status-service/?nomor=${trx.kodeService}`)
@@ -1431,12 +1432,13 @@ function TransaksiLayoutInner() {
             )}
           </div>
 
-          {(transaksi.riwayatKerusakan || transaksi.riwayatService || transaksi.hasilPengecekan) && (
+          {(transaksi.riwayatKerusakan || transaksi.riwayatService || transaksi.hasilPengecekan || transaksi.kelengkapan) && (
             <div className="bg-blue-50 rounded-xl p-4 text-xs flex flex-col gap-1">
               <p className="font-semibold text-gray-500 uppercase tracking-wide mb-1">Riwayat</p>
               {transaksi.riwayatKerusakan && <p>⚡ {transaksi.riwayatKerusakan}</p>}
               {transaksi.riwayatService && <p>🔩 {transaksi.riwayatService}</p>}
               {transaksi.hasilPengecekan && <p>🔍 {transaksi.hasilPengecekan}</p>}
+              {transaksi.kelengkapan && <p>📦 Kelengkapan: {transaksi.kelengkapan}</p>}
               {transaksi.estimasiPengerjaan && <p>⏱ {transaksi.estimasiPengerjaan}</p>}
               {formatEstimasiBiaya(transaksi) && <p>💰 Est: {formatEstimasiBiaya(transaksi)}</p>}
             </div>

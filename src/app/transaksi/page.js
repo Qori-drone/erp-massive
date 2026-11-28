@@ -150,7 +150,7 @@ const formKosong = {
   kodeToko: '', karyawan: '', sapaan: 'Kak', namaPelanggan: '', noHp: '',
   alamat: '', kecamatan: '', kabupaten: '', jenisUnit: 'HP Android',
   merk: '', kerusakan: '', riwayatKerusakan: '',
-  riwayatService: '', hasilPengecekan: '',
+  riwayatService: '', hasilPengecekan: '', kelengkapan: '',
   estimasiPengerjaanAngka: '', estimasiPengerjaanSatuan: 'hari',
   estimasiBiayaMin: '', estimasiBiayaMax: '', status: 'Diterima',
   tanggalMasuk: '',
@@ -433,7 +433,7 @@ export default function Transaksi() {
   const FIELD_NAMA = ['namaPelanggan']
   const FIELD_TEKS_BEBAS = [
     'alamat', 'kecamatan', 'kabupaten', 'merk', 'kerusakan',
-    'riwayatKerusakan', 'riwayatService', 'hasilPengecekan',
+    'riwayatKerusakan', 'riwayatService', 'hasilPengecekan', 'kelengkapan',
   ]
 
   const handleChange = (e) => {
@@ -526,6 +526,7 @@ export default function Transaksi() {
         riwayatKerusakan: form.riwayatKerusakan,
         riwayatService: form.riwayatService,
         hasilPengecekan: form.hasilPengecekan,
+        kelengkapan: form.kelengkapan,
         estimasiPengerjaan,
         estimasiPengerjaanAngka: form.estimasiPengerjaanAngka,
         estimasiPengerjaanSatuan: form.estimasiPengerjaanSatuan,
@@ -600,6 +601,7 @@ export default function Transaksi() {
       riwayatKerusakan: trx.riwayatKerusakan || '',
       riwayatService: trx.riwayatService || '',
       hasilPengecekan: trx.hasilPengecekan || '',
+      kelengkapan: trx.kelengkapan || '',
       estimasiPengerjaanAngka: estAngka,
       estimasiPengerjaanSatuan: estSatuan,
       estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
@@ -643,6 +645,7 @@ export default function Transaksi() {
         `- Perangkat   : ${trx.merk}`,
         `- Keluhan     : ${trx.kerusakan}`,
       ]
+      if (trx.kelengkapan) baris.push(`- Kelengkapan: ${trx.kelengkapan}`)
       if (trx.estimasiPengerjaan) baris.push(`- Est. Waktu  : ${trx.estimasiPengerjaan}`)
       if (trx.estimasiBiaya > 0) baris.push(`- Est. Biaya  : ${formatRp(trx.estimasiBiaya)}`)
       baris.push(``, `Pantau status: https://massiveindonesia.com/cek-status-service/?nomor=${trx.kodeService}`)
@@ -881,12 +884,13 @@ export default function Transaksi() {
                     <div className="text-xs text-gray-400">
                       {trx.noHp} • {trx.tanggalMasuk}
                     </div>
-                    {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan ||
+                    {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan || trx.kelengkapan ||
                       trx.estimasiPengerjaan || formatEstimasiBiaya(trx)) && (
                       <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
                         {trx.riwayatKerusakan && <p>⚡ {trx.riwayatKerusakan}</p>}
                         {trx.riwayatService && <p>🔩 {trx.riwayatService}</p>}
                         {trx.hasilPengecekan && <p>🔍 {trx.hasilPengecekan}</p>}
+                        {trx.kelengkapan && <p>📦 Kelengkapan: {trx.kelengkapan}</p>}
                         {trx.estimasiPengerjaan && <p>⏱ {trx.estimasiPengerjaan}</p>}
                         {formatEstimasiBiaya(trx) && <p>💰 Est: {formatEstimasiBiaya(trx)}</p>}
                       </div>
@@ -1128,6 +1132,12 @@ export default function Transaksi() {
                 <label className="text-xs text-gray-500 mb-1 block">Hasil Pengecekan</label>
                 <textarea name="hasilPengecekan" placeholder="LCD masih hidup..."
                   value={form.hasilPengecekan} onChange={handleChange}
+                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Kelengkapan</label>
+                <textarea name="kelengkapan" placeholder="Charger, casing, SIM card..."
+                  value={form.kelengkapan} onChange={handleChange}
                   rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
               </div>
             </div>

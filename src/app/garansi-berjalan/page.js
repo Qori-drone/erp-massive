@@ -211,11 +211,12 @@ export default function GaransiBerjalanPage() {
               <div className="text-xs text-gray-400">
                 {t.noHp} • Masuk: {t.tanggalMasuk}{t.tanggalDiambil && ` • Diambil: ${t.tanggalDiambil}`}
               </div>
-              {(t.riwayatKerusakan || t.riwayatService || t.hasilPengecekan || t.estimasiPengerjaan) && (
+              {(t.riwayatKerusakan || t.riwayatService || t.hasilPengecekan || t.kelengkapan || t.estimasiPengerjaan) && (
                 <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
                   {t.riwayatKerusakan && <p>⚡ {t.riwayatKerusakan}</p>}
                   {t.riwayatService && <p>🔩 {t.riwayatService}</p>}
                   {t.hasilPengecekan && <p>🔍 {t.hasilPengecekan}</p>}
+                  {t.kelengkapan && <p>📦 Kelengkapan: {t.kelengkapan}</p>}
                   {t.estimasiPengerjaan && <p>⏱ {t.estimasiPengerjaan}</p>}
                 </div>
               )}
