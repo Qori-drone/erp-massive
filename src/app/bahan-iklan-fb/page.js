@@ -120,9 +120,9 @@ export default function BahanIklanFB() {
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {items.map((item) => (
-            <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col sm:flex-row">
-              <div className="sm:w-56 sm:shrink-0 bg-gray-50"><img src={srcGambar(item)} alt="Bahan iklan" className="w-full h-auto block" /></div>
-              <div className="flex-1 min-w-0 relative"><div className="p-3 flex flex-col gap-3 sm:absolute sm:inset-0 min-h-0">
+            <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col sm:flex-row sm:h-80">
+              <div className="relative h-64 sm:h-full sm:w-56 sm:shrink-0 bg-gray-50"><img src={srcGambar(item)} alt="Bahan iklan" className="absolute inset-0 w-full h-full object-contain" /></div>
+              <div className="p-3 flex flex-col gap-3 flex-1 min-w-0 min-h-0">
                 {editing?.id === item.id ? (
                   <>
                     <textarea
@@ -168,7 +168,6 @@ export default function BahanIklanFB() {
                     </button>
                   </div>
                 )}
-              </div>
               </div>
             </div>
           ))}
