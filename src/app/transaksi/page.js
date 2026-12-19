@@ -832,15 +832,15 @@ export default function Transaksi() {
               )}
               <div className="px-4 py-3 flex flex-col flex-1">
 
-                {/* Nama + Status */}
-                <div className="flex justify-between items-start mb-1">
+                {/* Nama + Status — di HP kode service boleh turun ke baris bawah kalau tidak muat */}
+                <div className="flex flex-wrap md:flex-nowrap justify-between items-start gap-x-1 md:gap-x-0 mb-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
                       {trx.status}
                     </span>
                     <button onClick={() => mulaiEditTrx(trx)}
-                      className="text-[10px] text-blue-500 hover:text-blue-700" title="Edit info dasar">
+                      className="text-[13px] px-1 md:px-0 md:text-[10px] text-blue-500 hover:text-blue-700" title="Edit info dasar">
                       ✏️
                     </button>
                   </div>
@@ -966,7 +966,7 @@ export default function Transaksi() {
                   <div className="border-t pt-1.5 flex justify-between items-center">
                     <span className="text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
                     <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
-                      className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
+                      className="text-xs px-3 py-2 md:px-2 md:py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
                       🛠️ Edit Eksekusi
                     </button>
                   </div>
@@ -977,7 +977,7 @@ export default function Transaksi() {
   }
 
   return (
-    <div className="p-4 max-w-screen-2xl mx-auto">
+    <div className="p-3 md:p-4 max-w-screen-2xl mx-auto">
       {waModal && (
         <WAModal judul={waModal.judul} pesan={waModal.pesan}
           onKirim={kirimWA} onTutup={() => setWaModal(null)} />
@@ -994,9 +994,9 @@ export default function Transaksi() {
 
       {/* Form — ditampilkan sebagai popup, baik untuk transaksi baru maupun edit */}
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
           onClick={batalForm}>
-        <div className="bg-white shadow-xl rounded-lg p-4 mb-4 w-full max-w-3xl max-h-[90vh] overflow-y-auto"
+        <div className="bg-white shadow-xl rounded-t-xl sm:rounded-lg p-4 sm:mb-4 w-full max-w-3xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}>
           <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center -mb-1">
@@ -1040,7 +1040,7 @@ export default function Transaksi() {
                   className={`border rounded px-2 py-1.5 w-full text-sm ${editingTrxId ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`} />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Nama Pelanggan</label>
                 <div className="flex gap-1">
@@ -1058,7 +1058,7 @@ export default function Transaksi() {
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">No WA</label>
-                <input name="noHp" type="text" placeholder="08xx"
+                <input name="noHp" type="text" inputMode="tel" placeholder="08xx"
                   value={form.noHp} onChange={handleChange}
                   className="border rounded px-2 py-1.5 w-full text-sm" />
               </div>
@@ -1147,12 +1147,12 @@ export default function Transaksi() {
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Est. Biaya (Rp)</label>
                 <div className="flex gap-1 items-center">
-                  <input type="text" placeholder="200.000"
+                  <input type="text" inputMode="numeric" placeholder="200.000"
                     value={formatAngka(form.estimasiBiayaMin)}
                     onChange={(e) => setForm((f) => ({ ...f, estimasiBiayaMin: parseAngka(e.target.value) }))}
                     className="border rounded px-2 py-1.5 w-32 text-sm" />
                   <span className="text-gray-400 text-xs shrink-0">-</span>
-                  <input type="text" placeholder="300.000"
+                  <input type="text" inputMode="numeric" placeholder="300.000"
                     value={formatAngka(form.estimasiBiayaMax)}
                     onChange={(e) => setForm((f) => ({ ...f, estimasiBiayaMax: parseAngka(e.target.value) }))}
                     className="border rounded px-2 py-1.5 w-32 text-sm" />
@@ -1182,10 +1182,10 @@ export default function Transaksi() {
             {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
           </select>
         )}
-        <div className="flex gap-1.5">
+        <div className="flex gap-1.5 max-w-full overflow-x-auto no-scrollbar md:overflow-visible">
           {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
             <button key={s} onClick={() => setFilterStatus(s)}
-              className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium border ${
+              className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium border shrink-0 whitespace-nowrap ${
                 filterStatus === s
                   ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
@@ -1241,7 +1241,7 @@ export default function Transaksi() {
                 </div>
               )}
               {!grupTersembunyi.has(idx) && (
-                <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 480px)' }}>
+                <div className="grid gap-3 items-start grid-cols-1 md:grid-cols-[repeat(auto-fill,480px)]">
                   {grup.map(renderKartu)}
                 </div>
               )}
@@ -1249,7 +1249,7 @@ export default function Transaksi() {
           ))
         )
       ) : (
-        <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, 480px)' }}>
+        <div className="grid gap-3 items-start grid-cols-1 md:grid-cols-[repeat(auto-fill,480px)]">
           {filtered.length === 0 ? (
             <div className="col-span-full bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
               Belum ada transaksi.

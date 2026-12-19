@@ -127,9 +127,9 @@ const formPekerjaanKosong = {
 
 function Modal({ judul, onTutup, children }) {
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
       onClick={onTutup}>
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+      <div className="bg-white rounded-t-xl sm:rounded-xl shadow-xl w-full max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-between items-center px-5 py-3 border-b sticky top-0 bg-white">
           <h3 className="font-bold text-sm">{judul}</h3>
@@ -156,9 +156,9 @@ function WAModal({ judul, pesan, noHp, onTutup }) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4"
+    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
       onClick={onTutup}>
-      <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto"
+      <div className="bg-white rounded-t-xl sm:rounded-lg shadow-xl max-w-lg w-full max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}>
         <div className="p-4">
           <div className="flex justify-between items-center mb-1.5">
@@ -189,7 +189,7 @@ function TombolStatusSaja({ trx, onUbahStatus, onUlangStatus }) {
   const bisa = (arr) => arr.includes(s)
   const btn = (label, warna, onClick, aktif) => (
     <button key={label} onClick={aktif ? onClick : undefined}
-      className={`text-xs px-2 py-1 rounded font-medium ${aktif ? warna : 'bg-gray-100 text-gray-300 cursor-not-allowed'}`}>
+      className={`text-xs px-2.5 py-2 md:px-2 md:py-1 rounded font-medium ${aktif ? warna : 'bg-gray-100 text-gray-300 cursor-not-allowed'}`}>
       {label}
     </button>
   )
@@ -232,7 +232,7 @@ function TombolNotaSaja({ trx, onBukaWA, onBukaNota }) {
   const sudahDiambil = ['Selesai']
   const nota = (label, tipe, aktif) => (
     <button key={tipe} onClick={aktif ? () => onBukaWA(tipe) : undefined}
-      className={`text-xs px-2 py-1 rounded font-medium ${aktif
+      className={`text-xs px-2.5 py-2 md:px-2 md:py-1 rounded font-medium ${aktif
         ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
         : 'bg-gray-100 text-gray-300 cursor-not-allowed'}`}>
       {label}
@@ -243,7 +243,7 @@ function TombolNotaSaja({ trx, onBukaWA, onBukaNota }) {
       {nota('📋 Nota Tinggal', 'nota_tinggal', bisa(masihProses))}
       <button
         onClick={bisa(sudahDiambil) ? onBukaNota : undefined}
-        className={`text-xs px-2 py-1 rounded font-medium ${
+        className={`text-xs px-2.5 py-2 md:px-2 md:py-1 rounded font-medium ${
           bisa(sudahDiambil)
             ? 'bg-green-600 text-white hover:bg-green-700'
             : 'bg-gray-100 text-gray-300 cursor-not-allowed'
@@ -330,7 +330,7 @@ function NotaModal({ trx, pekerjaan, toko, onTutup }) {
           {status === 'gagal' && (
             <div className="h-24 flex items-center justify-center text-xs text-red-500">Gagal membuat gambar nota.</div>
           )}
-          {gambarUrl && <img src={gambarUrl} alt="Nota" style={{ width: '420px', height: 'auto', maxWidth: 'none' }} />}
+          {gambarUrl && <img src={gambarUrl} alt="Nota" style={{ width: '420px', height: 'auto', maxWidth: '100%' }} />}
         </div>
 
         <div className="w-full sm:w-80 shrink-0 flex flex-col overflow-hidden">
@@ -401,7 +401,7 @@ function DropdownGarapan({
   }, [trxDropdown, router])
 
   return (
-    <div className="relative w-[410px] shrink-0">
+    <div className="relative flex-1 min-w-0 md:flex-none md:w-[410px] md:shrink-0">
       <button
         onClick={() => setShowFilterDropdown(!showFilterDropdown)}
         className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg border-2 transition-all ${
@@ -424,7 +424,7 @@ function DropdownGarapan({
       </button>
 
       {showFilterDropdown && (
-        <div className="absolute top-full left-0 mt-1 bg-white border rounded-lg shadow-xl z-30 w-[410px]"
+        <div className="absolute top-full left-0 mt-1 bg-white border rounded-lg shadow-xl z-30 w-full md:w-[410px]"
           onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-between px-4 py-1.5 border-b">
             <span className="text-[11px] text-gray-400 font-medium">
@@ -799,6 +799,9 @@ function TransaksiLayoutInner() {
 
   const hapusPekerjaan = async (pid) => {
     if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diedit di sini.'); return }
+    // Di HP tombol "Hapus" gampang tersentuh tanpa sengaja saat menggulir —
+    // khusus layar kecil minta konfirmasi dulu (perilaku desktop tidak berubah).
+    if (window.matchMedia('(max-width: 767px)').matches && !window.confirm('Hapus item pekerjaan ini?')) return
     const lama = daftarPekerjaan.find((p) => p.id === pid)
     await deleteDoc(doc(dbSumber, 'transaksi', id, 'pekerjaan', pid))
     if (lama && transaksi?.kodeToko) {
@@ -1042,7 +1045,7 @@ function TransaksiLayoutInner() {
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
+    <div className="min-h-screen md:h-screen flex flex-col md:overflow-hidden bg-gray-100">
       {waModal && (
         <WAModal judul={waModal.judul} pesan={waModal.pesan} noHp={waModal.noHp}
           onTutup={() => setWaModal(null)} />
@@ -1058,7 +1061,7 @@ function TransaksiLayoutInner() {
           judul={editPekerjaanId ? 'Edit Item Pekerjaan' : '+ Tambah Item Pekerjaan'}
           onTutup={() => { setShowPekerjaan(false); setEditPekerjaanId(null) }}>
           <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Teknisi</label>
                 <select value={form.teknisi}
@@ -1130,24 +1133,24 @@ function TransaksiLayoutInner() {
                   className="border rounded px-3 py-2 w-full text-sm" />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Modal TF (Rp)</label>
-                <input type="text" placeholder="0"
+                <input type="text" inputMode="numeric" placeholder="0"
                   value={formatAngka(form.modalTF)}
                   onChange={(e) => setForm((f) => ({ ...f, modalTF: parseAngka(e.target.value) }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Modal Cash (Rp)</label>
-                <input type="text" placeholder="0"
+                <input type="text" inputMode="numeric" placeholder="0"
                   value={formatAngka(form.modalCash)}
                   onChange={(e) => setForm((f) => ({ ...f, modalCash: parseAngka(e.target.value) }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Biaya Deal (Rp)</label>
-                <input type="text" placeholder="0"
+                <input type="text" inputMode="numeric" placeholder="0"
                   value={formatAngka(form.biayaDeal)}
                   onChange={(e) => setForm((f) => ({ ...f, biayaDeal: parseAngka(e.target.value) }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
@@ -1210,10 +1213,10 @@ function TransaksiLayoutInner() {
             </div>
 
             {/* 2. Diskon / Voucher */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Diskon / Voucher (Rp)</label>
-                <input type="text" placeholder="0"
+                <input type="text" inputMode="numeric" placeholder="0"
                   value={formatAngka(pembayaran.diskon)}
                   onChange={(e) => setPembayaran((p) => ({ ...p, diskon: parseAngka(e.target.value) }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
@@ -1237,10 +1240,10 @@ function TransaksiLayoutInner() {
             <div className="flex flex-col gap-2">
               <p className="text-xs text-gray-500 font-semibold uppercase tracking-wide">Pembayaran</p>
               {pembayaran.slot.map((s, i) => (
-                <div key={i} className="grid grid-cols-3 gap-2 items-end">
+                <div key={i} className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end pb-2 border-b border-dashed sm:pb-0 sm:border-0">
                   <div>
                     <label className="text-xs text-gray-400 mb-1 block">Nominal {i + 1} (Rp)</label>
-                    <input type="text" placeholder="0"
+                    <input type="text" inputMode="numeric" placeholder="0"
                       value={formatAngka(s.nominal)}
                       onChange={(e) => setPembayaran((p) => {
                         const slot = [...p.slot]
@@ -1268,7 +1271,7 @@ function TransaksiLayoutInner() {
                       <option value="TF Seabank">TF Seabank</option>
                     </select>
                   </div>
-                  <div>
+                  <div className="col-span-2 sm:col-span-1">
                     <label className="text-xs text-gray-400 mb-1 block">Tgl Bayar</label>
                     <input type="date" value={s.tanggal}
                       onChange={(e) => setPembayaran((p) => {
@@ -1350,7 +1353,7 @@ function TransaksiLayoutInner() {
       )}
 
       {/* Top bar */}
-      <div className="bg-white border-b shrink-0 px-3 py-2 flex items-center gap-3">
+      <div className="bg-white border-b shrink-0 px-3 py-2 flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3">
         <button onClick={() => router.push(
           from === 'garansi-habis' ? '/garansi-habis' :
           from === 'garansi-berjalan' ? '/garansi-berjalan' :
@@ -1383,13 +1386,13 @@ function TransaksiLayoutInner() {
           </div>
         )}
 
-        <div className="flex flex-col gap-1 shrink-0 ml-auto items-end">
+        <div className="flex flex-col gap-1.5 md:gap-1 w-full md:w-auto md:shrink-0 md:ml-auto items-stretch md:items-end">
           {!isReadOnly && (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5 md:gap-1">
               <TombolStatusSaja trx={transaksi} onUbahStatus={handleUbahStatus} onUlangStatus={handleUlangStatus} />
             </div>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5 md:gap-1">
             <TombolNotaSaja
               trx={transaksi}
               onBukaWA={handleBukaWA}
@@ -1400,10 +1403,10 @@ function TransaksiLayoutInner() {
       </div>
 
       {/* Body — label & tombol statis tidak ikut berkedip, cuma nilainya yang update */}
-      <div className="flex flex-1 overflow-hidden gap-3 p-3">
+      <div className="flex flex-col md:flex-row flex-1 md:overflow-hidden gap-3 p-3">
 
         {/* Kolom kiri */}
-        <div className="shrink-0 flex flex-col gap-3 overflow-y-auto" style={{ width: '300px' }}>
+        <div className="w-full md:w-[300px] md:shrink-0 flex flex-col gap-3 md:overflow-y-auto">
           <div className="bg-white rounded-xl p-4 text-sm flex flex-col gap-2">
             <p className="font-semibold text-gray-500 text-xs uppercase tracking-wide">Info Transaksi</p>
             <div>
@@ -1562,14 +1565,14 @@ function TransaksiLayoutInner() {
                 )}
                 {!isReadOnly && (
                   <button onClick={() => bukaFormPekerjaan()}
-                    className="bg-blue-600 text-white rounded px-3 py-1.5 text-xs hover:bg-blue-700 font-medium">
+                    className="bg-blue-600 text-white rounded px-3 py-2 md:py-1.5 text-xs hover:bg-blue-700 font-medium">
                     + Tambah Item
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 grid grid-cols-[repeat(auto-fill,520px)] gap-2 content-start">
+            <div className="flex-1 md:overflow-y-auto p-3 grid grid-cols-1 md:grid-cols-[repeat(auto-fill,520px)] gap-2 content-start">
               {daftarPekerjaan.length === 0 ? (
                 <div className="col-span-full flex items-center justify-center py-16 text-sm text-gray-400">
                   Belum ada item. Klik "+ Tambah Item" untuk mulai.
@@ -1626,9 +1629,9 @@ function TransaksiLayoutInner() {
                         {!isReadOnly && (
                           <div className="flex gap-2 mt-1 justify-end">
                             <button onClick={() => bukaFormPekerjaan(p)}
-                              className="text-xs text-blue-500 hover:text-blue-700">Edit</button>
+                              className="text-xs px-2 py-1.5 md:p-0 text-blue-500 hover:text-blue-700">Edit</button>
                             <button onClick={() => hapusPekerjaan(p.id)}
-                              className="text-xs text-red-400 hover:text-red-600">Hapus</button>
+                              className="text-xs px-2 py-1.5 md:p-0 text-red-400 hover:text-red-600">Hapus</button>
                           </div>
                         )}
                       </div>

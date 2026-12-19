@@ -56,28 +56,33 @@ function NavbarToko({ user, onLogout, pathname }) {
     { label: 'Garansi Berjalan', href: '/garansi-berjalan' },
     { label: 'Garansi Habis', href: '/garansi-habis' },
   ]
+  // Tampilan HP (< 768px): tulisan "MASSIVE" & nama user disembunyikan, dan
+  // baris menu bisa digeser ke samping (tidak terpotong). Di desktop tampilan
+  // tetap sama seperti sebelumnya.
   return (
-    <div style={{
+    <div className="px-2.5 md:px-4" style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
       background: '#0f172a', height: '52px',
       display: 'flex', alignItems: 'center',
-      padding: '0 16px', gap: '8px',
+      gap: '8px',
       borderBottom: '1px solid #1e293b',
     }}>
-      <span style={{ color: 'white', fontWeight: 'bold', fontSize: '14px', marginRight: '8px' }}>MASSIVE</span>
-      <span style={{ color: '#475569', fontSize: '12px', marginRight: '16px' }}>{user.kodeToko}</span>
-      {navItems.map((item) => (
-        <Link key={item.href} href={item.href} style={{
-          padding: '6px 14px', borderRadius: '6px',
-          fontSize: '13px', fontWeight: '500', textDecoration: 'none',
-          background: pathname === item.href ? '#1e40af' : 'transparent',
-          color: pathname === item.href ? 'white' : '#94a3b8',
-        }}>
-          {item.label}
-        </Link>
-      ))}
-      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <span style={{ color: '#64748b', fontSize: '12px' }}>{user.nama}</span>
+      <span className="hidden md:inline" style={{ color: 'white', fontWeight: 'bold', fontSize: '14px', marginRight: '8px' }}>MASSIVE</span>
+      <span className="shrink-0 mr-0.5 md:mr-4" style={{ color: '#475569', fontSize: '12px' }}>{user.kodeToko}</span>
+      <nav className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
+        {navItems.map((item) => (
+          <Link key={item.href} href={item.href} className="shrink-0 whitespace-nowrap" style={{
+            padding: '6px 14px', borderRadius: '6px',
+            fontSize: '13px', fontWeight: '500', textDecoration: 'none',
+            background: pathname === item.href ? '#1e40af' : 'transparent',
+            color: pathname === item.href ? 'white' : '#94a3b8',
+          }}>
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+      <div className="shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <span className="hidden md:inline" style={{ color: '#64748b', fontSize: '12px' }}>{user.nama}</span>
         <button onClick={onLogout} style={{
           background: 'none', border: '1px solid #374151',
           borderRadius: '6px', color: '#ef4444',
@@ -192,6 +197,9 @@ function AppLayout({ children }) {
   // Default tampil terbuka (bukan lagi hover-to-expand) — cuma menutup kalau
   // tombol toggle-nya diklik secara sengaja.
   const [sidebarExpanded, setSidebarExpanded] = useState(true)
+  // Menu laci khusus tampilan HP (owner/manajemen) — tertutup sendiri begitu
+  // salah satu menu diketuk (lihat onClick di pembungkus laci di bawah).
+  const [menuHpTerbuka, setMenuHpTerbuka] = useState(false)
 
   useEffect(() => {
     if (!loading && !user && pathname !== '/login') {
@@ -210,6 +218,7 @@ function AppLayout({ children }) {
   }, [user, pathname])
 
   const handleLogout = () => {
+    setMenuHpTerbuka(false)
     logout()
     router.push('/login')
   }
@@ -240,12 +249,40 @@ function AppLayout({ children }) {
   }
 
   const menuUntukRole = user.role === 'manajemen' ? menuManajemen : menuOwner
+  // Judul halaman untuk top bar HP — /transaksi/xxx tetap dianggap "Transaksi".
+  const menuAktif = menuUntukRole.find((m) => m.href !== '/' && (pathname === m.href || pathname.startsWith(m.href + '/')))
+    || menuUntukRole.find((m) => m.href === pathname)
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#f1f5f9' }}>
-      <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole}
-        expanded={sidebarExpanded} setExpanded={setSidebarExpanded} />
-      <main style={{ marginLeft: sidebarExpanded ? '220px' : '56px', flex: 1, minHeight: '100vh', transition: 'margin-left 0.2s ease' }}>
+      {/* Desktop (>= 768px): sidebar seperti biasa. */}
+      <div className="hidden md:block">
+        <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole}
+          expanded={sidebarExpanded} setExpanded={setSidebarExpanded} />
+      </div>
+
+      {/* HP (< 768px): top bar + menu laci (drawer) yang dibuka lewat tombol ☰. */}
+      <div className="md:hidden fixed top-0 inset-x-0 z-50 h-[52px] flex items-center gap-2 px-2"
+        style={{ background: '#0f172a', borderBottom: '1px solid #1e293b' }}>
+        <button onClick={() => setMenuHpTerbuka(true)} aria-label="Buka menu"
+          className="w-10 h-10 flex items-center justify-center rounded-lg text-xl text-white active:bg-slate-800">
+          ☰
+        </button>
+        <span className="text-white font-bold text-sm">MASSIVE</span>
+        {menuAktif && <span className="text-[13px] truncate" style={{ color: '#94a3b8' }}>{menuAktif.icon} {menuAktif.label}</span>}
+      </div>
+      {menuHpTerbuka && (
+        <div className="md:hidden fixed inset-0 z-[60]"
+          onClick={(e) => { if (e.target.closest('a')) setMenuHpTerbuka(false) }}>
+          <div className="absolute inset-0 bg-black/50" onClick={() => setMenuHpTerbuka(false)} />
+          <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole}
+            expanded={true} setExpanded={(buka) => { if (!buka) setMenuHpTerbuka(false) }} />
+        </div>
+      )}
+
+      {/* min-w-0 (khusus HP) supaya isi halaman tidak melebar keluar layar. */}
+      <main className={`pt-[52px] md:pt-0 min-w-0 md:min-w-[auto] ${sidebarExpanded ? 'md:ml-[220px]' : 'md:ml-14'}`}
+        style={{ flex: 1, minHeight: '100vh', transition: 'margin-left 0.2s ease' }}>
         {children}
       </main>
     </div>
@@ -255,6 +292,14 @@ function AppLayout({ children }) {
 export default function RootLayout({ children }) {
   return (
     <html lang="id">
+      <head>
+        {/* Supaya bisa dipasang di layar utama HP (lihat juga app/manifest.js). */}
+        <meta name="theme-color" content="#0f172a" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+        <meta name="apple-mobile-web-app-title" content="Massive ERP" />
+      </head>
       <body>
         <AuthProvider>
           <AppLayout>
