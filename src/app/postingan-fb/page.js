@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/lib/auth'
-import { subscribeGrup, tambahGrup, updateGrup, hapusGrup } from '@/lib/medsosGrup'
+import { subscribeGrup, tambahGrup, updateGrup, hapusGrup, rapikanLinkGrup } from '@/lib/medsosGrup'
 
 const emptyForm = { nama: '', url: '', kategori: '', kelompok: '', catatan: '', anggota: '' }
 
@@ -202,7 +202,7 @@ export default function PostinganFB() {
       return
     }
     dipilih.forEach((g) =>
-      window.open(`${g.url.replace(/\/$/, '')}/user/${pemosting}`, '_blank', 'noopener,noreferrer')
+      window.open(`${rapikanLinkGrup(g.url)}/user/${pemosting}`, '_blank', 'noopener,noreferrer')
     )
   }
 
