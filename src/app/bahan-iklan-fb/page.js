@@ -120,9 +120,9 @@ export default function BahanIklanFB() {
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {items.map((item) => (
-            <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col sm:flex-row">
-              <div className="relative h-64 sm:h-auto sm:w-2/5 sm:shrink-0 bg-gray-50"><img src={srcGambar(item)} alt="Bahan iklan" className="absolute inset-0 w-full h-full object-contain" /></div>
-              <div className="p-3 flex flex-col gap-3 flex-1 min-w-0">
+            <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col sm:flex-row sm:h-80">
+              <div className="relative h-64 sm:h-full sm:w-56 sm:shrink-0 bg-gray-50"><img src={srcGambar(item)} alt="Bahan iklan" className="absolute inset-0 w-full h-full object-contain" /></div>
+              <div className="p-3 flex flex-col gap-3 flex-1 min-w-0 min-h-0">
                 {editing?.id === item.id ? (
                   <>
                     <textarea
@@ -137,7 +137,7 @@ export default function BahanIklanFB() {
                     </div>
                   </>
                 ) : (
-                  <div className="text-sm text-gray-700 whitespace-pre-wrap flex-1 max-h-72 overflow-y-auto pr-1">{item.caption || <span className="text-gray-400">Belum ada caption</span>}</div>
+                  <div className="text-sm text-gray-700 whitespace-pre-wrap flex-1 min-h-0 overflow-y-auto pr-1">{item.caption || <span className="text-gray-400">Belum ada caption</span>}</div>
                 )}
                 {editing?.id !== item.id && (
                   <div className="flex flex-wrap gap-2">
