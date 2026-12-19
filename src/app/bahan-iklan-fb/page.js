@@ -12,6 +12,19 @@ import {
   jadikanPng,
 } from '@/lib/bahanIklan'
 
+// Tanggal upload dari createdAt Firestore, mis. "20 Des 2026, 00.38".
+// Sesaat setelah disimpan, createdAt masih null sampai server mengisinya.
+function formatTanggalUpload(createdAt) {
+  if (!createdAt?.toDate) return 'Baru saja'
+  return createdAt.toDate().toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export default function BahanIklanFB() {
   const { user } = useAuth()
   const punyaAkses = user?.role === 'owner' || user?.role === 'manajemen'
@@ -138,6 +151,7 @@ export default function BahanIklanFB() {
             <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col sm:flex-row">
               <div className="relative w-full aspect-square sm:w-72 sm:shrink-0 bg-gray-50"><img src={srcGambar(item)} alt="Bahan iklan" className="absolute inset-0 w-full h-full object-contain" /></div>
               <div className="flex-1 min-w-0 relative"><div className="p-3 flex flex-col gap-3 sm:absolute sm:inset-0 min-h-0">
+                <p className="text-[11px] text-gray-400 shrink-0">Diunggah {formatTanggalUpload(item.createdAt)}</p>
                 {editing?.id === item.id ? (
                   <>
                     <textarea
