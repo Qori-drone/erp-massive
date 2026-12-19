@@ -9,6 +9,7 @@ import {
   updateCaptionBahanIklan,
   hapusBahanIklan,
   srcGambar,
+  jadikanPng,
 } from '@/lib/bahanIklan'
 
 export default function BahanIklanFB() {
@@ -22,6 +23,7 @@ export default function BahanIklanFB() {
   const [memproses, setMemproses] = useState(false)
   const [editing, setEditing] = useState(null) // { id, text }
   const [menyalin, setMenyalin] = useState(null)
+  const [menyalinGambar, setMenyalinGambar] = useState(null)
 
   useEffect(() => {
     if (!punyaAkses) return
@@ -92,6 +94,19 @@ export default function BahanIklanFB() {
     }
   }
 
+  async function salinGambar(item) {
+    try {
+      const res = await fetch(srcGambar(item))
+      if (!res.ok) throw new Error('gambar tidak bisa diambil')
+      const png = await jadikanPng(await res.blob())
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+      setMenyalinGambar(item.id)
+      setTimeout(() => setMenyalinGambar(null), 1500)
+    } catch (e) {
+      alert('Gagal menyalin gambar: ' + e.message)
+    }
+  }
+
   async function handleHapus(item) {
     if (!confirm('Hapus bahan iklan ini?')) return
     try {
@@ -147,13 +162,12 @@ export default function BahanIklanFB() {
                     >
                       {menyalin === item.id ? 'Tersalin ✓' : 'Salin Caption'}
                     </button>
-                    <a
-                      href={srcGambar(item)}
-                      download={`bahan-iklan-${item.id}.jpg`}
+                    <button
+                      onClick={() => salinGambar(item)}
                       className="border border-blue-300 text-blue-700 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:bg-blue-50"
                     >
-                      Unduh Gambar
-                    </a>
+                      {menyalinGambar === item.id ? 'Tersalin ✓' : 'Salin Gambar'}
+                    </button>
                     <button
                       onClick={() => setEditing({ id: item.id, text: item.caption || '' })}
                       className="border border-gray-300 text-gray-600 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:bg-gray-50"
