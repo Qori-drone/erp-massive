@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth'
 import {
   subscribeBahanIklan,
-  kecilkanGambar,
+  bacaGambarAsli,
+  ambilBlobGambar,
   tambahBahanIklan,
   updateCaptionBahanIklan,
   hapusBahanIklan,
@@ -23,6 +24,32 @@ function formatTanggalUpload(createdAt) {
     hour: '2-digit',
     minute: '2-digit',
   })
+}
+
+// Tampilan gambar di kartu. Gambar diambil lewat API route; kalau gagal
+// (misalnya file asli lebih dari ~4,5 MB, batas Vercel), diambil langsung dari
+// Drive lewat Apps Script.
+function GambarBahan({ item }) {
+  const [src, setSrc] = useState(srcGambar(item))
+  const [cadangan, setCadangan] = useState(false)
+
+  useEffect(() => {
+    return () => {
+      if (src?.startsWith('blob:')) URL.revokeObjectURL(src)
+    }
+  }, [src])
+
+  async function pakaiCadangan() {
+    if (cadangan || !item.driveFileId) return
+    setCadangan(true)
+    try {
+      setSrc(URL.createObjectURL(await ambilBlobGambar(item)))
+    } catch {
+      // biarkan kotak abu-abu kosong kalau tetap gagal
+    }
+  }
+
+  return <img src={src} alt="Bahan iklan" onError={pakaiCadangan} className="absolute inset-0 w-full h-full object-contain" />
 }
 
 export default function BahanIklanFB() {
@@ -65,7 +92,7 @@ export default function BahanIklanFB() {
     if (!file) return
     setMemproses(true)
     try {
-      setGambarBaru(await kecilkanGambar(file))
+      setGambarBaru(await bacaGambarAsli(file))
     } catch (err) {
       alert(err.message)
       setGambarBaru(null)
@@ -109,9 +136,7 @@ export default function BahanIklanFB() {
 
   async function salinGambar(item) {
     try {
-      const res = await fetch(srcGambar(item))
-      if (!res.ok) throw new Error('gambar tidak bisa diambil')
-      const png = await jadikanPng(await res.blob())
+      const png = await jadikanPng(await ambilBlobGambar(item))
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
       setMenyalinGambar(item.id)
       setTimeout(() => setMenyalinGambar(null), 1500)
@@ -149,7 +174,7 @@ export default function BahanIklanFB() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {items.map((item) => (
             <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col sm:flex-row">
-              <div className="relative w-full aspect-square sm:w-72 sm:shrink-0 bg-gray-50"><img src={srcGambar(item)} alt="Bahan iklan" className="absolute inset-0 w-full h-full object-contain" /></div>
+              <div className="relative w-full aspect-square sm:w-72 sm:shrink-0 bg-gray-50"><GambarBahan item={item} /></div>
               <div className="flex-1 min-w-0 relative"><div className="p-3 flex flex-col gap-3 sm:absolute sm:inset-0 min-h-0">
                 <p className="text-[11px] text-gray-400 shrink-0">Diunggah {formatTanggalUpload(item.createdAt)}</p>
                 {editing?.id === item.id ? (
@@ -212,7 +237,7 @@ export default function BahanIklanFB() {
             <input type="file" accept="image/*" onChange={pilihFile} className="w-full text-sm" />
             {memproses && <p className="text-xs text-gray-400 mt-2">Memproses gambar...</p>}
             {gambarBaru && (
-              <img src={gambarBaru} alt="Pratinjau" className="w-full mt-3 rounded-lg border border-gray-200 object-contain" />
+              <img src={gambarBaru.dataUrl} alt="Pratinjau" className="w-full mt-3 rounded-lg border border-gray-200 object-contain" />
             )}
 
             <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Caption</label>
