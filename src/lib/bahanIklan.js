@@ -100,3 +100,17 @@ export async function hapusBahanIklan(item) {
   }
   return deleteDoc(doc(dbMedsos, KOLEKSI, item.id))
 }
+
+// Clipboard browser hanya menerima PNG untuk gambar, jadi JPEG dari Drive
+// diubah dulu ke PNG di browser.
+export async function jadikanPng(blob) {
+  const bitmap = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  canvas.getContext('2d').drawImage(bitmap, 0, 0)
+  bitmap.close?.()
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Gagal membuat PNG'))), 'image/png')
+  })
+}
