@@ -16,8 +16,7 @@ export async function POST(request) {
     if (buffer.length === 0 || buffer.length > MAKS_BYTE) {
       return NextResponse.json({ error: 'Ukuran gambar tidak valid.' }, { status: 400 })
     }
-    const namaFile = `bahan-iklan-${Date.now()}.jpg`
-    const fileId = await uploadGambarDrive(buffer, 'image/jpeg', namaFile)
+    const fileId = await uploadGambarDrive(buffer)
     return NextResponse.json({ fileId })
   } catch (e) {
     return NextResponse.json({ error: e.message || 'Gagal mengunggah gambar.' }, { status: 500 })
