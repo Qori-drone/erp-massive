@@ -16,6 +16,7 @@ const menuOwner = [
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
   { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
+  { label: 'Bahan Iklan FB', icon: '🎨', href: '/bahan-iklan-fb', grup: 'MARKETING' },
   { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'SDM' },
   { label: 'KPI', icon: '📊', href: '/kpi', grup: 'SDM' },
   { label: 'Penentuan Gaji', icon: '💵', href: '/penggajian', grup: 'SDM' },
