@@ -8,6 +8,7 @@ import {
   tambahBahanIklan,
   updateCaptionBahanIklan,
   hapusBahanIklan,
+  srcGambar,
 } from '@/lib/bahanIklan'
 
 export default function BahanIklanFB() {
@@ -91,9 +92,13 @@ export default function BahanIklanFB() {
     }
   }
 
-  async function handleHapus(id) {
+  async function handleHapus(item) {
     if (!confirm('Hapus bahan iklan ini?')) return
-    await hapusBahanIklan(id)
+    try {
+      await hapusBahanIklan(item)
+    } catch (e) {
+      alert('Gagal menghapus: ' + e.message)
+    }
   }
 
   return (
@@ -116,7 +121,7 @@ export default function BahanIklanFB() {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {items.map((item) => (
             <div key={item.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
-              <img src={item.gambar} alt="Bahan iklan" className="w-full object-contain bg-gray-50" />
+              <img src={srcGambar(item)} alt="Bahan iklan" className="w-full object-contain bg-gray-50" />
               <div className="p-3 flex flex-col gap-3 flex-1">
                 {editing?.id === item.id ? (
                   <>
@@ -143,7 +148,7 @@ export default function BahanIklanFB() {
                       {menyalin === item.id ? 'Tersalin ✓' : 'Salin Caption'}
                     </button>
                     <a
-                      href={item.gambar}
+                      href={srcGambar(item)}
                       download={`bahan-iklan-${item.id}.jpg`}
                       className="border border-blue-300 text-blue-700 bg-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:bg-blue-50"
                     >
@@ -156,7 +161,7 @@ export default function BahanIklanFB() {
                       Edit Caption
                     </button>
                     <button
-                      onClick={() => handleHapus(item.id)}
+                      onClick={() => handleHapus(item)}
                       className="bg-red-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:bg-red-700"
                     >
                       Hapus
