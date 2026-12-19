@@ -64,18 +64,39 @@ export function kecilkanGambar(file) {
   })
 }
 
+// Gambar diunggah ke Google Drive lewat API route; Firestore hanya menyimpan
+// ID file Drive dan caption.
 export async function tambahBahanIklan({ gambar, caption }) {
+  const res = await fetch('/api/bahan-iklan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gambar }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error || 'Gagal mengunggah gambar')
   return addDoc(collection(dbMedsos, KOLEKSI), {
-    gambar,
+    driveFileId: data.fileId,
     caption: (caption || '').trim(),
     createdAt: serverTimestamp(),
   })
+}
+
+// Sumber gambar untuk <img>: file Drive lewat API route, atau data URL lama.
+export function srcGambar(item) {
+  return item.driveFileId ? `/api/bahan-iklan/${item.driveFileId}` : item.gambar
 }
 
 export async function updateCaptionBahanIklan(id, caption) {
   return updateDoc(doc(dbMedsos, KOLEKSI, id), { caption: (caption || '').trim() })
 }
 
-export async function hapusBahanIklan(id) {
-  return deleteDoc(doc(dbMedsos, KOLEKSI, id))
+export async function hapusBahanIklan(item) {
+  if (item.driveFileId) {
+    const res = await fetch(`/api/bahan-iklan/${item.driveFileId}`, { method: 'DELETE' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.error || 'Gagal menghapus gambar dari Drive')
+    }
+  }
+  return deleteDoc(doc(dbMedsos, KOLEKSI, item.id))
 }
