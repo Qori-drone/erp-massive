@@ -28,9 +28,23 @@ export async function uploadGambarDrive(buffer, mimeType, namaFile) {
   return res.data.id
 }
 
+const PREFIX_NAMA = 'bahan-iklan-'
+
+// Hanya file yang diunggah halaman Bahan Iklan FB (nama berawalan
+// "bahan-iklan-" di folder bahan iklan) yang boleh dibaca atau dihapus,
+// supaya file lain di folder yang sama (misalnya arsip) tidak tersentuh.
+async function pastikanFileBahanIklan(drive, fileId) {
+  const meta = await drive.files.get({ fileId, fields: 'name, parents, mimeType', supportsAllDrives: true })
+  const { name, parents, mimeType } = meta.data
+  if (!name?.startsWith(PREFIX_NAMA) || !parents?.includes(FOLDER_ID) || !mimeType?.startsWith('image/')) {
+    throw new Error('File bukan bahan iklan')
+  }
+  return meta.data
+}
+
 export async function ambilGambarDrive(fileId) {
   const drive = getDrive()
-  const meta = await drive.files.get({ fileId, fields: 'mimeType', supportsAllDrives: true })
+  const meta = { data: await pastikanFileBahanIklan(drive, fileId) }
   const res = await drive.files.get(
     { fileId, alt: 'media', supportsAllDrives: true },
     { responseType: 'stream' }
@@ -40,6 +54,7 @@ export async function ambilGambarDrive(fileId) {
 
 export async function hapusGambarDrive(fileId) {
   const drive = getDrive()
+  await pastikanFileBahanIklan(drive, fileId)
   await drive.files.delete({ fileId, supportsAllDrives: true })
 }
 
