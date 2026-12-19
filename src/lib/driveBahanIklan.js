@@ -1,60 +1,40 @@
-// Server-only: dipakai dari API route, jangan diimport ke komponen client
-// karena memakai private key Service Account.
-import { google } from 'googleapis'
-import { Readable } from 'stream'
+// Server-only: dipakai dari API route.
+// Gambar bahan iklan disimpan ke Google Drive lewat web app Google Apps Script
+// "ERP Bahan Iklan - Upload Drive" yang berjalan atas nama pemilik akun Gmail,
+// karena Service Account tidak punya kuota penyimpanan di Drive Gmail pribadi.
+// Web app itu sendiri membatasi akses hanya ke file gambar berawalan
+// "bahan-iklan-" di folder Arsip ERP Massive.
+const APPS_SCRIPT_URL = process.env.APPS_SCRIPT_BAHAN_IKLAN_URL || 'https://script.google.com/macros/s/AKfycbyp8LNIaulyW-La4psMPJaJM6QBlVBWAMcof0kE66hPMOa3TzS_ULo7N6GFK8slTMf8/exec'
 
-// Folder "Arsip ERP Massive" di Drive. Service Account erp-massive-sheets
-// sudah berstatus writer di folder ini.
-const FOLDER_ID = process.env.GOOGLE_DRIVE_BAHAN_IKLAN_FOLDER_ID || '1nk_pG6Yt5SrLhlelkDYjhPBOTHgYlDg8'
-
-function getDrive() {
-  const clientEmail = process.env.GOOGLE_SHEETS_CLIENT_EMAIL
-  const privateKey = (process.env.GOOGLE_SHEETS_PRIVATE_KEY || '').replace(/\\n/g, '\n')
-  if (!clientEmail || !privateKey) {
-    throw new Error('GOOGLE_SHEETS_CLIENT_EMAIL / GOOGLE_SHEETS_PRIVATE_KEY belum diisi di Environment Variables Vercel')
-  }
-  const auth = new google.auth.JWT(clientEmail, null, privateKey, ['https://www.googleapis.com/auth/drive'])
-  return google.drive({ version: 'v3', auth })
-}
-
-export async function uploadGambarDrive(buffer, mimeType, namaFile) {
-  const drive = getDrive()
-  const res = await drive.files.create({
-    requestBody: { name: namaFile, parents: [FOLDER_ID] },
-    media: { mimeType, body: Readable.from(buffer) },
-    fields: 'id',
-    supportsAllDrives: true,
+async function panggilAppsScript(body) {
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+    redirect: 'follow',
+    cache: 'no-store',
   })
-  return res.data.id
+  const teks = await res.text()
+  let data
+  try {
+    data = JSON.parse(teks)
+  } catch {
+    throw new Error('Respon penyimpanan Drive tidak valid')
+  }
+  if (data.error) throw new Error(data.error)
+  return data
 }
 
-const PREFIX_NAMA = 'bahan-iklan-'
-
-// Hanya file yang diunggah halaman Bahan Iklan FB (nama berawalan
-// "bahan-iklan-" di folder bahan iklan) yang boleh dibaca atau dihapus,
-// supaya file lain di folder yang sama (misalnya arsip) tidak tersentuh.
-async function pastikanFileBahanIklan(drive, fileId) {
-  const meta = await drive.files.get({ fileId, fields: 'name, parents, mimeType', supportsAllDrives: true })
-  const { name, parents, mimeType } = meta.data
-  if (!name?.startsWith(PREFIX_NAMA) || !parents?.includes(FOLDER_ID) || !mimeType?.startsWith('image/')) {
-    throw new Error('File bukan bahan iklan')
-  }
-  return meta.data
+export async function uploadGambarDrive(buffer) {
+  const { fileId } = await panggilAppsScript({ aksi: 'upload', base64: buffer.toString('base64') })
+  return fileId
 }
 
 export async function ambilGambarDrive(fileId) {
-  const drive = getDrive()
-  const meta = { data: await pastikanFileBahanIklan(drive, fileId) }
-  const res = await drive.files.get(
-    { fileId, alt: 'media', supportsAllDrives: true },
-    { responseType: 'stream' }
-  )
-  return { stream: res.data, mimeType: meta.data.mimeType || 'image/jpeg' }
+  const { base64, mimeType } = await panggilAppsScript({ aksi: 'ambil', fileId })
+  return { buffer: Buffer.from(base64, 'base64'), mimeType: mimeType || 'image/jpeg' }
 }
 
 export async function hapusGambarDrive(fileId) {
-  const drive = getDrive()
-  await pastikanFileBahanIklan(drive, fileId)
-  await drive.files.delete({ fileId, supportsAllDrives: true })
+  await panggilAppsScript({ aksi: 'hapus', fileId })
 }
-
