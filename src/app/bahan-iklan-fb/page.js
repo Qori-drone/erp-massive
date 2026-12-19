@@ -24,6 +24,7 @@ export default function BahanIklanFB() {
   const [editing, setEditing] = useState(null) // { id, text }
   const [menyalin, setMenyalin] = useState(null)
   const [menyalinGambar, setMenyalinGambar] = useState(null)
+  const [menyalinSemua, setMenyalinSemua] = useState(null)
 
   useEffect(() => {
     if (!punyaAkses) return
@@ -107,6 +108,22 @@ export default function BahanIklanFB() {
     }
   }
 
+  async function salinSemua(item) {
+    try {
+      const res = await fetch(srcGambar(item))
+      if (!res.ok) throw new Error('gambar tidak bisa diambil')
+      const png = await jadikanPng(await res.blob())
+      const teks = new Blob([item.caption || ''], { type: 'text/plain' })
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': png, 'text/plain': teks }),
+      ])
+      setMenyalinSemua(item.id)
+      setTimeout(() => setMenyalinSemua(null), 1500)
+    } catch (e) {
+      alert('Gagal menyalin: ' + e.message)
+    }
+  }
+
   async function handleHapus(item) {
     if (!confirm('Hapus bahan iklan ini?')) return
     try {
@@ -156,6 +173,12 @@ export default function BahanIklanFB() {
                 )}
                 {editing?.id !== item.id && (
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => salinSemua(item)}
+                      className="bg-green-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:bg-green-700"
+                    >
+                      {menyalinSemua === item.id ? 'Tersalin ✓' : 'Salin Semua'}
+                    </button>
                     <button
                       onClick={() => salinCaption(item)}
                       className="bg-blue-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:bg-blue-800"
