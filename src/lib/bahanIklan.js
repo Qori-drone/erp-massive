@@ -1,4 +1,5 @@
 import { dbMedsos } from '@/lib/firebase-medsos'
+import { panggilAppsScript } from '@/lib/appsScriptBahanIklan'
 import {
   collection,
   onSnapshot,
@@ -11,12 +12,12 @@ import {
   orderBy,
 } from 'firebase/firestore'
 
-// Bahan iklan FB (gambar + caption) disimpan di Firestore project medsos yang
-// sama dengan halaman "Postingan FB". Gambar disimpan sebagai data URL JPEG
-// yang sudah dikecilkan, karena dokumen Firestore dibatasi 1 MiB.
+// Bahan iklan FB: gambar disimpan utuh (tanpa dikecilkan atau dikompres) di
+// Google Drive lewat web app Apps Script; Firestore project medsos hanya
+// menyimpan ID file Drive dan caption.
 const KOLEKSI = 'bahan_iklan'
-const MAKS_SISI = 1000
-const MAKS_BYTE_DATA_URL = 900 * 1024
+const TIPE_DIIZINKAN = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const MAKS_BYTE = 20 * 1024 * 1024
 
 export function subscribeBahanIklan(callback) {
   const q = query(collection(dbMedsos, KOLEKSI), orderBy('createdAt', 'desc'))
@@ -25,57 +26,35 @@ export function subscribeBahanIklan(callback) {
   })
 }
 
-// Mengecilkan dan mengompres gambar di browser, lalu mengembalikan data URL JPEG.
-export function kecilkanGambar(file) {
+// Membaca file gambar apa adanya. dataUrl dipakai untuk pratinjau, base64
+// dikirim ke Drive tanpa perubahan apa pun.
+export function bacaGambarAsli(file) {
   return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith('image/')) {
-      reject(new Error('File harus berupa gambar'))
+    if (!file || !TIPE_DIIZINKAN.includes(file.type)) {
+      reject(new Error('Format gambar harus JPG, PNG, WebP, atau GIF'))
       return
     }
-    const url = URL.createObjectURL(file)
-    const img = new Image()
-    img.onload = () => {
-      URL.revokeObjectURL(url)
-      const skala = Math.min(1, MAKS_SISI / Math.max(img.width, img.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(img.width * skala)
-      canvas.height = Math.round(img.height * skala)
-      const ctx = canvas.getContext('2d')
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      let kualitas = 0.8
-      let dataUrl = canvas.toDataURL('image/jpeg', kualitas)
-      while (dataUrl.length > MAKS_BYTE_DATA_URL && kualitas > 0.4) {
-        kualitas -= 0.1
-        dataUrl = canvas.toDataURL('image/jpeg', kualitas)
-      }
-      if (dataUrl.length > MAKS_BYTE_DATA_URL) {
-        reject(new Error('Gambar terlalu besar setelah dikecilkan, pilih gambar lain'))
-        return
-      }
-      resolve(dataUrl)
+    if (file.size > MAKS_BYTE) {
+      reject(new Error('Ukuran gambar maksimal 20 MB'))
+      return
     }
-    img.onerror = () => {
-      URL.revokeObjectURL(url)
-      reject(new Error('Gagal membaca gambar'))
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result)
+      resolve({ dataUrl, base64: dataUrl.slice(dataUrl.indexOf(',') + 1), mimeType: file.type })
     }
-    img.src = url
+    reader.onerror = () => reject(new Error('Gagal membaca gambar'))
+    reader.readAsDataURL(file)
   })
 }
 
-// Gambar diunggah ke Google Drive lewat API route; Firestore hanya menyimpan
-// ID file Drive dan caption.
+// Gambar dikirim langsung dari browser ke Apps Script (tidak lewat server
+// Vercel yang membatasi ukuran kiriman sekitar 4,5 MB).
 export async function tambahBahanIklan({ gambar, caption }) {
-  const res = await fetch('/api/bahan-iklan', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ gambar }),
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error || 'Gagal mengunggah gambar')
+  const { fileId } = await panggilAppsScript({ aksi: 'upload', base64: gambar.base64, mimeType: gambar.mimeType })
   return addDoc(collection(dbMedsos, KOLEKSI), {
-    driveFileId: data.fileId,
+    driveFileId: fileId,
+    mimeType: gambar.mimeType,
     caption: (caption || '').trim(),
     createdAt: serverTimestamp(),
   })
@@ -84,6 +63,19 @@ export async function tambahBahanIklan({ gambar, caption }) {
 // Sumber gambar untuk <img>: file Drive lewat API route, atau data URL lama.
 export function srcGambar(item) {
   return item.driveFileId ? `/api/bahan-iklan/${item.driveFileId}` : item.gambar
+}
+
+// Mengambil gambar utuh resolusi asli sebagai Blob (untuk disalin).
+export async function ambilBlobGambar(item) {
+  if (item.driveFileId) {
+    const { base64, mimeType } = await panggilAppsScript({ aksi: 'ambil', fileId: item.driveFileId })
+    const biner = atob(base64)
+    const bytes = new Uint8Array(biner.length)
+    for (let i = 0; i < biner.length; i++) bytes[i] = biner.charCodeAt(i)
+    return new Blob([bytes], { type: mimeType || 'image/jpeg' })
+  }
+  const res = await fetch(item.gambar)
+  return res.blob()
 }
 
 export async function updateCaptionBahanIklan(id, caption) {
@@ -101,9 +93,10 @@ export async function hapusBahanIklan(item) {
   return deleteDoc(doc(dbMedsos, KOLEKSI, item.id))
 }
 
-// Clipboard browser hanya menerima PNG untuk gambar, jadi JPEG dari Drive
-// diubah dulu ke PNG di browser.
+// Clipboard browser hanya menerima PNG untuk gambar. Gambar non-PNG diubah ke
+// PNG dengan resolusi yang sama (PNG tidak mengurangi ketajaman).
 export async function jadikanPng(blob) {
+  if (blob.type === 'image/png') return blob
   const bitmap = await createImageBitmap(blob)
   const canvas = document.createElement('canvas')
   canvas.width = bitmap.width
