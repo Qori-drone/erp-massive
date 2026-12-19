@@ -12,6 +12,14 @@ import {
 } from 'firebase/firestore'
 
 // ---------- Grup (link grup FB / komunitas yang disematkan) ----------
+// Link grup disimpan dalam satu bentuk baku: https://www.facebook.com/groups/<kode>
+// (tanpa garis miring di akhir, tanpa ?locale=..., tanpa /members dsb.)
+export function rapikanLinkGrup(url) {
+  const s = (url || '').trim()
+  const m = s.match(/facebook\.com\/groups\/([^/?#\s]+)/i)
+  return m ? `https://www.facebook.com/groups/${m[1]}` : s
+}
+
 // Sama persis dengan koleksi "grup" di aplikasi Kontrol Medsos — halaman
 // "Postingan FB" di ERP ini membaca & menulis ke Firestore yang sama, jadi
 // datanya selalu tersinkron dengan aplikasi Kontrol Medsos.
@@ -25,7 +33,7 @@ export function subscribeGrup(callback) {
 export async function tambahGrup({ nama, url, kategori, kelompok, catatan, anggota }) {
   return addDoc(collection(dbMedsos, 'grup'), {
     nama: nama.trim(),
-    url: url.trim(),
+    url: rapikanLinkGrup(url),
     kategori: (kategori || '').trim(),
     kelompok: (kelompok || '').trim(),
     catatan: (catatan || '').trim(),
@@ -36,7 +44,8 @@ export async function tambahGrup({ nama, url, kategori, kelompok, catatan, anggo
 }
 
 export async function updateGrup(id, fields) {
-  return updateDoc(doc(dbMedsos, 'grup', id), fields)
+  const data = 'url' in fields ? { ...fields, url: rapikanLinkGrup(fields.url) } : fields
+  return updateDoc(doc(dbMedsos, 'grup', id), data)
 }
 
 export async function hapusGrup(id) {
