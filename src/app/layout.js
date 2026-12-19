@@ -48,6 +48,12 @@ const pathTerlarangManajemen = [
   '/transaksi', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
+// Halaman yang tampilannya sudah disesuaikan untuk HP — di HP zoom-nya dikunci
+// (lihat efek viewport di AppLayout). Tambahkan path lain di sini kalau
+// halamannya sudah dibuat responsif.
+const HALAMAN_SIAP_HP = ['/login', '/transaksi']
+const LEBAR_LAYOUT_HP = 360
+
 function NavbarToko({ user, onLogout, pathname }) {
   const navItems = [
     { label: 'Transaksi', href: '/transaksi' },
@@ -200,6 +206,30 @@ function AppLayout({ children }) {
   // Menu laci khusus tampilan HP (owner/manajemen) — tertutup sendiri begitu
   // salah satu menu diketuk (lihat onClick di pembungkus laci di bawah).
   const [menuHpTerbuka, setMenuHpTerbuka] = useState(false)
+
+  // Kunci zoom di HP untuk halaman yang sudah disesuaikan untuk HP: layar
+  // selalu dianggap selebar LEBAR_LAYOUT_HP px lalu diperbesar memenuhi
+  // lebar HP, dan cubit-zoom dimatikan. Hasilnya di HP mana pun tulisan
+  // tampil sama besar (±3–4 kartu transaksi per layar). Halaman lain yang
+  // belum disesuaikan tetap normal (bisa di-zoom). Desktop/tablet tidak
+  // terpengaruh.
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="viewport"]')
+    if (!meta) return
+    const atur = () => {
+      const hp = Math.min(window.screen.width, window.screen.height) < 600
+      const potret = window.matchMedia('(orientation: portrait)').matches
+      const halamanSiapHp = HALAMAN_SIAP_HP.some((p) => pathname === p || pathname.startsWith(p + '/'))
+      const isi = hp && potret && halamanSiapHp
+        ? `width=${LEBAR_LAYOUT_HP}, user-scalable=no`
+        : 'width=device-width, initial-scale=1'
+      if (meta.getAttribute('content') !== isi) meta.setAttribute('content', isi)
+    }
+    atur()
+    const mqPotret = window.matchMedia('(orientation: portrait)')
+    mqPotret.addEventListener('change', atur)
+    return () => mqPotret.removeEventListener('change', atur)
+  }, [pathname])
 
   useEffect(() => {
     if (!loading && !user && pathname !== '/login') {

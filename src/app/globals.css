@@ -42,3 +42,11 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Di HP tulisan paling kecil (10–11px) dinaikkan ke 12px supaya tetap
+   terbaca. Hanya berlaku di layar < 768px. */
+@media (max-width: 767px) {
+  .text-\[10px\], .text-\[11px\] {
+    font-size: 12px;
+  }
+}

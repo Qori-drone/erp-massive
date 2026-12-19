@@ -127,7 +127,7 @@ const formPekerjaanKosong = {
 
 function Modal({ judul, onTutup, children }) {
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
+    <div className="fixed inset-0 bg-black bg-opacity-50 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
       onClick={onTutup}>
       <div className="bg-white rounded-t-xl sm:rounded-xl shadow-xl w-full max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}>
@@ -156,7 +156,7 @@ function WAModal({ judul, pesan, noHp, onTutup }) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
+    <div className="fixed inset-0 bg-black bg-opacity-60 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
       onClick={onTutup}>
       <div className="bg-white rounded-t-xl sm:rounded-lg shadow-xl max-w-lg w-full max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}>
@@ -1240,7 +1240,7 @@ function TransaksiLayoutInner() {
             <div className="flex flex-col gap-2">
               <p className="text-xs text-gray-500 font-semibold uppercase tracking-wide">Pembayaran</p>
               {pembayaran.slot.map((s, i) => (
-                <div key={i} className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end pb-2 border-b border-dashed sm:pb-0 sm:border-0">
+                <div key={i} className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-start sm:items-end pb-2 border-b border-dashed sm:pb-0 sm:border-0">
                   <div>
                     <label className="text-xs text-gray-400 mb-1 block">Nominal {i + 1} (Rp)</label>
                     <input type="text" inputMode="numeric" placeholder="0"

@@ -844,14 +844,14 @@ export default function Transaksi() {
                       ✏️
                     </button>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0 ml-1">
+                  <div className="flex items-center gap-1 shrink-0 md:ml-1">
                     <span className="text-xs text-gray-500 font-semibold">{trx.kodeService}</span>
                   </div>
                 </div>
 
-                {/* Alamat */}
+                {/* Alamat — di HP dipindah ke dalam "Rincian" supaya kartu lebih ringkas */}
                 {(trx.alamat || trx.kecamatan || trx.kabupaten) && (
-                  <div className="text-xs text-gray-400 mb-1">
+                  <div className="hidden md:block text-xs text-gray-400 mb-1">
                     {[trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')}
                   </div>
                 )}
@@ -865,14 +865,14 @@ export default function Transaksi() {
                 )}
 
                 {/* Merk + Kendala */}
-                <div className="text-xs mb-2">
+                <div className="text-xs mb-1.5 md:mb-2">
                   <span className="font-medium text-gray-700">{trx.merk}</span>
                   <span className="text-gray-500"> • {trx.kerusakan}</span>
                 </div>
 
-                {/* Expand */}
+                {/* Expand — di HP tombolnya ada di baris bawah (sebelah nama karyawan) */}
                 <button onClick={() => setExpandId(isExpand ? null : trx.id)}
-                  className="text-xs text-blue-500 hover:text-blue-700 mb-2 text-left">
+                  className="hidden md:block text-xs text-blue-500 hover:text-blue-700 mb-2 text-left">
                   {isExpand ? '▲ Tutup Rincian' : '▼ Lihat Rincian'}
                 </button>
 
@@ -881,6 +881,11 @@ export default function Transaksi() {
                     <div className="text-xs text-gray-400">
                       {trx.noHp} • {trx.tanggalMasuk}
                     </div>
+                    {(trx.alamat || trx.kecamatan || trx.kabupaten) && (
+                      <div className="md:hidden text-xs text-gray-400 -mt-1.5">
+                        {[trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')}
+                      </div>
+                    )}
                     {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan ||
                       trx.estimasiPengerjaan || formatEstimasiBiaya(trx)) && (
                       <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
@@ -965,6 +970,10 @@ export default function Transaksi() {
                   ) : null}
                   <div className="border-t pt-1.5 flex justify-between items-center">
                     <span className="text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
+                    <button onClick={() => setExpandId(isExpand ? null : trx.id)}
+                      className="md:hidden text-xs text-blue-500 px-2 py-2 ml-auto mr-1">
+                      {isExpand ? '▲ Tutup' : '▼ Rincian'}
+                    </button>
                     <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
                       className="text-xs px-3 py-2 md:px-2 md:py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
                       🛠️ Edit Eksekusi
@@ -994,7 +1003,7 @@ export default function Transaksi() {
 
       {/* Form — ditampilkan sebagai popup, baik untuk transaksi baru maupun edit */}
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
+        <div className="fixed inset-0 bg-black bg-opacity-50 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
           onClick={batalForm}>
         <div className="bg-white shadow-xl rounded-t-xl sm:rounded-lg p-4 sm:mb-4 w-full max-w-3xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}>
@@ -1182,16 +1191,29 @@ export default function Transaksi() {
             {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
           </select>
         )}
-        <div className="flex gap-1.5 max-w-full overflow-x-auto no-scrollbar md:overflow-visible">
+        {/* HP: 3 tombol sama lebar memenuhi layar, label dipecah 2 baris supaya
+            tidak terpotong. Desktop: tetap 1 baris seperti sebelumnya. */}
+        <div className="grid grid-cols-3 gap-1.5 w-full md:flex md:w-auto">
           {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
             <button key={s} onClick={() => setFilterStatus(s)}
-              className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium border shrink-0 whitespace-nowrap ${
+              className={`flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1.5 rounded px-1 md:px-3 py-1.5 text-sm font-medium border md:shrink-0 md:whitespace-nowrap ${
                 filterStatus === s
                   ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
               }`}>
-              {s}
-              <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
+              <span className="hidden md:inline">{s}</span>
+              <span className="md:hidden flex items-center gap-1.5 font-semibold">
+                {s.split(' (')[0]}
+                <span className={`text-xs px-1.5 py-0.5 rounded-full ${
+                  filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                }`}>
+                  {jumlahPerTombol[s] ?? '…'}
+                </span>
+              </span>
+              <span className={`md:hidden text-xs font-normal ${filterStatus === s ? 'text-blue-100' : 'text-gray-400'}`}>
+                {s === 'Aktif' ? 'Dalam proses' : 'Blm diambil'}
+              </span>
+              <span className={`hidden md:inline text-xs px-1.5 py-0.5 rounded-full font-semibold ${
                 filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
               }`}>
                 {jumlahPerTombol[s] ?? '…'}
