@@ -941,6 +941,7 @@ export default function Transaksi() {
                         {[trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')}
                       </div>
                     )}
+                    <div className="md:hidden text-xs text-gray-400 -mt-1.5">👤 Diinput oleh {trx.karyawan || '-'}</div>
                     {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan ||
                       trx.estimasiPengerjaan || formatEstimasiBiaya(trx)) && (
                       <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
@@ -1024,9 +1025,10 @@ export default function Transaksi() {
                     </div>
                   ) : null}
                   <div className="border-t pt-1.5 flex justify-between items-center">
-                    <span className="text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
+                    {/* Nama penginput: di HP pindah ke dalam "Rincian" */}
+                    <span className="hidden md:inline text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
                     <button onClick={() => setExpandId(isExpand ? null : trx.id)}
-                      className="md:hidden text-xs text-blue-500 px-2 py-2 ml-auto mr-1">
+                      className="md:hidden text-xs text-blue-500 px-2 py-2 -ml-2">
                       {isExpand ? '▲ Tutup' : '▼ Rincian'}
                     </button>
                     <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
