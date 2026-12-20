@@ -472,8 +472,8 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
 
   // Gelap-terang & ukuran kartu dihitung terus-menerus dari seberapa jauh
   // posisi gulir dari posisi fokus kartu itu (bukan dari indeks fokus), jadi
-  // berubah halus mengikuti jari. 0 = sedang fokus, 1 = posisi kartu
-  // tetangga, 2 = sudah tidak tampil.
+  // berubah halus mengikuti jari. 0 = sedang fokus, 1 = kartu tetangga
+  // (gelap), 2 = kartu ketiga (lebih gelap & lebih kecil), 3 = tidak tampil.
   const terapkanGaya = useCallback(() => {
     const el = refGulir.current
     if (!el) return
@@ -482,13 +482,14 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     kartu.forEach((k, i) => {
       if (!k) return
       const n = Math.abs(i - f)
-      const dekat = Math.min(n, 1)
-      const tampil = Math.max(0, Math.min(1, 2 - n))
+      const langkah1 = Math.min(n, 1)                      // fokus -> tetangga
+      const langkah2 = Math.max(0, Math.min(n - 1, 1))     // tetangga -> kartu ketiga
+      const tampil = Math.max(0, Math.min(1, 3 - n))
       k.style.opacity = String(tampil)
-      k.style.transform = `scale(${1 - 0.06 * dekat})`
+      k.style.transform = `scale(${1 - 0.06 * langkah1 - 0.04 * langkah2})`
       k.style.pointerEvents = tampil < 0.05 ? 'none' : ''
       const redup = k.querySelector('[data-redup]')
-      if (redup) redup.style.opacity = String(0.55 * dekat)
+      if (redup) redup.style.opacity = String(0.55 * langkah1 + 0.22 * langkah2)
     })
   }, [])
 
