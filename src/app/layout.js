@@ -54,9 +54,12 @@ const pathTerlarangManajemen = [
 const HALAMAN_SIAP_HP = ['/login', '/transaksi']
 const LEBAR_LAYOUT_HP = 360
 
+// Nilai khusus di dropdown menu HP untuk tombol Keluar.
+const KELUAR = '__keluar__'
+
 function NavbarToko({ user, onLogout, pathname }) {
   const navItems = [
-    { label: 'Transaksi', href: '/transaksi' },
+    { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
     { label: 'Kas Opname', href: '/kas' },
     { label: 'Setoran & Modal', href: '/setoran' },
     { label: 'Garansi Berjalan', href: '/garansi-berjalan' },
@@ -101,23 +104,23 @@ function NavbarToko({ user, onLogout, pathname }) {
         }}>Keluar</button>
       </div>
 
-      {/* HP: dropdown menu di tengah + tombol Keluar di kanan */}
-      <div className="md:hidden flex-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <span />
+      {/* HP: satu dropdown di tengah berisi semua menu + Keluar */}
+      <div className="md:hidden flex-1 flex justify-center">
         <select value={menuAktif?.href ?? ''} aria-label="Pilih menu"
-          onChange={(e) => { if (e.target.value) router.push(e.target.value) }}
+          onChange={(e) => {
+            const tujuan = e.target.value
+            if (tujuan === KELUAR) onLogout()
+            else if (tujuan) router.push(tujuan)
+          }}
           className="rounded-md px-3 py-1.5 font-semibold text-white text-center"
           style={{ background: '#1e293b', border: '1px solid #334155' }}>
           {!menuAktif && <option value="">Menu</option>}
           {navItems.map((item) => (
-            <option key={item.href} value={item.href}>{item.label}</option>
+            <option key={item.href} value={item.href}>{item.labelHp || item.label}</option>
           ))}
+          <option disabled>──────────</option>
+          <option value={KELUAR}>Keluar</option>
         </select>
-        <button onClick={onLogout} className="justify-self-end" style={{
-          background: 'none', border: '1px solid #374151',
-          borderRadius: '6px', color: '#ef4444',
-          padding: '4px 10px', fontSize: '12px', cursor: 'pointer',
-        }}>Keluar</button>
       </div>
     </div>
   )

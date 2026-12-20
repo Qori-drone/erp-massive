@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { db } from '@/lib/firebase'
 import {
   collection,
@@ -58,6 +58,8 @@ const KELOMPOK_AKTIF = [
   ['Pending (Mitra)', 'Pending (User)'],
 ]
 const STATUS_AKTIF_DEFAULT = KELOMPOK_AKTIF.flat()
+// Judul tiap kelompok — ditampilkan di garis pemisah (tampilan HP).
+const LABEL_KELOMPOK_AKTIF = ['Diterima', 'Masih Proses / Klaim Garansi', 'Pending (Mitra / User)']
 
 // Status arsip ini datanya bisa banyak sekali menumpuk dari bulan ke bulan,
 // jadi wajib pilih bulan & tahun dulu supaya tidak berat/kebanjiran data.
@@ -811,6 +813,21 @@ export default function Transaksi() {
 
   const isRoleToko = user?.role === 'toko'
 
+  // Tinggi bagian atas yang sticky (cari + filter) disimpan di variabel CSS
+  // --tinggi-filter pada pembungkus halaman, supaya garis judul kelompok di HP
+  // bisa menempel persis di bawahnya.
+  const pengamatBagianAtas = useRef(null)
+  const refBagianAtas = useCallback((el) => {
+    pengamatBagianAtas.current?.disconnect()
+    pengamatBagianAtas.current = null
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ukur = () => el.parentElement?.style.setProperty('--tinggi-filter', `${el.offsetHeight}px`)
+    const ro = new ResizeObserver(ukur)
+    ro.observe(el)
+    ukur()
+    pengamatBagianAtas.current = ro
+  }, [])
+
   const renderKartu = (trx) => {
           const ringkasan = ringkasanPekerjaan[trx.id]
           const bayar = statusBayarLabel(trx, ringkasan)
@@ -1170,7 +1187,7 @@ export default function Transaksi() {
 
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
-      <div className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-3 bg-[#f1f5f9] border-b border-slate-200 shadow-sm md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:border-0 md:shadow-none">
+      <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-3 bg-[#f1f5f9] border-b border-slate-200 shadow-sm md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:border-0 md:shadow-none">
         {/* Header — di HP judul disembunyikan; tombol "+" pindah ke sebelah kolom cari */}
         <div className="hidden md:flex justify-between items-center mb-3">
           <h1 className="text-xl font-bold">Transaksi Service</h1>
@@ -1195,7 +1212,7 @@ export default function Transaksi() {
             ))}
           </select>
           <button onClick={() => setShowForm(true)} aria-label="Transaksi Baru" title="Transaksi Baru"
-            className="md:hidden shrink-0 bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl hover:bg-blue-700">
+            className="md:hidden shrink-0 bg-blue-600 text-white w-10 rounded flex items-center justify-center text-2xl hover:bg-blue-700">
             +
           </button>
           {!isRoleToko && (
@@ -1252,18 +1269,24 @@ export default function Transaksi() {
           </div>
         ) : (
           kelompokAktif.map((grup, idx) => grup.length === 0 ? null : (
-            <div key={idx} className={idx > 0 ? 'mt-4' : ''}>
-              {idx > 0 && (
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="flex-1 border-t" />
-                  <button
-                    onClick={() => toggleGrupTersembunyi(idx)}
-                    className="text-xs text-gray-400 hover:text-gray-600 shrink-0 px-1"
-                  >
-                    {grupTersembunyi.has(idx) ? '˅' : '˄'}
-                  </button>
-                </div>
-              )}
+            <div key={idx} className={idx > 0 ? 'mt-1 md:mt-4' : ''}>
+              {/* Garis pemisah + tombol minimize. Di HP: ada judul kelompoknya,
+                  muncul juga untuk kelompok pertama, dan menempel (sticky) tepat di
+                  bawah bagian atas selama kartu kelompok itu digulir.
+                  Desktop: tetap seperti biasa (hanya garis, mulai kelompok ke-2). */}
+              <div className={`${idx > 0 ? 'flex' : 'flex md:hidden'} items-center gap-2 mb-2 md:mb-3 sticky top-[calc(var(--tinggi-atas,52px)_+_var(--tinggi-filter,0px))] z-10 -mx-3 px-3 py-1 bg-[#f1f5f9] md:static md:z-auto md:mx-0 md:p-0 md:bg-transparent`}>
+                <span className="md:hidden shrink-0 text-sm font-semibold text-gray-600">
+                  {LABEL_KELOMPOK_AKTIF[idx]}
+                  <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">{grup.length}</span>
+                </span>
+                <div className="flex-1 border-t" />
+                <button
+                  onClick={() => toggleGrupTersembunyi(idx)}
+                  className="text-xs text-gray-400 hover:text-gray-600 shrink-0 px-1 py-1 md:py-0"
+                >
+                  {grupTersembunyi.has(idx) ? '˅' : '˄'}
+                </button>
+              </div>
               {!grupTersembunyi.has(idx) && (
                 <div className="grid gap-3 items-start grid-cols-1 md:grid-cols-[repeat(auto-fill,480px)]">
                   {grup.map(renderKartu)}
