@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
-import { tanggalLokal, bulanLokal } from '@/lib/tanggal'
+import { tanggalWIB, bulanWIB } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
@@ -558,7 +558,7 @@ function TransaksiLayoutInner() {
   const [daftarTransaksi, setDaftarTransaksi] = useState([])
   const [showFilterDropdown, setShowFilterDropdown] = useState(false)
   const [filterDropdown, setFilterDropdown] = useState(STATUS_DEFAULT_FILTER)
-  const [filterBulanSelesai, setFilterBulanSelesai] = useState(() => bulanLokal())
+  const [filterBulanSelesai, setFilterBulanSelesai] = useState(() => bulanWIB())
   const [waModal, setWaModal] = useState(null)
   const [notaModal, setNotaModal] = useState(null)
   const [showPekerjaan, setShowPekerjaan] = useState(false)
@@ -918,9 +918,9 @@ function TransaksiLayoutInner() {
   const handleUbahStatus = async (statusBaru) => {
     if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diubah statusnya di sini.'); return }
     const updateData = { status: statusBaru }
-    // Tanggal lokal (WIB), bukan UTC — lihat src/lib/tanggal.js.
-    if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalLokal()
-    if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = tanggalLokal()
+    // Tanggal menurut WIB, bukan UTC — lihat src/lib/tanggal.js.
+    if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalWIB()
+    if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = tanggalWIB()
 
     // Status final (Selesai/Batal) khusus untuk data yang masih di Hot: langsung
     // dipindah ke Warm, lalu otomatis dibuka lagi halamannya dalam mode Warm.

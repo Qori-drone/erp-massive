@@ -1,13 +1,14 @@
-// Tanggal LOKAL perangkat (bukan UTC) dalam format YYYY-MM-DD.
-// `new Date().toISOString()` selalu berbasis UTC — di WIB (UTC+7), antara
-// pukul 00.00–07.00 hasilnya masih tanggal KEMARIN. Pakai fungsi ini untuk
-// mencatat "hari ini" (tanggal selesai, tanggal diambil, dsb).
-export const tanggalLokal = (date = new Date()) => {
-  const tahun = date.getFullYear()
-  const bulan = String(date.getMonth() + 1).padStart(2, '0')
-  const tgl = String(date.getDate()).padStart(2, '0')
-  return `${tahun}-${bulan}-${tgl}`
-}
+// Tanggal "hari ini" menurut WIB (Waktu Indonesia Barat, UTC+7) dalam format
+// YYYY-MM-DD — SELALU WIB, apa pun zona waktu yang disetel di HP/komputer.
+//
+// Kenapa tidak `new Date().toISOString()`: itu berbasis UTC, jadi antara pukul
+// 00.00–07.00 WIB hasilnya masih tanggal KEMARIN. Kenapa tidak jam lokal
+// perangkat: HP/komputer bisa saja disetel ke zona lain (WITA/WIT/salah setel).
+// WIB tidak punya musim panas, jadi cukup geser +7 jam dari UTC.
+const SELISIH_WIB_MS = 7 * 60 * 60 * 1000
 
-// Bulan lokal dalam format YYYY-MM.
-export const bulanLokal = (date = new Date()) => tanggalLokal(date).slice(0, 7)
+export const tanggalWIB = (date = new Date()) =>
+  new Date(date.getTime() + SELISIH_WIB_MS).toISOString().slice(0, 10)
+
+// Bulan menurut WIB dalam format YYYY-MM.
+export const bulanWIB = (date = new Date()) => tanggalWIB(date).slice(0, 7)
