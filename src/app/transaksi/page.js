@@ -383,6 +383,165 @@ const formatLamaHari = (totalHari) => {
   return `Sudah ${bagian.join(' ')} sejak masuk`
 }
 // Versi singkat untuk ringkasan kartu HP: "16 hari", "1 bulan 3 hari", "Hari ini".
+// ---------- HP: tampilan kartu model "mesin slot" ----------
+// Satu kartu fokus di tengah; satu kartu sebelum & sesudahnya tampil digelapkan,
+// sisanya disembunyikan. Gulir pakai scroll-snap: swipe pelan berpindah satu
+// kartu, swipe cepat bisa meluncur jauh. Ada tombol naik/turun dan tombol
+// kategori berjejer di atas (menandai kategori kartu yang sedang fokus dan bisa
+// diketuk untuk loncat ke kartu pertama kategori itu).
+const LABEL_TOMBOL_KELOMPOK = ['Diterima', 'Masih Proses', 'Pending']
+
+function PanahHp({ arah }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-5 h-5" aria-hidden="true">
+      <path d={arah === 'naik' ? 'M5 12.5l5-5 5 5' : 'M5 7.5l5 5 5-5'} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function SlotHp({ daftar, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onEditInfo, onEditEksekusi }) {
+  const [fokusMentah, setFokus] = useState(0)
+  const refGulir = useRef(null)
+  const refKartu = useRef([])
+  const refFokusId = useRef(null)
+  const refRaf = useRef(0)
+  const fokus = Math.max(0, Math.min(fokusMentah, daftar.length - 1))
+
+  const ukurFokus = useCallback(() => {
+    const el = refGulir.current
+    if (!el) return
+    const tengah = el.scrollTop + el.clientHeight / 2
+    let terdekat = 0
+    let jarakMin = Infinity
+    refKartu.current.forEach((k, i) => {
+      if (!k) return
+      const jarak = Math.abs(k.offsetTop + k.offsetHeight / 2 - tengah)
+      if (jarak < jarakMin) { jarakMin = jarak; terdekat = i }
+    })
+    setFokus(terdekat)
+  }, [])
+
+  const keKartu = useCallback((i, halus = true) => {
+    const el = refGulir.current
+    const k = refKartu.current[i]
+    if (!el || !k) return
+    el.scrollTo({ top: k.offsetTop + k.offsetHeight / 2 - el.clientHeight / 2, behavior: halus ? 'smooth' : 'auto' })
+  }, [])
+
+  const saatGulir = () => {
+    cancelAnimationFrame(refRaf.current)
+    refRaf.current = requestAnimationFrame(ukurFokus)
+  }
+
+  // Saat isi daftar berubah (ganti kategori, data baru masuk), tetap fokus ke
+  // kartu yang sama kalau masih ada; kalau tidak, kembali ke kartu pertama.
+  const kunciDaftar = daftar.map((d) => d.trx.id).join('|')
+  useEffect(() => {
+    const ids = kunciDaftar ? kunciDaftar.split('|') : []
+    refKartu.current.length = ids.length
+    const i = Math.max(0, ids.indexOf(refFokusId.current))
+    const raf = requestAnimationFrame(() => { keKartu(i, false); ukurFokus() })
+    return () => cancelAnimationFrame(raf)
+  }, [kunciDaftar, keKartu, ukurFokus])
+
+  useEffect(() => { refFokusId.current = daftar[fokus]?.trx.id ?? null })
+
+  const ketuk = (e, i, trx) => {
+    if (i !== fokus) { keKartu(i); return }
+    if (e.target.closest?.('button, a, input, select, textarea, label')) return
+    onBukaRincian(trx)
+  }
+
+  const grupFokus = daftar[fokus]?.grup
+
+  return (
+    <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
+      style={{ top: 'var(--tinggi-atas, 52px)' }}>
+      {tombolKelompok && (
+        <div className="shrink-0 flex gap-1.5 px-3 pt-2.5 pb-1 overflow-x-auto no-scrollbar">
+          {tombolKelompok.map((t, gi) => {
+            const aktif = grupFokus === gi
+            return (
+              <button key={gi} disabled={t.jumlah === 0} onClick={() => keKartu(t.mulai)}
+                className={`flex-auto shrink-0 h-9 px-2 rounded-lg flex items-center justify-center gap-1.5 text-[13px] whitespace-nowrap border transition-colors disabled:opacity-40 ${
+                  aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
+                }`}>
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: t.warna }} />
+                <span>{t.label}</span>
+                <span className={`text-xs ${aktif ? 'text-gray-500' : 'text-gray-400'}`}>{t.jumlah}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className="relative flex-1 min-h-0">
+        {daftar.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-sm text-gray-400">Belum ada transaksi.</div>
+        ) : (
+          <div ref={refGulir} onScroll={saatGulir}
+            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3">
+            <div className="h-[50dvh]" aria-hidden="true" />
+            {daftar.map(({ trx }, i) => {
+              const jarak = Math.abs(i - fokus)
+              return (
+                <div key={trx.id} ref={(el) => { refKartu.current[i] = el }} data-slot-id={trx.id}
+                  onClick={(e) => ketuk(e, i, trx)}
+                  className="snap-center py-1.5 transition-[opacity,transform] duration-200 ease-out"
+                  style={{
+                    opacity: jarak === 0 ? 1 : jarak === 1 ? 1 : 0,
+                    transform: jarak === 0 ? 'none' : 'scale(0.94)',
+                    visibility: jarak > 1 ? 'hidden' : 'visible',
+                  }}>
+                  <div className="relative bg-white rounded-xl shadow-md overflow-hidden">
+                    <div className={jarak === 0 ? '' : 'pointer-events-none'}>
+                      <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false}
+                        onEditInfo={() => onEditInfo(trx)} onEditEksekusi={() => onEditEksekusi(trx)} />
+                    </div>
+                    <div className="absolute inset-0 bg-slate-700 pointer-events-none transition-opacity duration-200"
+                      style={{ opacity: jarak === 0 ? 0 : 0.55 }} />
+                  </div>
+                </div>
+              )
+            })}
+            <div className="h-[50dvh]" aria-hidden="true" />
+          </div>
+        )}
+        {daftar.length > 1 && (
+          <div className="absolute right-3 bottom-4 flex flex-col gap-2">
+            <button onClick={() => keKartu(fokus - 1)} disabled={fokus === 0} aria-label="Kartu sebelumnya"
+              className="w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-40">
+              <PanahHp arah="naik" />
+            </button>
+            <button onClick={() => keKartu(fokus + 1)} disabled={fokus >= daftar.length - 1} aria-label="Kartu berikutnya"
+              className="w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-40">
+              <PanahHp arah="turun" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// HP: pop up rincian satu kartu (dibuka dengan mengetuk kartu yang sedang fokus).
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditInfo, onEditEksekusi }) {
+  return (
+    <div className="md:hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-3 py-6"
+      onClick={onTutup}>
+      <div className="relative w-full max-h-full bg-white rounded-xl shadow-2xl overflow-y-auto overscroll-contain"
+        onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 h-0">
+          <button onClick={onTutup} aria-label="Tutup rincian"
+            className="absolute right-0 top-0 w-10 h-10 flex items-center justify-center text-gray-400 text-lg bg-white/90 rounded-bl-xl">
+            ✕
+          </button>
+        </div>
+        <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditInfo={onEditInfo} onEditEksekusi={onEditEksekusi} />
+      </div>
+    </div>
+  )
+}
+
 // Versi singkat: dua satuan terbesar, disingkat — "16 hari", "7 bln 26 hr", "1 thn 5 bln".
 const formatLamaHariSingkat = (totalHari) => {
   if (totalHari <= 0) return 'Hari ini'
@@ -535,6 +694,7 @@ export default function Transaksi() {
   const [showForm, setShowForm] = useState(false)
   // Di HP tombol "+" dan lup ada di bar atas (layout) — keduanya mengirim event.
   const [cariHpTerbuka, setCariHpTerbuka] = useState(false)
+  const [rincianHpId, setRincianHpId] = useState(null)
   useEffect(() => {
     const buka = () => setShowForm(true)
     const bukaCari = () => setCariHpTerbuka(true)
@@ -1141,6 +1301,20 @@ export default function Transaksi() {
     pengamatBagianAtas.current = ro
   }, [])
 
+  // HP: urutan kartu untuk tampilan slot (Aktif = gabungan semua kelompok).
+  const daftarSlotHp = filterStatus === 'Aktif'
+    ? kelompokAktif.flatMap((grup, gi) => grup.map((trx) => ({ trx, grup: gi })))
+    : filtered.map((trx) => ({ trx, grup: null }))
+  const tombolKelompokHp = filterStatus === 'Aktif'
+    ? kelompokAktif.map((grup, gi) => ({
+        label: LABEL_TOMBOL_KELOMPOK[gi],
+        warna: WARNA_KELOMPOK_AKTIF[gi],
+        jumlah: grup.length,
+        mulai: kelompokAktif.slice(0, gi).reduce((n, g) => n + g.length, 0),
+      }))
+    : null
+  const trxRincianHp = rincianHpId ? daftarTransaksi.find((t) => t.id === rincianHpId) : null
+
   const renderKartu = (trx) => {
           const ringkasan = ringkasanPekerjaan[trx.id]
           const bayar = statusBayarLabel(trx, ringkasan)
@@ -1654,7 +1828,21 @@ export default function Transaksi() {
         </div>
       </div>
 
-      {/* Daftar Transaksi — lebar kartu pakem 370px, jumlah kolom menyesuaikan lebar layar */}
+      {/* HP: kartu model mesin slot + pop up rincian */}
+      <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp} ringkasanPekerjaan={ringkasanPekerjaan}
+        onBukaRincian={(trx) => setRincianHpId(trx.id)}
+        onEditInfo={mulaiEditTrx}
+        onEditEksekusi={(trx) => { window.location.href = `/transaksi/${trx.id}` }} />
+      {trxRincianHp && (
+        <PopupRincianHp trx={trxRincianHp} ringkasan={ringkasanPekerjaan[trxRincianHp.id]}
+          onTutup={() => setRincianHpId(null)}
+          onEditInfo={() => { setRincianHpId(null); mulaiEditTrx(trxRincianHp) }}
+          onEditEksekusi={() => { window.location.href = `/transaksi/${trxRincianHp.id}` }} />
+      )}
+
+      {/* Daftar Transaksi — lebar kartu pakem 370px, jumlah kolom menyesuaikan lebar layar.
+          Di HP diganti tampilan slot di atas. */}
+      <div className="max-md:hidden">
       {filterStatus === 'Aktif' ? (
         kelompokAktif.every((grup) => grup.length === 0) ? (
           <div className="bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
@@ -1707,6 +1895,7 @@ export default function Transaksi() {
           )}
         </div>
       )}
+      </div>
     </div>
   )
 }
