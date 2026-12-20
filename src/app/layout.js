@@ -384,8 +384,9 @@ function AppLayout({ children }) {
           className="w-10 h-10 flex items-center justify-center rounded-lg text-xl text-white active:bg-slate-800">
           ☰
         </button>
-        <span className="text-white font-bold text-sm">MASSIVE</span>
-        {menuAktif && <span className="text-[13px] truncate" style={{ color: '#94a3b8' }}>{menuAktif.icon} {menuAktif.label}</span>}
+        <span className="text-white font-bold text-[17px] tracking-tight truncate">
+          {menuAktif ? (menuAktif.href === '/transaksi' ? 'Transaksi Service' : menuAktif.label) : 'MASSIVE'}
+        </span>
         <TombolTambahHp pathname={pathname} />
       </div>
       {menuHpTerbuka && (

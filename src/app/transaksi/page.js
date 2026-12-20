@@ -252,6 +252,24 @@ function TombolStatus({ trx, onUbahStatus, onBukaWA }) {
   )
 }
 
+// Dropdown versi HP di panel atas Transaksi: kotak transparan selebar baris,
+// label kecil di kiri (mis. "Status"), nilai tebal, panah di kanan.
+function PilihanHp({ label, value, onChange, opsi, ariaLabel, className = '' }) {
+  return (
+    <div className={`md:hidden relative h-10 min-w-0 flex items-center rounded-xl bg-white/10 border border-white/20 focus-within:border-white/50 ${className}`}>
+      <span className="pointer-events-none shrink-0 pl-3.5 pr-2 text-xs font-medium uppercase tracking-wide text-blue-200/80">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel}
+        className="appearance-none flex-1 min-w-0 h-full bg-transparent pr-9 font-semibold text-white outline-none truncate">
+        {opsi.map((o) => <option key={o.value} value={o.value} className="text-gray-800">{o.label}</option>)}
+      </select>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"
+        className="pointer-events-none absolute right-3 w-4 h-4 text-white/70">
+        <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </div>
+  )
+}
+
 export default function Transaksi() {
   const { user } = useAuth()
   const [daftarTransaksi, setDaftarTransaksi] = useState([])
@@ -1273,19 +1291,24 @@ export default function Transaksi() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="max-md:hidden border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
-          {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
-          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
-            className="md:hidden shrink-0 h-9 rounded-full pl-4 pr-2 font-semibold text-white bg-white/15 border border-white/25">
-            {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
-              <option key={s} value={s} className="text-gray-800">{labelFilterHp(s)} · {jumlahPerTombol[s] ?? '…'}</option>
-            ))}
-          </select>
+          {/* HP: filter status berupa dropdown selebar layar (label "Status" di
+              kiri, panah di kanan). Desktop: tetap tombol (di bawah). */}
+          <PilihanHp label="Status" value={filterStatus} onChange={setFilterStatus} ariaLabel="Filter status"
+            className="flex-[2_1_220px]"
+            opsi={['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => ({
+              value: s, label: `${labelFilterHp(s)} · ${jumlahPerTombol[s] ?? '…'}`,
+            }))} />
           {!isRoleToko && (
-            <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
-              className="border rounded px-3 py-1.5 text-sm max-md:h-9 max-md:rounded-full max-md:pl-4 max-md:font-semibold max-md:text-white max-md:bg-white/15 max-md:border-white/25">
-              <option value="Semua" className="max-md:text-gray-800">Semua Toko</option>
-              {daftarToko.map((t) => <option key={t.id} value={t.kode} className="max-md:text-gray-800">{t.kode}</option>)}
-            </select>
+            <>
+              <PilihanHp label="Toko" value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
+                className="flex-[1_1_130px]"
+                opsi={[{ value: 'Semua', label: 'Semua' }, ...daftarToko.map((t) => ({ value: t.kode, label: t.kode }))]} />
+              <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
+                className="max-md:hidden border rounded px-3 py-1.5 text-sm">
+                <option value="Semua">Semua Toko</option>
+                {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
+              </select>
+            </>
           )}
           <div className="hidden md:flex gap-1.5">
             {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
@@ -1351,7 +1374,7 @@ export default function Transaksi() {
                   {LABEL_KELOMPOK_AKTIF[idx]}
                   <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">{grup.length}</span>
                 </span>
-                <div className="flex-1 border-t" />
+                <div className="flex-1 border-t max-md:border-gray-300" />
                 <button
                   onClick={() => toggleGrupTersembunyi(idx)}
                   className="text-xs text-gray-400 hover:text-gray-600 shrink-0 px-1 py-1 md:py-0"
