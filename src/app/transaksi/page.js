@@ -60,6 +60,7 @@ const KELOMPOK_AKTIF = [
 const STATUS_AKTIF_DEFAULT = KELOMPOK_AKTIF.flat()
 // Judul tiap kelompok — ditampilkan di garis pemisah (tampilan HP).
 const LABEL_KELOMPOK_AKTIF = ['Diterima', 'Masih Proses / Klaim Garansi', 'Pending (Mitra / User)']
+const WARNA_KELOMPOK_AKTIF = ['#3b82f6', '#f59e0b', '#f97316']
 
 // Status arsip ini datanya bisa banyak sekali menumpuk dari bulan ke bulan,
 // jadi wajib pilih bulan & tahun dulu supaya tidak berat/kebanjiran data.
@@ -1193,7 +1194,7 @@ export default function Transaksi() {
 
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
-      <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-3 bg-[#f1f5f9] border-b border-slate-200 shadow-sm md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:border-0 md:shadow-none">
+      <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-1 pb-3 bg-[#0f172a] [background-image:linear-gradient(to_right,#0f172a,#1e3a8a)] rounded-b-2xl shadow-lg md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:[background-image:none] md:rounded-none md:shadow-none">
         {/* Header — di HP judul disembunyikan; tombol "+" pindah ke sebelah kolom cari */}
         <div className="hidden md:flex justify-between items-center mb-3">
           <h1 className="text-xl font-bold">Transaksi Service</h1>
@@ -1204,24 +1205,28 @@ export default function Transaksi() {
         </div>
 
         {/* Filter + Search */}
-        <div className="flex gap-2 mb-2 md:mb-3 flex-wrap">
+        <div className="relative flex gap-2 md:mb-3 flex-wrap">
+          {/* Ikon kaca pembesar di dalam kolom cari (HP) */}
+          <svg className="md:hidden pointer-events-none absolute left-3 top-0 h-10 w-4 text-gray-400" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
+          </svg>
           <input type="text"
             placeholder="Cari nama, no HP, kode, merk, kerusakan..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[50%] md:min-w-48" />
+            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[50%] md:min-w-48 max-md:h-10 max-md:pl-9 max-md:rounded-full max-md:border-0 max-md:bg-white max-md:shadow-sm" />
           {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
-            className="md:hidden shrink-0 border rounded px-2 py-1.5 bg-white font-medium text-gray-700">
+            className="md:hidden shrink-0 h-10 rounded-full pl-4 pr-2 font-semibold text-white bg-white/15 border border-white/25">
             {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
-              <option key={s} value={s}>{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
+              <option key={s} value={s} className="text-gray-800">{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
             ))}
           </select>
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
-              className="border rounded px-3 py-1.5 text-sm">
-              <option value="Semua">Semua Toko</option>
-              {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
+              className="border rounded px-3 py-1.5 text-sm max-md:h-10 max-md:rounded-full max-md:pl-4 max-md:font-semibold max-md:text-white max-md:bg-white/15 max-md:border-white/25">
+              <option value="Semua" className="max-md:text-gray-800">Semua Toko</option>
+              {daftarToko.map((t) => <option key={t.id} value={t.kode} className="max-md:text-gray-800">{t.kode}</option>)}
             </select>
           )}
           <div className="hidden md:flex gap-1.5">
@@ -1283,7 +1288,8 @@ export default function Transaksi() {
                   Desktop: tetap seperti biasa (hanya garis, mulai kelompok ke-2). */}
               <div className={`${idx > 0 ? 'flex mt-1 md:mt-4' : 'flex md:hidden'} items-center gap-2 h-9 md:h-auto mb-2 md:mb-3 sticky z-10 -mx-3 px-3 bg-[#f1f5f9] md:static md:z-auto md:mx-0 md:px-0 md:bg-transparent`}
                 style={{ top: `calc(var(--tinggi-atas, 52px) + var(--tinggi-filter, 0px) + ${urutanGaris * 36}px)` }}>
-                <span className="md:hidden shrink-0 text-sm font-semibold text-gray-600">
+                <span className="md:hidden shrink-0 flex items-center text-sm font-semibold text-gray-700">
+                  <span className="w-2.5 h-2.5 rounded-full mr-2" style={{ background: WARNA_KELOMPOK_AKTIF[idx] }} />
                   {LABEL_KELOMPOK_AKTIF[idx]}
                   <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">{grup.length}</span>
                 </span>

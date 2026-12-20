@@ -84,12 +84,11 @@ function NavbarToko({ user, onLogout, pathname }) {
   // menu & tombol Keluar ada di laci (sidebar) yang dibuka lewat ☰.
   // Di desktop tampilan tetap sama seperti sebelumnya.
   return (
-    <div className="px-2.5 md:px-4" style={{
+    <div className="px-2.5 md:px-4 border-b border-[#1e293b] max-md:border-b-0 max-md:[background-image:linear-gradient(to_right,#0f172a,#1e3a8a)]" style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
-      background: '#0f172a', height: '52px',
+      backgroundColor: '#0f172a', height: '52px',
       display: 'flex', alignItems: 'center',
       gap: '8px',
-      borderBottom: '1px solid #1e293b',
     }}>
       <span className="hidden md:inline" style={{ color: 'white', fontWeight: 'bold', fontSize: '14px', marginRight: '8px' }}>MASSIVE</span>
       <span className="hidden md:inline shrink-0 md:mr-4" style={{ color: '#475569', fontSize: '12px' }}>{user.kodeToko}</span>
@@ -122,7 +121,7 @@ function NavbarToko({ user, onLogout, pathname }) {
           className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-xl text-white active:bg-slate-800">
           ☰
         </button>
-        <span className="text-white font-semibold text-[15px] truncate">
+        <span className="text-white font-bold text-[17px] tracking-tight truncate">
           {menuAktif ? (menuAktif.labelHp || menuAktif.label) : 'MASSIVE'}
         </span>
         <TombolTambahHp pathname={pathname} />
@@ -369,7 +368,7 @@ function AppLayout({ children }) {
 
       {/* HP (< 768px): top bar + menu laci (drawer) yang dibuka lewat tombol ☰. */}
       <div className="md:hidden fixed top-0 inset-x-0 z-50 h-[52px] flex items-center gap-2 px-2"
-        style={{ background: '#0f172a', borderBottom: '1px solid #1e293b' }}>
+        style={{ backgroundColor: '#0f172a', backgroundImage: 'linear-gradient(to right, #0f172a, #1e3a8a)' }}>
         <button onClick={() => setMenuHpTerbuka(true)} aria-label="Buka menu"
           className="w-10 h-10 flex items-center justify-center rounded-lg text-xl text-white active:bg-slate-800">
           ☰
