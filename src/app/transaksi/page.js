@@ -200,7 +200,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
         {/* Pemilik (nama) + Transaksi (lama sejak masuk, di pojok kanan) */}
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 font-bold text-[15px] text-gray-900 leading-tight">{nama}</div>
+            <div className="min-w-0 font-bold text-[18px] text-gray-900 leading-tight">{nama}</div>
             {badgeHari && <span className="shrink-0 whitespace-nowrap flex items-center">{badgeHari}</span>}
           </div>
           {alamat && <div className="text-xs text-gray-500 mt-0.5">📍 {alamat}</div>}
