@@ -414,6 +414,10 @@ const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
 const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
+// Berapa kali daftar kartu disusun berulang supaya terasa berputar tanpa ujung.
+// Daftar pendek diulang lebih banyak supaya swipe cepat pun tidak mentok.
+const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n) + 1)
+
 function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian }) {
   const [fokusMentah, setFokus] = useState(0)
   // Kategori terpilih. Kalau belum dipilih atau kategorinya kosong, pakai
@@ -428,7 +432,19 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   const refFokusId = useRef(null)
   const refRaf = useRef(0)
   const refBarNama = useRef(null)
-  const fokus = Math.max(0, Math.min(fokusMentah, daftar.length - 1))
+  const refDiam = useRef(0)
+  const refDisentuh = useRef(false)
+
+  // Kartu berputar: daftar disusun berulang beberapa kali ([A B C][A B C][A B C]).
+  // Begitu guliran berhenti di salinan pinggir, posisi dipindah diam-diam ke
+  // kartu yang sama di salinan tengah — isinya identik, jadi tidak terlihat
+  // melompat. Hasilnya: di bawah kartu terakhir langsung ada kartu pertama.
+  const n = daftar.length
+  const salinan = jumlahSalinanSlot(n)
+  const salinanTengah = Math.floor(salinan / 2)
+  const tampilan = Array.from({ length: n * salinan }, (_, g) => ({ trx: daftar[g % n].trx, g, salin: Math.floor(g / n) }))
+  const fokus = Math.max(0, Math.min(fokusMentah, tampilan.length - 1))
+  const fokusLogis = n ? fokus % n : 0
 
   // Posisi gulir saat kartu i sedang fokus: kartu menempel dekat atas, dengan
   // PEEK_SLOT px di atasnya untuk ujung kartu sebelumnya (sama dengan
@@ -456,10 +472,10 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     setFokus(Math.round(indeksPecahan(el, posisiIstirahat(el))))
   }, [])
 
-  const keKartu = useCallback((i, halus = true) => {
+  const keKartu = useCallback((g, halus = true) => {
     const el = refGulir.current
-    if (!el || !refKartu.current[i]) return
-    el.scrollTo({ top: posisiIstirahat(el)[i], behavior: halus ? 'smooth' : 'auto' })
+    if (!el || !refKartu.current[g]) return
+    el.scrollTo({ top: posisiIstirahat(el)[g], behavior: halus ? 'smooth' : 'auto' })
   }, [])
 
   // Gelap-terang & ukuran kartu dihitung terus-menerus dari seberapa jauh
@@ -473,10 +489,10 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     const f = indeksPecahan(el, posisiIstirahat(el))
     kartu.forEach((k, i) => {
       if (!k) return
-      const n = Math.abs(i - f)
-      const langkah1 = Math.min(n, 1)                      // fokus -> tetangga
-      const langkah2 = Math.max(0, Math.min(n - 1, 1))     // tetangga -> kartu ketiga
-      const tampil = Math.max(0, Math.min(1, 3 - n))
+      const jarak = Math.abs(i - f)
+      const langkah1 = Math.min(jarak, 1)                      // fokus -> tetangga
+      const langkah2 = Math.max(0, Math.min(jarak - 1, 1))     // tetangga -> kartu ketiga
+      const tampil = Math.max(0, Math.min(1, 3 - jarak))
       k.style.opacity = String(tampil)
       k.style.transform = `scale(${1 - 0.06 * langkah1 - 0.04 * langkah2})`
       k.style.pointerEvents = tampil < 0.05 ? 'none' : ''
@@ -485,19 +501,44 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     })
   }, [])
 
+  // Setelah guliran benar-benar berhenti (dan jari sudah lepas), pindahkan
+  // diam-diam ke salinan tengah kalau sedang berada di salinan pinggir.
+  const pusatkanUlang = () => {
+    const el = refGulir.current
+    if (!el || salinan === 1 || refDisentuh.current) return
+    const posisi = posisiIstirahat(el)
+    const g = Math.round(indeksPecahan(el, posisi))
+    if (Math.floor(g / n) === salinanTengah) return
+    const tujuan = salinanTengah * n + (g % n)
+    if (posisi[tujuan] === undefined) return
+    el.scrollTop += posisi[tujuan] - posisi[g]
+    // Perbarui gaya kartu saat itu juga (sebelum layar digambar ulang) supaya
+    // kartu di salinan tengah tidak sempat tampil kosong satu frame.
+    terapkanGaya()
+    ukurFokus()
+  }
+  const jadwalkanPusatkan = () => {
+    clearTimeout(refDiam.current)
+    refDiam.current = setTimeout(pusatkanUlang, 180)
+  }
+
   const saatGulir = () => {
     cancelAnimationFrame(refRaf.current)
     refRaf.current = requestAnimationFrame(() => { terapkanGaya(); ukurFokus() })
+    jadwalkanPusatkan()
   }
+  useEffect(() => () => clearTimeout(refDiam.current), [])
 
   // Saat isi daftar berubah (ganti kategori, data baru masuk), tetap fokus ke
   // kartu yang sama kalau masih ada; kalau tidak, kembali ke kartu pertama.
+  // Selalu mulai di salinan tengah.
   const kunciDaftar = daftar.map((d) => d.trx.id).join('|')
   useEffect(() => {
     const ids = kunciDaftar ? kunciDaftar.split('|') : []
-    refKartu.current.length = ids.length
+    const s = jumlahSalinanSlot(ids.length)
+    refKartu.current.length = ids.length * s
     const i = Math.max(0, ids.indexOf(refFokusId.current))
-    const raf = requestAnimationFrame(() => { keKartu(i, false); terapkanGaya(); ukurFokus() })
+    const raf = requestAnimationFrame(() => { keKartu(Math.floor(s / 2) * ids.length + i, false); terapkanGaya(); ukurFokus() })
     return () => cancelAnimationFrame(raf)
   }, [kunciDaftar, keKartu, ukurFokus, terapkanGaya])
 
@@ -511,20 +552,31 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     return () => ro.disconnect()
   }, [kunciDaftar, terapkanGaya])
 
-  useEffect(() => { refFokusId.current = daftar[fokus]?.trx.id ?? null })
+  useEffect(() => { refFokusId.current = tampilan[fokus]?.trx.id ?? null })
 
   // Semua nama tampil (turun ke beberapa baris). Hanya kalau kartunya sangat
   // banyak sampai area nama mentok batas tinggi, area itu bisa digulir — dan
   // otomatis bergeser supaya nama kartu yang sedang fokus tetap terlihat.
   useEffect(() => {
     const bar = refBarNama.current
-    const tombol = bar?.querySelector(`[data-pintasan="${fokus}"]`)
+    const tombol = bar?.querySelector(`[data-pintasan="${fokusLogis}"]`)
     if (!bar || !tombol || bar.scrollHeight <= bar.clientHeight) return
     bar.scrollTo({ top: tombol.offsetTop - bar.clientHeight / 2 + tombol.offsetHeight / 2, behavior: 'smooth' })
-  }, [fokus, kunciDaftar])
+  }, [fokusLogis, kunciDaftar])
 
-  const ketuk = (e, i, trx) => {
-    if (i !== fokus) { keKartu(i); return }
+  // Pintasan nama: lompat ke salinan kartu i yang paling dekat dari posisi
+  // sekarang (supaya gulirannya pendek).
+  const keKartuLogis = (i) => {
+    let terbaik = salinanTengah * n + i
+    for (let c = 0; c < salinan; c++) {
+      const g = c * n + i
+      if (Math.abs(g - fokus) < Math.abs(terbaik - fokus)) terbaik = g
+    }
+    keKartu(terbaik)
+  }
+
+  const ketuk = (e, g, trx) => {
+    if (g !== fokus) { keKartu(g); return }
     if (e.target.closest?.('button, a, input, select, textarea, label')) return
     onBukaRincian(trx)
   }
@@ -551,22 +603,26 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
         </div>
       )}
       <div className="relative flex-1 min-h-0">
-        {daftar.length === 0 ? (
+        {n === 0 ? (
           <div className="h-full flex items-center justify-center text-sm text-gray-400">Belum ada transaksi.</div>
         ) : (
           <div ref={refGulir} onScroll={saatGulir}
+            onTouchStart={() => { refDisentuh.current = true }}
+            onTouchEnd={() => { refDisentuh.current = false; jadwalkanPusatkan() }}
+            onTouchCancel={() => { refDisentuh.current = false; jadwalkanPusatkan() }}
             className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3"
             style={{ scrollPaddingTop: PEEK_SLOT }}>
             <div className="h-2" aria-hidden="true" />
-            {daftar.map(({ trx }, i) => {
+            {tampilan.map(({ trx, g, salin }) => {
               // Gaya opacity/transform diatur langsung oleh terapkanGaya() saat
               // digulir; nilai awal di sini tidak berubah antar-render.
               return (
-                <div key={trx.id} ref={(el) => { refKartu.current[i] = el }} data-slot-id={trx.id}
-                  onClick={(e) => ketuk(e, i, trx)}
+                <div key={`${salin}-${trx.id}`} ref={(el) => { refKartu.current[g] = el }}
+                  data-slot-id={trx.id} data-slot-tengah={salin === salinanTengah ? '1' : undefined}
+                  onClick={(e) => ketuk(e, g, trx)}
                   className="snap-start py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
                   <div className="relative bg-white rounded-xl shadow-md overflow-hidden">
-                    <div className={i === fokus ? '' : 'pointer-events-none'}>
+                    <div className={g === fokus ? '' : 'pointer-events-none'}>
                       <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} />
                     </div>
                     <div data-redup="" className="absolute inset-0 bg-slate-700 pointer-events-none" style={GAYA_AWAL_REDUP_SLOT} />
@@ -580,13 +636,13 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
       </div>
       {/* Pintasan: satu tombol nama pelanggan per kartu, urut sesuai kartu di
           tab ini. Ketuk untuk langsung lompat ke kartu itu. */}
-      {daftar.length > 1 && (
+      {n > 1 && (
         <div ref={refBarNama}
           className="relative shrink-0 flex flex-wrap gap-1.5 max-h-[40dvh] overflow-y-auto overscroll-contain no-scrollbar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]">
           {daftar.map(({ trx }, i) => {
-            const aktif = i === fokus
+            const aktif = i === fokusLogis
             return (
-              <button key={trx.id} type="button" data-pintasan={i} onClick={() => keKartu(i)}
+              <button key={trx.id} type="button" data-pintasan={i} onClick={() => keKartuLogis(i)}
                 aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}`}
                 className={`max-w-[160px] truncate h-7 px-2.5 rounded-full text-[12px] border transition-colors ${
                   aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
