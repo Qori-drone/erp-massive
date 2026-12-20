@@ -1,0 +1,623 @@
+'use client'
+
+// Popup edit per bagian untuk rincian kartu transaksi di HP (dibuka dari ikon
+// pensil/tambah di judul tiap bagian). Semua aksi tulis memakai
+// src/lib/aksiTransaksiHot.js supaya aturannya sama dengan halaman detail.
+
+import { useEffect, useState } from 'react'
+import { db } from '@/lib/firebase'
+import { doc, updateDoc, collection, getDocs, query, where } from 'firebase/firestore'
+import {
+  parseAngka, formatAngka, CATATAN_DONASI_DEFAULT,
+  labelTeknisi, cocokkanTeknisi, formPekerjaanKosong,
+  simpanPekerjaanHot, hapusPekerjaanHot,
+  migrasiPembayaran, hitungPembayaran, simpanPembayaranHot,
+  ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
+} from '@/lib/aksiTransaksiHot'
+
+const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
+const JENIS_UNIT_LIST = [
+  'HP Android', 'HP iPhone', 'Tablet',
+  'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain',
+]
+const SATUAN_PENGERJAAN_LIST = ['jam', 'hari', 'minggu', 'bulan']
+const VIA_BAYAR = ['Cash', 'e-Wallet Dana', 'e-Wallet ShopeePay', 'QRIS BRI', 'TF BCA', 'TF BRI', 'TF Seabank']
+const GARANSI_LIST = ['1 Minggu', '1 Bulan', '1 Tahun']
+const STATUS_WARNA = {
+  'Diterima': 'bg-blue-100 text-blue-700',
+  'Masih Proses': 'bg-yellow-100 text-yellow-700',
+  'Pending (Mitra)': 'bg-orange-100 text-orange-700',
+  'Pending (User)': 'bg-purple-100 text-purple-700',
+  'Selesai (Blm Diambil)': 'bg-green-100 text-green-700',
+  'Batal (Blm Diambil)': 'bg-red-100 text-red-600',
+  'Klaim Garansi': 'bg-purple-200 text-purple-800',
+}
+const capitalizeFirst = (str) => str.charAt(0).toUpperCase() + str.slice(1)
+const kelasDasar = 'border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white disabled:bg-gray-100 disabled:text-gray-400 min-w-0'
+const kelasInput = `${kelasDasar} w-full`
+
+// ---------- Kerangka popup ----------
+function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSimpan = 'bg-blue-600', menyimpan, children, bawahKiri }) {
+  return (
+    <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-end" onClick={menyimpan ? undefined : onTutup}>
+      <div className="w-full max-h-[92dvh] bg-white rounded-t-2xl shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="shrink-0 flex items-center justify-between px-4 pt-3 pb-2 border-b border-gray-100">
+          <h3 className="font-bold text-[15px] text-gray-900">{judul}</h3>
+          <button onClick={onTutup} disabled={menyimpan} aria-label="Tutup"
+            className="w-9 h-9 -mr-2 flex items-center justify-center text-gray-400 text-lg">✕</button>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 flex flex-col gap-3">
+          {children}
+        </div>
+        {onSimpan && (
+          <div className="shrink-0 flex gap-2 px-4 pt-2 pb-4 border-t border-gray-100">
+            {bawahKiri}
+            <button onClick={onTutup} disabled={menyimpan}
+              className="flex-1 h-11 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">Batal</button>
+            <button onClick={onSimpan} disabled={menyimpan}
+              className={`flex-1 h-11 rounded-lg text-white text-sm font-semibold disabled:opacity-60 ${warnaSimpan}`}>
+              {menyimpan ? 'Menyimpan…' : labelSimpan}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Isian({ label, catatan, children }) {
+  return (
+    <label className="block">
+      <span className="text-xs text-gray-500 mb-1 block">{label}{catatan && <span className="text-gray-400"> {catatan}</span>}</span>
+      {children}
+    </label>
+  )
+}
+
+// Jalankan simpan dengan penanda "Menyimpan…" & tangkap error supaya popup
+// tidak menggantung kalau koneksi bermasalah.
+function useSimpan() {
+  const [menyimpan, setMenyimpan] = useState(false)
+  const jalankan = async (fn) => {
+    if (menyimpan) return
+    setMenyimpan(true)
+    try {
+      await fn()
+    } catch (e) {
+      alert('Gagal menyimpan: ' + (e?.message || e))
+    } finally {
+      setMenyimpan(false)
+    }
+  }
+  return [menyimpan, jalankan]
+}
+
+// ---------- Pemilik ----------
+function PopupPemilik({ trx, onTutup }) {
+  const [f, setF] = useState(() => ({
+    sapaan: trx.sapaan || 'Kak',
+    noHp: trx.noHp || '',
+    alamat: trx.alamat || '',
+    kecamatan: trx.kecamatan || '',
+    kabupaten: trx.kabupaten || '',
+  }))
+  const [isLokal, setIsLokal] = useState(trx.kecamatan === 'Mranggen' && trx.kabupaten === 'Demak')
+  const [menyimpan, jalankan] = useSimpan()
+  const ubah = (k, kapital) => (e) => setF((x) => ({ ...x, [k]: kapital ? capitalizeFirst(e.target.value) : e.target.value }))
+
+  const simpan = () => jalankan(async () => {
+    if (!f.noHp.trim()) { alert('No WA wajib diisi.'); return }
+    await updateDoc(doc(db, 'transaksi', trx.id), {
+      sapaan: f.sapaan, noHp: f.noHp, alamat: f.alamat, kecamatan: f.kecamatan, kabupaten: f.kabupaten,
+    })
+    onTutup()
+  })
+
+  return (
+    <LembarEdit judul="Ubah Pemilik" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
+      <Isian label="Nama pelanggan" catatan="(tidak bisa diubah)">
+        <div className="flex gap-2">
+          <select value={f.sapaan} onChange={ubah('sapaan')} className={`${kelasDasar} w-24 shrink-0`}>
+            {SAPAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <input value={trx.namaPelanggan || ''} disabled className={kelasInput} />
+        </div>
+      </Isian>
+      <Isian label="No WA">
+        <input value={f.noHp} onChange={ubah('noHp')} inputMode="tel" placeholder="08xx" className={kelasInput} />
+      </Isian>
+      <Isian label="Alamat">
+        <input value={f.alamat} onChange={ubah('alamat', true)} placeholder="Nama jalan, RT/RW, dsb" className={kelasInput} />
+      </Isian>
+      <div className="grid grid-cols-2 gap-2">
+        <Isian label="Kecamatan">
+          <input value={f.kecamatan} onChange={ubah('kecamatan', true)} readOnly={isLokal}
+            className={`${kelasInput} ${isLokal ? 'bg-gray-100' : ''}`} />
+        </Isian>
+        <Isian label="Kabupaten">
+          <input value={f.kabupaten} onChange={ubah('kabupaten', true)} readOnly={isLokal}
+            className={`${kelasInput} ${isLokal ? 'bg-gray-100' : ''}`} />
+        </Isian>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-gray-600">
+        <input type="checkbox" checked={isLokal} className="w-4 h-4"
+          onChange={(e) => {
+            const lokal = e.target.checked
+            setIsLokal(lokal)
+            setF((x) => lokal ? { ...x, kecamatan: 'Mranggen', kabupaten: 'Demak' } : { ...x, kecamatan: '', kabupaten: '' })
+          }} />
+        Lokal Mranggen, Demak
+      </label>
+    </LembarEdit>
+  )
+}
+
+// ---------- Unit (termasuk status) ----------
+const pisahEstimasiPengerjaan = (str) => {
+  if (!str) return { angka: '', satuan: 'hari' }
+  const trimmed = str.trim()
+  const cocok = SATUAN_PENGERJAAN_LIST.find((s) => trimmed.toLowerCase().endsWith(s))
+  if (!cocok) return { angka: trimmed, satuan: 'hari' }
+  return { angka: trimmed.slice(0, trimmed.length - cocok.length).trim(), satuan: cocok }
+}
+
+// Pilihan status mengikuti tombol status di halaman detail (Mulai, Mitra, User,
+// Done, Cancel, Ulang Status). "Diambil" ada di bagian Pengambilan.
+const opsiStatus = (s) => {
+  const bisa = (arr) => arr.includes(s)
+  const o = [{ kunci: 'sekarang', status: s, label: s, sekarang: true }]
+  if (bisa(['Diterima', 'Klaim Garansi', 'Pending (Mitra)', 'Pending (User)'])) o.push({ kunci: 'proses', status: 'Masih Proses', label: 'Masih Proses' })
+  if (bisa(['Masih Proses', 'Pending (User)'])) o.push({ kunci: 'mitra', status: 'Pending (Mitra)', label: 'Pending (Mitra)' })
+  if (bisa(['Masih Proses', 'Pending (Mitra)'])) o.push({ kunci: 'user', status: 'Pending (User)', label: 'Pending (User)' })
+  if (bisa(['Masih Proses', 'Pending (Mitra)', 'Pending (User)'])) {
+    o.push({ kunci: 'done', status: 'Selesai (Blm Diambil)', label: 'Selesai (Blm Diambil)' })
+    o.push({ kunci: 'cancel', status: 'Batal (Blm Diambil)', label: 'Batal (Blm Diambil)' })
+  }
+  if (bisa(['Selesai (Blm Diambil)', 'Batal (Blm Diambil)'])) o.push({ kunci: 'ulang', status: 'Masih Proses', label: '↺ Buka lagi (Masih Proses)', ulang: true })
+  return o
+}
+
+function PopupUnit({ trx, onTutup }) {
+  const [f, setF] = useState(() => {
+    // Kalau kolom angka kosong tapi teks estimasinya ada (data lama), baca dari
+    // teks itu — supaya estimasi tidak ikut terhapus saat bagian Unit disimpan.
+    const est = trx.estimasiPengerjaanAngka
+      ? { angka: trx.estimasiPengerjaanAngka, satuan: trx.estimasiPengerjaanSatuan || 'hari' }
+      : trx.estimasiPengerjaan ? pisahEstimasiPengerjaan(trx.estimasiPengerjaan)
+      : { angka: '', satuan: trx.estimasiPengerjaanSatuan || 'hari' }
+    return {
+      jenisUnit: trx.jenisUnit || 'HP Android',
+      merk: trx.merk || '',
+      kerusakan: trx.kerusakan || '',
+      kelengkapan: trx.kelengkapan || '',
+      riwayatKerusakan: trx.riwayatKerusakan || '',
+      riwayatService: trx.riwayatService || '',
+      hasilPengecekan: trx.hasilPengecekan || '',
+      estimasiPengerjaanAngka: est.angka,
+      estimasiPengerjaanSatuan: est.satuan,
+      estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
+      estimasiBiayaMax: trx.estimasiBiayaMax || '',
+    }
+  })
+  const opsi = opsiStatus(trx.status)
+  const [pilihStatus, setPilihStatus] = useState('sekarang')
+  const [menyimpan, jalankan] = useSimpan()
+  const ubah = (k, kapital) => (e) => setF((x) => ({ ...x, [k]: kapital ? capitalizeFirst(e.target.value) : e.target.value }))
+
+  const simpan = () => jalankan(async () => {
+    if (!f.merk.trim()) { alert('Merk / tipe wajib diisi.'); return }
+    const estimasiPengerjaan = f.estimasiPengerjaanAngka ? `${f.estimasiPengerjaanAngka} ${f.estimasiPengerjaanSatuan}` : ''
+    const estimasiBiayaMin = Number(f.estimasiBiayaMin) || 0
+    const estimasiBiayaMax = Number(f.estimasiBiayaMax) || 0
+    await updateDoc(doc(db, 'transaksi', trx.id), {
+      jenisUnit: f.jenisUnit,
+      merk: f.merk,
+      kerusakan: f.kerusakan,
+      kelengkapan: f.kelengkapan || '',
+      riwayatKerusakan: f.riwayatKerusakan,
+      riwayatService: f.riwayatService,
+      hasilPengecekan: f.hasilPengecekan,
+      estimasiPengerjaan,
+      estimasiPengerjaanAngka: f.estimasiPengerjaanAngka,
+      estimasiPengerjaanSatuan: f.estimasiPengerjaanSatuan,
+      estimasiBiaya: estimasiBiayaMin,
+      estimasiBiayaMin,
+      estimasiBiayaMax,
+    })
+    const o = opsi.find((x) => x.kunci === pilihStatus)
+    if (o && !o.sekarang) {
+      if (o.ulang) await ulangStatusHot({ trx })
+      else {
+        const hasil = await ubahStatusHot({ trx, statusBaru: o.status })
+        if (!hasil.ok) { alert(hasil.pesan); return }
+      }
+    }
+    onTutup()
+  })
+
+  return (
+    <LembarEdit judul="Ubah Unit" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
+      <div>
+        <span className="text-xs text-gray-500 mb-1.5 block">Status unit</span>
+        <div className="flex flex-wrap gap-1.5">
+          {opsi.map((o) => {
+            const dipilih = pilihStatus === o.kunci
+            return (
+              <button key={o.kunci} type="button" onClick={() => setPilihStatus(o.kunci)} aria-pressed={dipilih}
+                className={`text-xs px-2.5 py-1.5 rounded-full font-medium border-2 ${
+                  o.ulang ? 'bg-gray-100 text-gray-700' : STATUS_WARNA[o.status] || 'bg-gray-100 text-gray-600'
+                } ${dipilih ? 'border-gray-800' : 'border-transparent'}`}>
+                {o.label}{o.sekarang ? ' · sekarang' : ''}
+              </button>
+            )
+          })}
+        </div>
+        {opsi.length === 1 && <p className="text-[11px] text-gray-400 mt-1">Tidak ada perubahan status yang tersedia dari status ini.</p>}
+      </div>
+      <Isian label="Jenis unit">
+        <select value={f.jenisUnit} onChange={ubah('jenisUnit')} className={kelasInput}>
+          {JENIS_UNIT_LIST.map((j) => <option key={j} value={j}>{j}</option>)}
+        </select>
+      </Isian>
+      <Isian label="Merk / tipe">
+        <input value={f.merk} onChange={ubah('merk', true)} placeholder="Samsung A52" className={kelasInput} />
+      </Isian>
+      <Isian label="Keluhan">
+        <textarea value={f.kerusakan} onChange={ubah('kerusakan', true)} rows={2} placeholder="LCD pecah" className={`${kelasInput} resize-none`} />
+      </Isian>
+      <Isian label="Kelengkapan">
+        <input value={f.kelengkapan} onChange={ubah('kelengkapan', true)} placeholder="Unit, charger, tas, casing..." className={kelasInput} />
+      </Isian>
+      <Isian label="Riwayat sebelum rusak">
+        <textarea value={f.riwayatKerusakan} onChange={ubah('riwayatKerusakan', true)} rows={2} placeholder="Habis jatuh, kena air..." className={`${kelasInput} resize-none`} />
+      </Isian>
+      <Isian label="Riwayat service">
+        <textarea value={f.riwayatService} onChange={ubah('riwayatService', true)} rows={2} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
+      </Isian>
+      <Isian label="Hasil pengecekan">
+        <textarea value={f.hasilPengecekan} onChange={ubah('hasilPengecekan', true)} rows={2} placeholder="LCD masih hidup..." className={`${kelasInput} resize-none`} />
+      </Isian>
+      <Isian label="Estimasi lama pengerjaan">
+        <div className="flex gap-2">
+          <input value={f.estimasiPengerjaanAngka} onChange={ubah('estimasiPengerjaanAngka')} placeholder="1-2" className={`${kelasDasar} w-24 shrink-0`} />
+          <select value={f.estimasiPengerjaanSatuan} onChange={ubah('estimasiPengerjaanSatuan')} className={kelasInput}>
+            {SATUAN_PENGERJAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+      </Isian>
+      <Isian label="Estimasi biaya (Rp)">
+        <div className="flex gap-2 items-center">
+          <input value={formatAngka(f.estimasiBiayaMin)} inputMode="numeric" placeholder="200.000"
+            onChange={(e) => setF((x) => ({ ...x, estimasiBiayaMin: parseAngka(e.target.value) }))} className={kelasInput} />
+          <span className="text-gray-400 text-xs shrink-0">-</span>
+          <input value={formatAngka(f.estimasiBiayaMax)} inputMode="numeric" placeholder="300.000"
+            onChange={(e) => setF((x) => ({ ...x, estimasiBiayaMax: parseAngka(e.target.value) }))} className={kelasInput} />
+        </div>
+      </Isian>
+    </LembarEdit>
+  )
+}
+
+// ---------- Pekerjaan (tambah / ubah / hapus satu item) ----------
+function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah }) {
+  const karyawanAktif = daftarKaryawan.filter((k) => k.statusAktif)
+  const [daftarKategori, setDaftarKategori] = useState(null)
+  const [f, setF] = useState(() => pekerjaanLama ? {
+    teknisi: cocokkanTeknisi(pekerjaanLama.teknisi || '', karyawanAktif),
+    kategori: pekerjaanLama.kategori || '',
+    subKategori: pekerjaanLama.subKategori || '',
+    rincian: pekerjaanLama.rincian || '',
+    garansi: pekerjaanLama.garansi || '',
+    tanggalSelesai: pekerjaanLama.tanggalSelesai || '',
+    modalTF: pekerjaanLama.modalTF?.toString() || '',
+    tanggalTF: pekerjaanLama.tanggalTF || '',
+    modalCash: pekerjaanLama.modalCash?.toString() || '',
+    biayaDeal: pekerjaanLama.biayaDeal?.toString() || '',
+  } : {
+    ...formPekerjaanKosong,
+    teknisi: karyawanAktif[0] ? labelTeknisi(karyawanAktif[0]) : '',
+  })
+  const [menyimpan, jalankan] = useSimpan()
+
+  // Kategori eksekusi sesuai jenis unit — dibaca sekali saat popup dibuka.
+  useEffect(() => {
+    let batal = false
+    getDocs(query(collection(db, 'kategoriEksekusi'), where('jenisUnit', '==', trx.jenisUnit || ''))).then((snap) => {
+      if (batal) return
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      setDaftarKategori(list)
+      setF((x) => x.kategori ? x : { ...x, kategori: [...new Set(list.map((k) => k.kategori))][0] || '' })
+    }).catch(() => { if (!batal) setDaftarKategori([]) })
+    return () => { batal = true }
+  }, [trx.jenisUnit])
+
+  const kategoriList = [...new Set((daftarKategori || []).map((k) => k.kategori))]
+  if (f.kategori && !kategoriList.includes(f.kategori)) kategoriList.unshift(f.kategori)
+  const subKategoriList = (daftarKategori || [])
+    .filter((k) => k.kategori === f.kategori)
+    .sort((a, b) => (a.subKategori || '').localeCompare(b.subKategori || '', 'id'))
+  const teknisiList = [...karyawanAktif].sort((a, b) => labelTeknisi(a).localeCompare(labelTeknisi(b), 'id'))
+  const modalTF = Number(parseAngka(f.modalTF || '0')) || 0
+  const modalCash = Number(parseAngka(f.modalCash || '0')) || 0
+  const biayaDeal = Number(parseAngka(f.biayaDeal || '0')) || 0
+  const margin = biayaDeal - modalTF - modalCash
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const setAngka = (k) => (e) => setF((x) => ({ ...x, [k]: parseAngka(e.target.value) }))
+
+  const simpan = () => jalankan(async () => {
+    const ok = await simpanPekerjaanHot({ trx, pekerjaanLama, form: f })
+    if (!ok) { alert('Teknisi dan kategori wajib diisi.'); return }
+    onBerubah()
+    onTutup()
+  })
+  const hapus = () => jalankan(async () => {
+    if (!window.confirm('Hapus item pekerjaan ini?')) return
+    await hapusPekerjaanHot({ trx, pekerjaan: pekerjaanLama })
+    onBerubah()
+    onTutup()
+  })
+
+  return (
+    <LembarEdit judul={pekerjaanLama ? 'Ubah Pekerjaan' : 'Tambah Pekerjaan'} onTutup={onTutup} onSimpan={simpan}
+      labelSimpan={pekerjaanLama ? 'Simpan' : 'Tambah'} menyimpan={menyimpan}
+      bawahKiri={pekerjaanLama && (
+        <button onClick={hapus} disabled={menyimpan} aria-label="Hapus pekerjaan"
+          className="h-11 px-3 rounded-lg bg-red-50 text-red-600 text-sm font-medium">🗑 Hapus</button>
+      )}>
+      <Isian label="Teknisi">
+        <select value={f.teknisi} onChange={set('teknisi')} className={kelasInput}>
+          {f.teknisi && !karyawanAktif.some((k) => labelTeknisi(k) === f.teknisi) && (
+            <option value={f.teknisi}>{f.teknisi} (tidak cocok data karyawan)</option>
+          )}
+          {!f.teknisi && <option value="">-- Pilih --</option>}
+          {teknisiList.map((k) => <option key={k.id} value={labelTeknisi(k)}>{labelTeknisi(k)}</option>)}
+        </select>
+      </Isian>
+      <div className="grid grid-cols-2 gap-2">
+        <Isian label="Kategori">
+          <select value={f.kategori} onChange={(e) => setF((x) => ({ ...x, kategori: e.target.value, subKategori: '' }))} className={kelasInput}>
+            {daftarKategori === null && <option value={f.kategori}>Memuat…</option>}
+            {daftarKategori !== null && kategoriList.length === 0 && <option value="">-- Kosong --</option>}
+            {kategoriList.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+        </Isian>
+        <Isian label="Sub kategori">
+          <select value={f.subKategori} onChange={set('subKategori')} className={kelasInput}>
+            <option value="">-- Pilih --</option>
+            {f.subKategori && !subKategoriList.some((k) => k.subKategori === f.subKategori) && (
+              <option value={f.subKategori}>{f.subKategori}</option>
+            )}
+            {subKategoriList.map((k) => <option key={k.id} value={k.subKategori}>{k.subKategori}</option>)}
+          </select>
+        </Isian>
+      </div>
+      <Isian label="Keterangan">
+        <input value={f.rincian} onChange={set('rincian')} placeholder="LCD ORI, part baru, dll" className={kelasInput} />
+      </Isian>
+      <div className="grid grid-cols-2 gap-2">
+        <Isian label="Garansi">
+          <select value={f.garansi} onChange={set('garansi')} className={kelasInput}>
+            <option value="">Tidak ada</option>
+            {GARANSI_LIST.map((g) => <option key={g} value={g}>{g}</option>)}
+            {f.garansi && !GARANSI_LIST.includes(f.garansi) && <option value={f.garansi}>{f.garansi}</option>}
+          </select>
+        </Isian>
+        <Isian label="Tgl selesai" catatan="(opsional)">
+          <input type="date" value={f.tanggalSelesai} onChange={set('tanggalSelesai')} className={kelasInput} />
+        </Isian>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Isian label="Modal TF">
+          <input value={formatAngka(f.modalTF)} onChange={setAngka('modalTF')} inputMode="numeric" placeholder="0" className={kelasInput} />
+        </Isian>
+        <Isian label="Modal cash">
+          <input value={formatAngka(f.modalCash)} onChange={setAngka('modalCash')} inputMode="numeric" placeholder="0" className={kelasInput} />
+        </Isian>
+        <Isian label="Biaya deal">
+          <input value={formatAngka(f.biayaDeal)} onChange={setAngka('biayaDeal')} inputMode="numeric" placeholder="0" className={kelasInput} />
+        </Isian>
+      </div>
+      {modalTF > 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+          <Isian label="Tanggal TF dari pusat">
+            <input type="date" value={f.tanggalTF} onChange={set('tanggalTF')} className={kelasInput} />
+          </Isian>
+        </div>
+      )}
+      {biayaDeal > 0 && (
+        <div className={`rounded-lg px-3 py-2 text-sm flex justify-between items-center ${margin >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+          <span className="text-gray-500">Margin</span>
+          <span className={`font-bold ${margin >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatRp(margin)}</span>
+        </div>
+      )}
+    </LembarEdit>
+  )
+}
+
+// ---------- Payment ----------
+function PopupPembayaran({ trx, pekerjaan, onTutup }) {
+  const [p, setP] = useState(() => migrasiPembayaran(trx))
+  const [menyimpan, jalankan] = useSimpan()
+  const totalBiaya = pekerjaan.reduce((s, x) => s + (x.biayaDeal || 0), 0)
+  const { totalBayar, biayaAkhir, sisaBayar, kelebihanBayar } = hitungPembayaran(p, totalBiaya)
+  const ubahSlot = (i, k, v) => setP((x) => {
+    const slot = [...x.slot]
+    slot[i] = { ...slot[i], [k]: v }
+    return { ...x, slot }
+  })
+
+  const simpan = () => jalankan(async () => {
+    await simpanPembayaranHot({ trx, pembayaran: p, totalBiaya })
+    onTutup()
+  })
+
+  return (
+    <LembarEdit judul="Ubah Payment" onTutup={onTutup} onSimpan={simpan} warnaSimpan="bg-green-600" menyimpan={menyimpan}>
+      <div className="flex justify-between text-sm">
+        <span className="text-gray-500">Total biaya pekerjaan</span>
+        <span className="font-semibold">{formatRp(totalBiaya)}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Isian label="Diskon / voucher">
+          <input value={formatAngka(p.diskon)} onChange={(e) => setP((x) => ({ ...x, diskon: parseAngka(e.target.value) }))}
+            inputMode="numeric" placeholder="0" className={kelasInput} />
+        </Isian>
+        <Isian label="Alasan diskon">
+          <input value={p.alasanDiskon} onChange={(e) => setP((x) => ({ ...x, alasanDiskon: e.target.value }))}
+            placeholder="Voucher promo" className={kelasInput} />
+        </Isian>
+      </div>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex justify-between items-center">
+        <span className="text-sm font-semibold text-blue-800">Biaya akhir</span>
+        <span className="font-bold text-blue-800">{formatRp(biayaAkhir)}</span>
+      </div>
+      {p.slot.map((s, i) => (
+        <div key={i} className="rounded-lg border border-gray-200 p-2.5 flex flex-col gap-2">
+          <span className="text-xs font-semibold text-gray-500">Payment {i + 1}</span>
+          <div className="grid grid-cols-2 gap-2">
+            <Isian label="Nominal">
+              <input value={formatAngka(s.nominal)} onChange={(e) => ubahSlot(i, 'nominal', parseAngka(e.target.value))}
+                inputMode="numeric" placeholder="0" className={kelasInput} />
+            </Isian>
+            <Isian label="Via">
+              <select value={s.via} onChange={(e) => ubahSlot(i, 'via', e.target.value)} className={kelasInput}>
+                <option value="">-- Pilih --</option>
+                {VIA_BAYAR.map((v) => <option key={v} value={v}>{v}</option>)}
+                {s.via && !VIA_BAYAR.includes(s.via) && <option value={s.via}>{s.via}</option>}
+              </select>
+            </Isian>
+          </div>
+          <Isian label="Tgl bayar">
+            <input type="date" value={s.tanggal} onChange={(e) => ubahSlot(i, 'tanggal', e.target.value)} className={kelasInput} />
+          </Isian>
+        </div>
+      ))}
+      <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex flex-col gap-1">
+        <div className="flex justify-between">
+          <span className="text-gray-500">Total dibayar</span>
+          <span className="font-medium">{formatRp(totalBayar)}</span>
+        </div>
+        <div className="flex justify-between border-t border-gray-200 pt-1 font-bold">
+          <span>{kelebihanBayar > 0 ? 'Lebih bayar' : 'Sisa'}</span>
+          <span className={sisaBayar <= 0 ? 'text-green-600' : 'text-red-500'}>
+            {kelebihanBayar > 0 ? formatRp(kelebihanBayar) : sisaBayar === 0 ? 'LUNAS' : formatRp(sisaBayar)}
+          </span>
+        </div>
+      </div>
+      {kelebihanBayar > 0 && (
+        <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-3 flex flex-col gap-2">
+          <div className="flex justify-between items-center text-xs">
+            <span className="text-yellow-800 font-medium">Kembalian yang didonasikan</span>
+            <span className="font-bold text-yellow-800">{formatRp(kelebihanBayar)}</span>
+          </div>
+          <label className="text-xs text-gray-600 flex items-start gap-1.5">
+            <input type="checkbox" className="mt-0.5" checked={!!p.pakaiCatatanDefault}
+              onChange={(e) => setP((x) => ({ ...x, pakaiCatatanDefault: e.target.checked, bonusAlasan: e.target.checked ? '' : x.bonusAlasan }))} />
+            Pakai catatan default: &quot;{CATATAN_DONASI_DEFAULT}&quot;
+          </label>
+          {!p.pakaiCatatanDefault && (
+            <input value={p.bonusAlasan || ''} onChange={(e) => setP((x) => ({ ...x, bonusAlasan: e.target.value }))}
+              placeholder="Uang kembalian diikhlaskan" className={kelasInput} />
+          )}
+        </div>
+      )}
+    </LembarEdit>
+  )
+}
+
+// ---------- Pengambilan ----------
+function PopupPengambilan({ trx, pekerjaan, onTutup }) {
+  const [menyimpan, jalankan] = useSimpan()
+  const bisaDiambil = ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].includes(trx.status)
+  const totalBiaya = pekerjaan.reduce((s, x) => s + (x.biayaDeal || 0), 0)
+  const { totalBayar, biayaAkhir, sisaBayar } = hitungPembayaran(migrasiPembayaran(trx), totalBiaya)
+
+  const simpan = () => jalankan(async () => {
+    const statusBaru = trx.status === 'Batal (Blm Diambil)' ? 'Batal' : 'Selesai'
+    const hasil = await ubahStatusHot({ trx, statusBaru })
+    if (!hasil.ok) { alert(hasil.pesan); return }
+    onTutup()
+  })
+
+  if (!bisaDiambil) {
+    return (
+      <LembarEdit judul="Pengambilan" onTutup={onTutup}>
+        <p className="text-sm text-gray-600 leading-relaxed">
+          Unit belum bisa ditandai diambil. Ubah dulu status unit ke <b>Selesai (Blm Diambil)</b> atau{' '}
+          <b>Batal (Blm Diambil)</b> lewat pensil di bagian <b>Unit</b>.
+        </p>
+        <button onClick={onTutup} className="h-11 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium mb-1">Tutup</button>
+      </LembarEdit>
+    )
+  }
+
+  return (
+    <LembarEdit judul="Tandai Sudah Diambil" onTutup={onTutup} onSimpan={simpan} labelSimpan="📦 Ya, sudah diambil"
+      warnaSimpan="bg-green-600" menyimpan={menyimpan}>
+      <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex flex-col gap-1">
+        <div className="flex justify-between"><span className="text-gray-500">Biaya akhir</span><span className="font-medium">{formatRp(biayaAkhir)}</span></div>
+        <div className="flex justify-between"><span className="text-gray-500">Sudah dibayar</span><span className="font-medium">{formatRp(totalBayar)}</span></div>
+        <div className="flex justify-between border-t border-gray-200 pt-1 font-bold">
+          <span>Sisa</span>
+          <span className={sisaBayar <= 0 ? 'text-green-600' : 'text-red-500'}>{sisaBayar <= 0 ? 'LUNAS' : formatRp(sisaBayar)}</span>
+        </div>
+      </div>
+      {sisaBayar > 0 && (
+        <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">
+          Pembayaran belum lunas. Catat dulu pembayarannya lewat pensil di bagian Payment kalau pelanggan sudah membayar.
+        </p>
+      )}
+      <p className="text-sm text-gray-600 leading-relaxed">
+        Unit akan ditandai diambil <b>hari ini</b> dengan status akhir <b>{trx.status === 'Batal (Blm Diambil)' ? 'Batal' : 'Selesai'}</b>.
+        Transaksi dipindah ke arsip, tercatat di Margin Toko, dan hilang dari daftar Transaksi Service.
+      </p>
+    </LembarEdit>
+  )
+}
+
+// ---------- WA Nota Tinggal ----------
+function PopupWA({ trx, onTutup }) {
+  const { pesan, noHp } = buatPesanNotaTinggal(trx)
+  const link = `https://wa.me/${noHp}?text=${encodeURIComponent(pesan)}`
+  const [labelSalin, setLabelSalin] = useState('')
+  const salin = async () => {
+    try {
+      await navigator.clipboard.writeText(link)
+      setLabelSalin('Tersalin!')
+      setTimeout(() => setLabelSalin(''), 1500)
+    } catch {
+      alert('Gagal menyalin link.')
+    }
+  }
+  return (
+    <LembarEdit judul={`Nota Tinggal · ${noHp || '-'}`} onTutup={onTutup}>
+      <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-[13px] whitespace-pre-wrap font-mono leading-relaxed break-words">
+        {pesan}
+      </div>
+      <div className="flex gap-2 pb-1">
+        <a href={link} target="_blank" rel="noopener noreferrer" onClick={onTutup}
+          className="flex-1 h-11 rounded-lg bg-green-500 text-white text-sm font-semibold flex items-center justify-center">📤 Buka WhatsApp</a>
+        <button onClick={salin} className="flex-1 h-11 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">🔗 {labelSalin || 'Salin link'}</button>
+      </div>
+    </LembarEdit>
+  )
+}
+
+// ---------- Pemilih popup ----------
+// edit = { jenis: 'pemilik' | 'unit' | 'pekerjaan' | 'pembayaran' | 'pengambilan' | 'wa', pekerjaanId? }
+export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah }) {
+  const pekerjaan = ringkasan?.pekerjaan || []
+  if (edit.jenis === 'pemilik') return <PopupPemilik trx={trx} onTutup={onTutup} />
+  if (edit.jenis === 'unit') return <PopupUnit trx={trx} onTutup={onTutup} />
+  if (edit.jenis === 'pekerjaan') {
+    const lama = edit.pekerjaanId ? pekerjaan.find((x) => x.id === edit.pekerjaanId) : null
+    if (edit.pekerjaanId && !lama) return null
+    return <PopupPekerjaan trx={trx} pekerjaanLama={lama} daftarKaryawan={daftarKaryawan}
+      onTutup={onTutup} onBerubah={onPekerjaanBerubah} />
+  }
+  if (edit.jenis === 'pembayaran') return <PopupPembayaran trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
+  if (edit.jenis === 'pengambilan') return <PopupPengambilan trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
+  if (edit.jenis === 'wa') return <PopupWA trx={trx} onTutup={onTutup} />
+  return null
+}

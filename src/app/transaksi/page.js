@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import EditBagianHp from './_hp/EditBagianHp'
+import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
 import {
   collection,
@@ -156,20 +158,40 @@ function BarisHp({ label, children }) {
     </div>
   )
 }
-// Satu bagian di rincian kartu HP (judul kecil + isinya).
-function BagianHp({ judul, children }) {
+// Satu bagian di rincian kartu HP (judul kecil + isinya). `aksi` = tombol
+// kecil di kanan judul (pensil / tambah) — hanya tampil di pop up rincian.
+function BagianHp({ judul, aksi, children }) {
   return (
     <div className="border-t border-gray-200 pt-2 first:border-t-0 first:pt-0 flex flex-col gap-1">
-      <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">{judul}</div>
+      <div className="flex items-center justify-between gap-2 min-h-[20px]">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">{judul}</div>
+        {aksi}
+      </div>
       {children}
     </div>
+  )
+}
+
+function TombolIkonHp({ jenis, label, onClick, kecil }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label}
+      className={`${kecil ? 'w-7 h-7 -my-1' : 'w-9 h-9 -my-2'} -mr-1.5 shrink-0 flex items-center justify-center rounded-full text-blue-600 active:bg-blue-50`}>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className={kecil ? 'w-3.5 h-3.5' : 'w-4 h-4'} aria-hidden="true">
+        {jenis === 'tambah'
+          ? <path d="M10 4v12M4 10h12" strokeLinecap="round" />
+          : <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5zM11.5 5.5l3 3" strokeLinecap="round" strokeLinejoin="round" />}
+      </svg>
+    </button>
   )
 }
 
 // Isi kartu transaksi khusus HP — ringkasan (tertutup) atau rincian (setelah
 // kartu diketuk). Susunan bagian: Transaksi, Pemilik, Unit, Pekerjaan,
 // Payment, Pengambilan.
-function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
+function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi, onEditBagian }) {
+  const pensil = (jenis, label) => onEditBagian && (
+    <TombolIkonHp jenis="pensil" label={label} onClick={() => onEditBagian(jenis)} />
+  )
   const hari = hariSejakMasuk(trx.tanggalMasuk)
   const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
   const alamat = [trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')
@@ -269,12 +291,12 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
         <BarisHp label="Kode service">{trx.kodeService || '-'}</BarisHp>
         <BarisHp label="Penginput">{trx.karyawan || '-'}</BarisHp>
       </BagianHp>
-      <BagianHp judul="Pemilik">
+      <BagianHp judul="Pemilik" aksi={pensil('pemilik', 'Ubah pemilik')}>
         <BarisHp label="Nama"><b className="text-gray-900">{nama}</b></BarisHp>
         <BarisHp label="Alamat">{alamat || '-'}</BarisHp>
         <BarisHp label="No HP">{trx.noHp ? <a href={`tel:${trx.noHp}`} className="text-blue-600">{trx.noHp}</a> : '-'}</BarisHp>
       </BagianHp>
-      <BagianHp judul="Unit">
+      <BagianHp judul="Unit" aksi={pensil('unit', 'Ubah unit & status')}>
         <BarisHp label="Merk / tipe"><b className="text-gray-900">{trx.merk || '-'}</b></BarisHp>
         <BarisHp label="Keluhan">{trx.kerusakan || '-'}</BarisHp>
         <BarisHp label="Kelengkapan">{trx.kelengkapan || '-'}</BarisHp>
@@ -286,7 +308,10 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
         <BarisHp label="Estimasi lama">{trx.estimasiPengerjaan || '-'}</BarisHp>
         <BarisHp label="Estimasi biaya">{formatEstimasiBiaya(trx) || '-'}</BarisHp>
       </BagianHp>
-      <BagianHp judul={`Pekerjaan${pekerjaan.length ? ` (${pekerjaan.length})` : ''}`}>
+      <BagianHp judul={`Pekerjaan${pekerjaan.length ? ` (${pekerjaan.length})` : ''}`}
+        aksi={onEditBagian && ringkasan && (
+          <TombolIkonHp jenis="tambah" label="Tambah pekerjaan" onClick={() => onEditBagian('pekerjaan')} />
+        )}>
         {!ringkasan ? (
           <span className="text-xs text-gray-400">Memuat pekerjaan…</span>
         ) : pekerjaan.length === 0 ? (
@@ -295,9 +320,14 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
           <>
             {pekerjaan.map((p, i) => (
               <div key={p.id} className="bg-gray-50 rounded-md px-2.5 py-2 flex flex-col gap-0.5">
-                <div className="flex justify-between gap-2 text-xs font-semibold text-gray-900">
+                <div className="flex justify-between items-center gap-2 text-xs font-semibold text-gray-900">
                   <span>{i + 1}. {p.subKategori || p.kategori || 'Pekerjaan'}</span>
-                  <span className="shrink-0">{formatRp(p.biayaDeal)}</span>
+                  <span className="shrink-0 flex items-center gap-1">
+                    {formatRp(p.biayaDeal)}
+                    {onEditBagian && (
+                      <TombolIkonHp kecil jenis="pensil" label={`Ubah pekerjaan ${i + 1}`} onClick={() => onEditBagian('pekerjaan', p)} />
+                    )}
+                  </span>
                 </div>
                 <BarisHp label="Tgl selesai">{p.tanggalSelesai ? tglIndo(p.tanggalSelesai) : 'Belum selesai'}</BarisHp>
                 <BarisHp label="Garansi">{p.garansi || '-'}</BarisHp>
@@ -312,7 +342,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
           </>
         )}
       </BagianHp>
-      <BagianHp judul="Payment">
+      <BagianHp judul="Payment" aksi={pensil('pembayaran', 'Ubah payment')}>
         <div className="flex justify-between text-xs font-semibold text-gray-900">
           <span>Total payment</span><span>{formatRp(totalBayar)}</span>
         </div>
@@ -324,7 +354,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
           </BarisHp>
         ))}
       </BagianHp>
-      <BagianHp judul="Pengambilan">
+      <BagianHp judul="Pengambilan" aksi={pensil('pengambilan', 'Tandai diambil')}>
         <BarisHp label="Status">
           {sudahDiambil
             ? <span className="text-green-700 font-medium">✅ Sudah diambil · {tglIndo(trx.tanggalDiambil)}</span>
@@ -336,6 +366,14 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
             : `Belum berjalan — garansi terlama ${garansi.label}, dihitung sejak diambil`}
         </BarisHp>
       </BagianHp>
+      {onEditBagian && STATUS_NOTA_TINGGAL.includes(trx.status) && (
+        <button type="button" onClick={() => onEditBagian('wa')}
+          className="border-t border-gray-200 pt-2 -mb-1 text-left">
+          <span className="flex items-center justify-center gap-1.5 h-10 rounded-lg bg-green-50 text-green-700 text-sm font-medium">
+            📋 Kirim Nota Tinggal via WA
+          </span>
+        </button>
+      )}
       {tombolAksi}
     </div>
   )
@@ -564,7 +602,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
 }
 
 // HP: pop up rincian satu kartu (dibuka dengan mengetuk kartu yang sedang fokus).
-function PopupRincianHp({ trx, ringkasan, onTutup, onEditInfo, onEditEksekusi }) {
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditInfo, onEditEksekusi, onEditBagian }) {
   return (
     <div className="md:hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-3 py-6"
       onClick={onTutup}>
@@ -576,7 +614,8 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditInfo, onEditEksekusi })
             ✕
           </button>
         </div>
-        <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditInfo={onEditInfo} onEditEksekusi={onEditEksekusi} />
+        <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditInfo={onEditInfo} onEditEksekusi={onEditEksekusi}
+          onEditBagian={onEditBagian} />
       </div>
     </div>
   )
@@ -734,7 +773,12 @@ export default function Transaksi() {
   const [showForm, setShowForm] = useState(false)
   // Di HP tombol "+" dan lup ada di bar atas (layout) — keduanya mengirim event.
   const [cariHpTerbuka, setCariHpTerbuka] = useState(false)
-  const [rincianHpId, setRincianHpId] = useState(null)
+  // Pop up rincian HP: { id, filter } — diikat ke filter saat dibuka, supaya
+  // kalau kartunya keluar dari daftar (mis. ditandai Selesai) lalu muncul lagi
+  // di filter lain, pop up-nya tidak ikut terbuka sendiri.
+  const [rincianHp, setRincianHp] = useState(null)
+  // Popup edit per bagian di rincian HP: { jenis, trxId, pekerjaanId? }
+  const [editBagianHp, setEditBagianHp] = useState(null)
   useEffect(() => {
     const buka = () => setShowForm(true)
     const bukaCari = () => setCariHpTerbuka(true)
@@ -906,6 +950,14 @@ export default function Transaksi() {
     })
     return () => { batal = true }
   }, [daftarTransaksi, filterStatus])
+
+  // HP: setelah pekerjaan ditambah/diubah/dihapus lewat popup edit, baca ulang
+  // pekerjaan transaksi itu saja supaya kartu & rincian ikut terbarui.
+  const muatUlangPekerjaanHp = async (trxId) => {
+    const snap = await getDocs(collection(db, 'transaksi', trxId, 'pekerjaan'))
+    const r = hitungRingkasan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+    setRingkasanPekerjaan((prev) => ({ ...prev, [trxId]: r }))
+  }
 
   // Untuk mode arsip: ambil pekerjaan HANYA saat kartunya di-expand ("Lihat
   // Rincian" diklik), bukan untuk semua kartu di daftar sekaligus.
@@ -1357,7 +1409,9 @@ export default function Transaksi() {
   const tombolKelompokHp = kelompokAktifHp
     ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
-  const trxRincianHp = rincianHpId ? daftarTransaksi.find((t) => t.id === rincianHpId) : null
+  const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
+    ? daftarTransaksi.find((t) => t.id === rincianHp.id) : null
+  const trxEditBagianHp = editBagianHp && trxRincianHp?.id === editBagianHp.trxId ? trxRincianHp : null
 
   const renderKartu = (trx) => {
           const ringkasan = ringkasanPekerjaan[trx.id]
@@ -1874,14 +1928,22 @@ export default function Transaksi() {
 
       {/* HP: kartu model mesin slot + pop up rincian */}
       <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp} ringkasanPekerjaan={ringkasanPekerjaan}
-        onBukaRincian={(trx) => setRincianHpId(trx.id)}
+        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus })}
         onEditInfo={mulaiEditTrx}
         onEditEksekusi={(trx) => { window.location.href = `/transaksi/${trx.id}` }} />
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp} ringkasan={ringkasanPekerjaan[trxRincianHp.id]}
-          onTutup={() => setRincianHpId(null)}
-          onEditInfo={() => { setRincianHpId(null); mulaiEditTrx(trxRincianHp) }}
-          onEditEksekusi={() => { window.location.href = `/transaksi/${trxRincianHp.id}` }} />
+          onTutup={() => setRincianHp(null)}
+          onEditInfo={() => { setRincianHp(null); mulaiEditTrx(trxRincianHp) }}
+          onEditEksekusi={() => { window.location.href = `/transaksi/${trxRincianHp.id}` }}
+          onEditBagian={(jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })} />
+      )}
+      {trxEditBagianHp && (
+        <EditBagianHp key={`${editBagianHp.jenis}-${editBagianHp.trxId}-${editBagianHp.pekerjaanId || ''}`}
+          edit={editBagianHp} trx={trxEditBagianHp} ringkasan={ringkasanPekerjaan[trxEditBagianHp.id]}
+          daftarKaryawan={daftarKaryawan}
+          onTutup={() => setEditBagianHp(null)}
+          onPekerjaanBerubah={() => muatUlangPekerjaanHp(trxEditBagianHp.id)} />
       )}
 
       {/* Daftar Transaksi — lebar kartu pakem 370px, jumlah kolom menyesuaikan lebar layar.
