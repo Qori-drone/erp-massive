@@ -389,7 +389,6 @@ const formatLamaHari = (totalHari) => {
 // kartu, swipe cepat bisa meluncur jauh. Ada tombol naik/turun dan tombol
 // kategori berjejer di atas — tombol yang aktif menyaring kartu, jadi hanya
 // kartu dari kategori itu yang tampil.
-const LABEL_TOMBOL_KELOMPOK = ['Diterima', 'Masih Proses', 'Pending']
 
 function PanahHp({ arah }) {
   return (
@@ -1306,16 +1305,20 @@ export default function Transaksi() {
     pengamatBagianAtas.current = ro
   }, [])
 
-  // HP: urutan kartu untuk tampilan slot (Aktif = gabungan semua kelompok).
-  const daftarSlotHp = filterStatus === 'Aktif'
-    ? kelompokAktif.flatMap((grup, gi) => grup.map((trx) => ({ trx, grup: gi })))
+  // HP: kartu untuk tampilan slot. Mode Aktif di HP hanya punya 2 tombol
+  // kategori — Masih Proses (kartu Diterima ikut di sini, tampil paling depan
+  // seperti urutan desktop) dan Pending.
+  const kelompokAktifHp = filterStatus === 'Aktif'
+    ? [
+        { label: 'Masih Proses', warna: WARNA_KELOMPOK_AKTIF[1], isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
+        { label: 'Pending', warna: WARNA_KELOMPOK_AKTIF[2], isi: kelompokAktif[2] },
+      ]
+    : null
+  const daftarSlotHp = kelompokAktifHp
+    ? kelompokAktifHp.flatMap((k, gi) => k.isi.map((trx) => ({ trx, grup: gi })))
     : filtered.map((trx) => ({ trx, grup: null }))
-  const tombolKelompokHp = filterStatus === 'Aktif'
-    ? kelompokAktif.map((grup, gi) => ({
-        label: LABEL_TOMBOL_KELOMPOK[gi],
-        warna: WARNA_KELOMPOK_AKTIF[gi],
-        jumlah: grup.length,
-      }))
+  const tombolKelompokHp = kelompokAktifHp
+    ? kelompokAktifHp.map((k) => ({ label: k.label, warna: k.warna, jumlah: k.isi.length }))
     : null
   const trxRincianHp = rincianHpId ? daftarTransaksi.find((t) => t.id === rincianHpId) : null
 
