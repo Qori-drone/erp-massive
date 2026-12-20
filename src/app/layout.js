@@ -62,41 +62,58 @@ function NavbarToko({ user, onLogout, pathname }) {
     { label: 'Garansi Berjalan', href: '/garansi-berjalan' },
     { label: 'Garansi Habis', href: '/garansi-habis' },
   ]
-  // Tampilan HP (< 768px): semua menu + tombol Keluar tampil sekaligus dalam
-  // kotak 3 kolom x 2 baris; tulisan "MASSIVE", kode toko & nama user
-  // disembunyikan. Tinggi bar memakai variabel --tinggi-atas (diatur di
-  // AppLayout). Di desktop tampilan tetap sama seperti sebelumnya.
+  const router = useRouter()
+  // Menu yang sedang aktif (halaman detail /transaksi/xxx tetap dianggap "Transaksi").
+  const menuAktif = navItems.find((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
+  // Tampilan HP (< 768px): menu berupa dropdown di tengah, tombol Keluar di
+  // kanan; tulisan "MASSIVE", kode toko & nama user disembunyikan.
+  // Di desktop tampilan tetap sama seperti sebelumnya.
   return (
-    <div className="px-2 md:px-4 h-[var(--tinggi-atas,52px)]" style={{
+    <div className="px-2.5 md:px-4" style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
-      background: '#0f172a',
+      background: '#0f172a', height: '52px',
       display: 'flex', alignItems: 'center',
       gap: '8px',
       borderBottom: '1px solid #1e293b',
     }}>
       <span className="hidden md:inline" style={{ color: 'white', fontWeight: 'bold', fontSize: '14px', marginRight: '8px' }}>MASSIVE</span>
       <span className="hidden md:inline shrink-0 md:mr-4" style={{ color: '#475569', fontSize: '12px' }}>{user.kodeToko}</span>
-      <nav className="grid grid-cols-3 gap-1 flex-1 min-w-0 md:flex md:items-center md:gap-2">
+
+      {/* Desktop: deretan menu seperti biasa */}
+      <nav className="hidden md:flex flex-1 min-w-0 items-center gap-2">
         {navItems.map((item) => (
-          <Link key={item.href} href={item.href}
-            className="whitespace-nowrap text-center px-1 py-1 text-[12px] md:shrink-0 md:text-left md:px-[14px] md:py-[6px] md:text-[13px]" style={{
-              borderRadius: '6px',
-              fontWeight: '500', textDecoration: 'none',
-              background: pathname === item.href ? '#1e40af' : 'transparent',
-              color: pathname === item.href ? 'white' : '#94a3b8',
-            }}>
+          <Link key={item.href} href={item.href} className="shrink-0 whitespace-nowrap" style={{
+            padding: '6px 14px', borderRadius: '6px',
+            fontSize: '13px', fontWeight: '500', textDecoration: 'none',
+            background: pathname === item.href ? '#1e40af' : 'transparent',
+            color: pathname === item.href ? 'white' : '#94a3b8',
+          }}>
             {item.label}
           </Link>
         ))}
-        {/* Tombol Keluar versi HP: jadi kotak ke-6 di dalam grid menu */}
-        <button onClick={onLogout} className="md:hidden px-1 py-1 text-[12px]" style={{
-          background: 'none', border: '1px solid #374151',
-          borderRadius: '6px', color: '#ef4444', cursor: 'pointer',
-        }}>Keluar</button>
       </nav>
       <div className="hidden md:flex shrink-0 items-center gap-3">
         <span style={{ color: '#64748b', fontSize: '12px' }}>{user.nama}</span>
         <button onClick={onLogout} style={{
+          background: 'none', border: '1px solid #374151',
+          borderRadius: '6px', color: '#ef4444',
+          padding: '4px 10px', fontSize: '12px', cursor: 'pointer',
+        }}>Keluar</button>
+      </div>
+
+      {/* HP: dropdown menu di tengah + tombol Keluar di kanan */}
+      <div className="md:hidden flex-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <span />
+        <select value={menuAktif?.href ?? ''} aria-label="Pilih menu"
+          onChange={(e) => { if (e.target.value) router.push(e.target.value) }}
+          className="rounded-md px-3 py-1.5 font-semibold text-white text-center"
+          style={{ background: '#1e293b', border: '1px solid #334155' }}>
+          {!menuAktif && <option value="">Menu</option>}
+          {navItems.map((item) => (
+            <option key={item.href} value={item.href}>{item.label}</option>
+          ))}
+        </select>
+        <button onClick={onLogout} className="justify-self-end" style={{
           background: 'none', border: '1px solid #374151',
           borderRadius: '6px', color: '#ef4444',
           padding: '4px 10px', fontSize: '12px', cursor: 'pointer',
@@ -278,9 +295,9 @@ function AppLayout({ children }) {
 
   if (user.role === 'toko') {
     return (
-      // --tinggi-atas = tinggi bar menu atas: 70px di HP (menu 2 baris), 52px di
-      // desktop. Dipakai juga oleh bagian atas halaman Transaksi yang sticky.
-      <div className="[--tinggi-atas:70px] md:[--tinggi-atas:52px]" style={{ minHeight: '100vh', background: '#f1f5f9' }}>
+      // Bar menu atas setinggi 52px (HP & desktop). Variabel --tinggi-atas
+      // (bawaan 52px) juga dipakai bagian atas halaman Transaksi yang sticky.
+      <div style={{ minHeight: '100vh', background: '#f1f5f9' }}>
         <NavbarToko user={user} onLogout={handleLogout} pathname={pathname} />
         <main className="pt-[var(--tinggi-atas,52px)]">{children}</main>
       </div>
