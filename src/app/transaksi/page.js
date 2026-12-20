@@ -913,8 +913,9 @@ export default function Transaksi() {
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
                       {trx.status}
                     </span>
+                    {/* Pensil di samping nama: desktop saja. Di HP pindah ke baris bawah. */}
                     <button onClick={() => mulaiEditTrx(trx)}
-                      className="text-[13px] px-1 md:px-0 md:text-[10px] text-blue-500 hover:text-blue-700" title="Edit info dasar">
+                      className="hidden md:inline-block md:text-[10px] text-blue-500 hover:text-blue-700" title="Edit info dasar">
                       ✏️
                     </button>
                   </div>
@@ -1048,8 +1049,13 @@ export default function Transaksi() {
                   <div className="border-t pt-1.5 flex justify-between items-center">
                     {/* Nama penginput: di HP pindah ke dalam "Rincian" */}
                     <span className="hidden md:inline text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
+                    {/* HP: tombol edit info dasar (pensil) di kiri Edit Eksekusi */}
+                    <button onClick={() => mulaiEditTrx(trx)} title="Edit info dasar"
+                      className="md:hidden ml-auto text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">
+                      ✏️ Edit Info
+                    </button>
                     <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
-                      className="ml-auto text-xs px-3 py-2 md:px-2 md:py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
+                      className="max-md:ml-2 md:ml-auto text-xs px-3 py-2 md:px-2 md:py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
                       🛠️ Edit Eksekusi
                     </button>
                   </div>
