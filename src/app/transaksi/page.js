@@ -918,7 +918,8 @@ export default function Transaksi() {
                       ✏️
                     </button>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0 md:ml-1">
+                  {/* Kode service: di HP pindah ke dalam "Rincian" */}
+                  <div className="hidden md:flex items-center gap-1 shrink-0 md:ml-1">
                     <span className="text-xs text-gray-500 font-semibold">{trx.kodeService}</span>
                   </div>
                 </div>
@@ -952,6 +953,7 @@ export default function Transaksi() {
 
                 {isExpand && (
                   <div className="border-t pt-2 mb-2 flex flex-col gap-2">
+                    <div className="md:hidden text-xs text-gray-500 font-semibold -mb-1.5">{trx.kodeService}</div>
                     <div className="text-xs text-gray-400">
                       {trx.noHp} • {trx.tanggalMasuk}
                     </div>
