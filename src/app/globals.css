@@ -50,3 +50,11 @@ body {
     font-size: 12px;
   }
 }
+
+/* Dropdown kecil di bawah judul bar atas HP — sengaja lebih kecil dari aturan
+   16px di atas supaya tampil sebagai sub-judul. */
+@media (max-width: 767px) {
+  select.subjudul-hp {
+    font-size: 13px !important;
+  }
+}

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
+import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
 import {
   collection,
@@ -252,22 +253,26 @@ function TombolStatus({ trx, onUbahStatus, onBukaWA }) {
   )
 }
 
-// Dropdown versi HP di panel atas Transaksi: kotak transparan selebar baris,
-// nilai tebal, panah di kanan.
-function PilihanHp({ value, onChange, opsi, ariaLabel, className = '' }) {
+// Dropdown teks kecil versi HP yang tampil di bawah judul bar atas
+// (mis. "Aktif · 11 ⌄"). Lebarnya mengikuti teks yang dipilih.
+function PilihanHp({ value, onChange, opsi, ariaLabel }) {
   return (
-    <div className={`md:hidden relative h-10 min-w-0 flex items-center rounded-xl bg-white/15 border border-white/30 focus-within:border-white/60 ${className}`}>
+    <span className="relative inline-flex items-center max-w-full">
       <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel}
-        className="appearance-none flex-1 min-w-0 h-full bg-transparent pl-4 pr-9 font-semibold text-white outline-none truncate">
+        className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-medium text-blue-100 outline-none truncate">
         {opsi.map((o) => <option key={o.value} value={o.value} className="text-gray-800">{o.label}</option>)}
       </select>
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"
-        className="pointer-events-none absolute right-3 w-4 h-4 text-white/80">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"
+        className="pointer-events-none absolute right-0 w-3 h-3 text-blue-100">
         <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-    </div>
+    </span>
   )
 }
+
+// Elemen tempat dropdown kecil di bawah judul bar atas HP (dibuat di layout).
+const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
+const tanpaLangganan = () => () => {}
 
 export default function Transaksi() {
   const { user } = useAuth()
@@ -844,6 +849,7 @@ export default function Transaksi() {
     .sort((a, b) => (b.tanggalMasuk || '').localeCompare(a.tanggalMasuk || ''))
 
   const isRoleToko = user?.role === 'toko'
+  const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
 
   // Tinggi bagian atas yang sticky (cari + filter) disimpan di variabel CSS
   // --tinggi-filter pada pembungkus halaman, supaya garis judul kelompok di HP
@@ -1217,6 +1223,25 @@ export default function Transaksi() {
         </div>
       )}
 
+      {/* HP: dropdown status (dan toko untuk owner) tampil kecil di bawah judul
+          bar atas — dikirim lewat portal ke slot di layout. */}
+      {slotSubjudul && createPortal(
+        <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
+          <PilihanHp value={filterStatus} onChange={setFilterStatus} ariaLabel="Filter status"
+            opsi={['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => ({
+              value: s, label: `${labelFilterHp(s)} · ${jumlahPerTombol[s] ?? '…'}`,
+            }))} />
+          {!isRoleToko && (
+            <>
+              <span className="text-blue-200">·</span>
+              <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
+                opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...daftarToko.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />
+            </>
+          )}
+        </div>,
+        slotSubjudul,
+      )}
+
       {/* HP: pencarian berupa popup — dibuka lewat lup di bar atas. Hasilnya
           (dari kategori yang sedang dipilih) tampil di dalam popup; ketuk salah
           satu untuk membuka Edit Eksekusi. */}
@@ -1273,7 +1298,7 @@ export default function Transaksi() {
 
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
-      <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-1 pb-2.5 bg-[#1d4ed8] [background-image:linear-gradient(to_right,#1d4ed8,#3b82f6)] rounded-b-2xl shadow-lg md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:[background-image:none] md:rounded-none md:shadow-none">
+      <div ref={refBagianAtas} className="max-md:hidden">
         {/* Header — di HP judul disembunyikan; tombol "+" pindah ke sebelah kolom cari */}
         <div className="hidden md:flex justify-between items-center mb-3">
           <h1 className="text-xl font-bold">Transaksi Service</h1>
@@ -1290,24 +1315,12 @@ export default function Transaksi() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="max-md:hidden border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
-          {/* HP: filter status berupa dropdown selebar layar (label "Status" di
-              kiri, panah di kanan). Desktop: tetap tombol (di bawah). */}
-          <PilihanHp value={filterStatus} onChange={setFilterStatus} ariaLabel="Filter status"
-            className="flex-[2_1_220px]"
-            opsi={['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => ({
-              value: s, label: `${labelFilterHp(s)} · ${jumlahPerTombol[s] ?? '…'}`,
-            }))} />
           {!isRoleToko && (
-            <>
-              <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
-                className="flex-[1_1_130px]"
-                opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...daftarToko.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />
-              <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
-                className="max-md:hidden border rounded px-3 py-1.5 text-sm">
-                <option value="Semua">Semua Toko</option>
-                {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
-              </select>
-            </>
+            <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
+              className="border rounded px-3 py-1.5 text-sm">
+              <option value="Semua">Semua Toko</option>
+              {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
+            </select>
           )}
           <div className="hidden md:flex gap-1.5">
             {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (

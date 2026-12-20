@@ -52,6 +52,9 @@ const pathTerlarangManajemen = [
 // /transaksi. Mengirim event ke halaman Transaksi supaya popup form dibuka.
 const EVENT_TRANSAKSI_BARU = 'erp:transaksi-baru'
 const EVENT_CARI = 'erp:cari'
+// id elemen di bawah judul bar atas HP — halaman (mis. Transaksi) bisa menaruh
+// dropdown kecil di sini lewat React portal.
+const SLOT_SUBJUDUL_HP = 'slot-subjudul-hp'
 function TombolTambahHp({ pathname }) {
   if (pathname !== '/transaksi') return null
   return (
@@ -95,9 +98,9 @@ function NavbarToko({ user, onLogout, pathname }) {
   // menu & tombol Keluar ada di laci (sidebar) yang dibuka lewat ☰.
   // Di desktop tampilan tetap sama seperti sebelumnya.
   return (
-    <div className="px-2.5 md:px-4 border-b border-[#1e293b] max-md:border-b-0 max-md:[background-image:linear-gradient(to_right,#1d4ed8,#3b82f6)]" style={{
+    <div className="px-2.5 md:px-4 bg-[#0f172a] border-b border-[#1e293b] max-md:bg-[#2563eb] max-md:border-b-0 max-md:shadow-[0_1px_4px_rgba(15,23,42,0.18)]" style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
-      backgroundColor: '#0f172a', height: '52px',
+      height: '52px',
       display: 'flex', alignItems: 'center',
       gap: '8px',
     }}>
@@ -132,9 +135,13 @@ function NavbarToko({ user, onLogout, pathname }) {
           className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-xl text-white active:bg-white/20">
           ☰
         </button>
-        <span className="text-white font-bold text-[17px] tracking-tight truncate">
-          {menuAktif ? (menuAktif.labelHp || menuAktif.label) : 'MASSIVE'}
-        </span>
+        <div className="min-w-0 flex flex-col justify-center leading-tight">
+          <span className="text-white font-bold text-[16px] tracking-tight truncate">
+            {menuAktif ? (menuAktif.labelHp || menuAktif.label) : 'MASSIVE'}
+          </span>
+          {/* Tempat halaman menaruh dropdown kecil di bawah judul (lihat SLOT_SUBJUDUL_HP) */}
+          <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
+        </div>
         <TombolTambahHp pathname={pathname} />
       </div>
 
@@ -379,14 +386,17 @@ function AppLayout({ children }) {
 
       {/* HP (< 768px): top bar + menu laci (drawer) yang dibuka lewat tombol ☰. */}
       <div className="md:hidden fixed top-0 inset-x-0 z-50 h-[52px] flex items-center gap-2 px-2"
-        style={{ backgroundColor: '#1d4ed8', backgroundImage: 'linear-gradient(to right, #1d4ed8, #3b82f6)' }}>
+        style={{ backgroundColor: '#2563eb', boxShadow: '0 1px 4px rgba(15,23,42,0.18)' }}>
         <button onClick={() => setMenuHpTerbuka(true)} aria-label="Buka menu"
           className="w-10 h-10 flex items-center justify-center rounded-lg text-xl text-white active:bg-white/20">
           ☰
         </button>
-        <span className="text-white font-bold text-[17px] tracking-tight truncate">
-          {menuAktif ? (menuAktif.href === '/transaksi' ? 'Transaksi Service' : menuAktif.label) : 'MASSIVE'}
-        </span>
+        <div className="min-w-0 flex flex-col justify-center leading-tight">
+          <span className="text-white font-bold text-[16px] tracking-tight truncate">
+            {menuAktif ? (menuAktif.href === '/transaksi' ? 'Transaksi Service' : menuAktif.label) : 'MASSIVE'}
+          </span>
+          <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
+        </div>
         <TombolTambahHp pathname={pathname} />
       </div>
       {menuHpTerbuka && (
@@ -412,7 +422,7 @@ export default function RootLayout({ children }) {
     <html lang="id">
       <head>
         {/* Supaya bisa dipasang di layar utama HP (lihat juga app/manifest.js). */}
-        <meta name="theme-color" content="#1d4ed8" />
+        <meta name="theme-color" content="#2563eb" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black" />
