@@ -258,6 +258,12 @@ export default function Transaksi() {
   const [form, setForm] = useState(() => ({ ...formKosong, tanggalMasuk: tanggalLokal() }))
   const [tokoDefault, setTokoDefault] = useState('')
   const [showForm, setShowForm] = useState(false)
+  // Di HP tombol "+" ada di bar atas (layout) — dia mengirim event ini.
+  useEffect(() => {
+    const buka = () => setShowForm(true)
+    window.addEventListener('erp:transaksi-baru', buka)
+    return () => window.removeEventListener('erp:transaksi-baru', buka)
+  }, [])
   const [isLokal, setIsLokal] = useState(false)
   const [filterStatus, setFilterStatus] = useState('Aktif')
   const [filterToko, setFilterToko] = useState('Semua')
@@ -1203,7 +1209,7 @@ export default function Transaksi() {
             placeholder="Cari nama, no HP, kode, merk, kerusakan..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-0 md:min-w-48" />
+            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[50%] md:min-w-48" />
           {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
             className="md:hidden shrink-0 border rounded px-2 py-1.5 bg-white font-medium text-gray-700">
@@ -1211,10 +1217,6 @@ export default function Transaksi() {
               <option key={s} value={s}>{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
             ))}
           </select>
-          <button onClick={() => setShowForm(true)} aria-label="Transaksi Baru" title="Transaksi Baru"
-            className="md:hidden shrink-0 bg-blue-600 text-white w-10 rounded flex items-center justify-center text-2xl hover:bg-blue-700">
-            +
-          </button>
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
               className="border rounded px-3 py-1.5 text-sm">

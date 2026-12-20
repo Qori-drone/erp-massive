@@ -48,6 +48,20 @@ const pathTerlarangManajemen = [
   '/transaksi', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
+// Tombol "+" (Transaksi Baru) di kanan bar atas — khusus tampilan HP di halaman
+// /transaksi. Mengirim event ke halaman Transaksi supaya popup form dibuka.
+const EVENT_TRANSAKSI_BARU = 'erp:transaksi-baru'
+function TombolTambahHp({ pathname }) {
+  if (pathname !== '/transaksi') return null
+  return (
+    <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
+      aria-label="Transaksi Baru" title="Transaksi Baru"
+      className="md:hidden shrink-0 ml-auto w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-slate-800">
+      +
+    </button>
+  )
+}
+
 // Halaman yang tampilannya sudah disesuaikan untuk HP — di HP zoom-nya dikunci
 // (lihat efek viewport di AppLayout). Tambahkan path lain di sini kalau
 // halamannya sudah dibuat responsif.
@@ -111,6 +125,7 @@ function NavbarToko({ user, onLogout, pathname }) {
         <span className="text-white font-semibold text-[15px] truncate">
           {menuAktif ? (menuAktif.labelHp || menuAktif.label) : 'MASSIVE'}
         </span>
+        <TombolTambahHp pathname={pathname} />
       </div>
 
       {/* HP: laci menu dari kiri */}
@@ -361,6 +376,7 @@ function AppLayout({ children }) {
         </button>
         <span className="text-white font-bold text-sm">MASSIVE</span>
         {menuAktif && <span className="text-[13px] truncate" style={{ color: '#94a3b8' }}>{menuAktif.icon} {menuAktif.label}</span>}
+        <TombolTambahHp pathname={pathname} />
       </div>
       {menuHpTerbuka && (
         <div className="md:hidden fixed inset-0 z-[60]"
