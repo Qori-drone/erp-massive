@@ -61,6 +61,8 @@ const STATUS_AKTIF_DEFAULT = KELOMPOK_AKTIF.flat()
 // Judul tiap kelompok — ditampilkan di garis pemisah (tampilan HP).
 const LABEL_KELOMPOK_AKTIF = ['Diterima', 'Masih Proses / Klaim Garansi', 'Pending (Mitra / User)']
 const WARNA_KELOMPOK_AKTIF = ['#3b82f6', '#f59e0b', '#f97316']
+// Label filter status versi HP, mis. 'Selesai (Blm Diambil)' -> 'Selesai blm diambil'.
+const labelFilterHp = (s) => s.replace(' (Blm Diambil)', ' blm diambil')
 
 // Status arsip ini datanya bisa banyak sekali menumpuk dari bulan ke bulan,
 // jadi wajib pilih bulan & tahun dulu supaya tidak berat/kebanjiran data.
@@ -1198,6 +1200,60 @@ export default function Transaksi() {
         </div>
       )}
 
+      {/* HP: pencarian berupa popup — dibuka lewat lup di bar atas. Hasilnya
+          (dari kategori yang sedang dipilih) tampil di dalam popup; ketuk salah
+          satu untuk membuka Edit Eksekusi. */}
+      {cariHpTerbuka && (() => {
+        const tutupCari = () => { setSearchQuery(''); setCariHpTerbuka(false) }
+        const hasilCari = filterStatus === 'Aktif' ? kelompokAktif.flat() : filtered
+        return (
+          <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-start px-3 pt-[calc(var(--tinggi-atas,52px)_+_8px)]"
+            onClick={tutupCari}>
+            <div className="w-full bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]"
+              onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2 pl-3 pr-1 py-1.5 border-b">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true">
+                  <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
+                </svg>
+                <input type="text" inputMode="search" enterKeyHint="search" autoFocus
+                  value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari nama, no HP, kode, merk..." aria-label="Cari transaksi"
+                  className="flex-1 min-w-0 h-10 outline-none text-gray-800 bg-transparent" />
+                <button onClick={tutupCari} aria-label="Tutup pencarian"
+                  className="shrink-0 w-10 h-10 flex items-center justify-center text-gray-400 text-lg">
+                  ✕
+                </button>
+              </div>
+              <div className="overflow-y-auto">
+                {!searchQuery.trim() ? (
+                  <p className="px-4 py-6 text-sm text-gray-400 text-center">Ketik nama, no HP, kode service, merk, atau kerusakan.</p>
+                ) : hasilCari.length === 0 ? (
+                  <p className="px-4 py-6 text-sm text-gray-400 text-center">Tidak ada transaksi yang cocok.</p>
+                ) : hasilCari.map((trx) => (
+                  <button key={trx.id} onClick={() => { window.location.href = `/transaksi/${trx.id}` }}
+                    className="w-full text-left px-4 py-2.5 border-b last:border-b-0 active:bg-gray-50">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
+                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
+                        {trx.status}
+                      </span>
+                    </div>
+                    <div className="text-xs text-gray-500 font-semibold">{trx.kodeService}</div>
+                    <div className="text-xs text-gray-600 truncate">
+                      <span className="font-medium text-gray-700">{trx.merk}</span> • {trx.kerusakan}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50 border-t">
+                Mencari di: <span className="font-semibold text-gray-500">{labelFilterHp(filterStatus)}</span>
+                {searchQuery.trim() && hasilCari.length > 0 && <> · {hasilCari.length} hasil</>}
+              </div>
+            </div>
+          </div>
+        )
+      })()}
+
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
       <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-1 pb-2.5 bg-[#0f172a] [background-image:linear-gradient(to_right,#0f172a,#1e3a8a)] rounded-b-2xl shadow-lg md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:[background-image:none] md:rounded-none md:shadow-none">
@@ -1217,24 +1273,11 @@ export default function Transaksi() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="max-md:hidden border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
-          {/* HP: kolom cari baru muncul setelah lup di bar atas diketuk */}
-          {cariHpTerbuka && (
-            <div className="md:hidden relative flex-1 min-w-[50%]">
-              <input type="text" inputMode="search" enterKeyHint="search" autoFocus
-                value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama, no HP, kode, merk..." aria-label="Cari transaksi"
-                className="w-full h-9 rounded-full bg-white pl-4 pr-9 text-gray-800 shadow-sm outline-none" />
-              <button onClick={() => { setSearchQuery(''); setCariHpTerbuka(false) }} aria-label="Tutup pencarian"
-                className="absolute right-0.5 top-0 h-9 w-8 flex items-center justify-center text-gray-400 text-lg">
-                ✕
-              </button>
-            </div>
-          )}
           {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
             className="md:hidden shrink-0 h-9 rounded-full pl-4 pr-2 font-semibold text-white bg-white/15 border border-white/25">
             {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
-              <option key={s} value={s} className="text-gray-800">{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
+              <option key={s} value={s} className="text-gray-800">{labelFilterHp(s)} · {jumlahPerTombol[s] ?? '…'}</option>
             ))}
           </select>
           {!isRoleToko && (
