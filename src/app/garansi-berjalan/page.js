@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB } from '@/lib/tanggal'
 import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { db } from '@/lib/firebase'
@@ -44,7 +45,7 @@ const statusColor = {
   'Batal': 'bg-red-200 text-red-800',
 }
 
-const tanggalLokal = () => new Date().toISOString().slice(0, 10)
+const tanggalLokal = () => tanggalWIB()
 const hariTersisa = (tanggalHabis) => {
   if (!tanggalHabis) return null
   const a = new Date(tanggalLokal())

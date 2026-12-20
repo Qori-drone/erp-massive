@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, bulanWIB, jamWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -28,7 +29,7 @@ export default function KontrolSetoran() {
   const [daftarSetoran, setDaftarSetoran] = useState([])
   const [daftarModal, setDaftarModal] = useState([])
   const [filterBulan, setFilterBulan] = useState(
-    new Date().toISOString().slice(0, 7)
+    bulanWIB()
   )
   const [filterToko, setFilterToko] = useState('Semua')
   const [alasanReject, setAlasanReject] = useState({})
@@ -41,7 +42,7 @@ export default function KontrolSetoran() {
     jumlah: '',
     rekening: '',
     keterangan: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tanggalWIB(),
   })
 
   useEffect(() => {
@@ -111,7 +112,7 @@ export default function KontrolSetoran() {
     const s = daftarSetoran.find((x) => x.id === id)
     await updateDoc(doc(db, 'setoran', id), {
       statusApproval: 'Approved',
-      tanggalApproval: new Date().toISOString().slice(0, 10),
+      tanggalApproval: tanggalWIB(),
       alasanReject: '',
     })
     // Kalau sebelumnya Rejected (deltanya sudah dibalik saat reject), begitu
@@ -127,7 +128,7 @@ export default function KontrolSetoran() {
     const s = daftarSetoran.find((x) => x.id === id)
     await updateDoc(doc(db, 'setoran', id), {
       statusApproval: 'Rejected',
-      tanggalApproval: new Date().toISOString().slice(0, 10),
+      tanggalApproval: tanggalWIB(),
       alasanReject: alasan,
     })
     // Hanya balik delta kalau sebelumnya BELUM Rejected (supaya klik reject
@@ -182,7 +183,7 @@ export default function KontrolSetoran() {
       rekening: formModal.rekening,
       keterangan: formModal.keterangan,
       tanggal: formModal.tanggal,
-      jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      jam: jamWIB(),
       statusTerima: 'Belum Dikonfirmasi',
       tanggalKonfirmasi: '',
     })
@@ -200,13 +201,9 @@ export default function KontrolSetoran() {
     'Belum Dikonfirmasi': 'bg-yellow-100 text-yellow-700',
   }
 
-  const formatTanggal = (str) => {
-    if (!str) return ''
-    const d = new Date(str)
-    return d.toLocaleDateString('id-ID', {
+  const formatTanggal = (str) => formatTanggalID(str, {
       weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
-    })
-  }
+  })
 
   const tabStyle = (t) => tab === t
     ? 'bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium'

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
-import { tanggalWIB } from '@/lib/tanggal'
+import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
 import {
@@ -128,14 +128,8 @@ const garansiTerlama = (pekerjaan) => {
   }
   return terbaik
 }
-// 'YYYY-MM-DD' + n hari -> 'YYYY-MM-DD' (hitung di tanggal lokal, bukan UTC)
-const tambahHari = (s, n) => {
-  const m = (s || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (!m) return ''
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n)
-  const p2 = (x) => String(x).padStart(2, '0')
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
-}
+// 'YYYY-MM-DD' + n hari -> 'YYYY-MM-DD' (hitungan kalender, lihat src/lib/tanggal.js)
+const tambahHari = (s, n) => tambahHariTanggal(s, n)
 // Daftar pembayaran sebuah transaksi (skema baru pembayaranSlot, atau data lama).
 const daftarPembayaran = (trx) => {
   if (Array.isArray(trx.pembayaranSlot) && trx.pembayaranSlot.length > 0) {

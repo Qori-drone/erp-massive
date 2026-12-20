@@ -1,5 +1,6 @@
 'use client'
 
+import { bulanWIB, tahunWIB } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -47,8 +48,8 @@ export default function KPI() {
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [daftarPresensi, setDaftarPresensi] = useState([])
   const [dataPekerjaan, setDataPekerjaan] = useState([])
-  const [filterBulan, setFilterBulan] = useState(new Date().toISOString().slice(0, 7))
-  const [filterTahun, setFilterTahun] = useState(new Date().getFullYear().toString())
+  const [filterBulan, setFilterBulan] = useState(bulanWIB())
+  const [filterTahun, setFilterTahun] = useState(String(tahunWIB()))
   const [karyawanDipilih, setKaryawanDipilih] = useState([])
   const [loading, setLoading] = useState(true)
   const [expandKaryawan, setExpandKaryawan] = useState(null)

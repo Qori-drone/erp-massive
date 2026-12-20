@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, tahunWIB, tanggalWIBMundur } from '@/lib/tanggal'
 import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { db } from '@/lib/firebase'
@@ -46,14 +47,10 @@ const statusColor = {
   'Batal': 'bg-red-200 text-red-800',
 }
 
-const tanggalLokal = () => new Date().toISOString().slice(0, 10)
-const tahunSekarang = new Date().getFullYear()
+const tanggalLokal = () => tanggalWIB()
+const tahunSekarang = tahunWIB()
 // Mundur N hari dari hari ini, format YYYY-MM-DD (untuk batas bawah rentang).
-const mundurHari = (n) => {
-  const d = new Date()
-  d.setDate(d.getDate() - n)
-  return d.toISOString().slice(0, 10)
-}
+const mundurHari = (n) => tanggalWIBMundur(n)
 // Tahun-tahun sebelumnya yang bisa dipilih dari arsip Cold. Sesuaikan
 // batas bawah jika toko sudah beroperasi lebih lama dari ini.
 const DAFTAR_TAHUN_COLD = Array.from({ length: 6 }, (_, i) => tahunSekarang - 1 - i)

@@ -1,11 +1,12 @@
 'use client'
 
+import { tahunWIB } from '@/lib/tanggal'
 import { useState } from 'react'
 import { useAuth } from '@/lib/auth'
 
 const formatRp = (n) => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID')
 
-const tahunSekarang = new Date().getFullYear()
+const tahunSekarang = tahunWIB()
 const DAFTAR_TAHUN = Array.from({ length: 8 }, (_, i) => tahunSekarang - i)
 
 export default function CekDataLawas() {

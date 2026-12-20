@@ -1,5 +1,6 @@
 'use client'
 
+import { waktuWIB } from '@/lib/tanggal'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth'
 import {
@@ -17,7 +18,7 @@ import {
 // Sesaat setelah disimpan, createdAt masih null sampai server mengisinya.
 function formatTanggalUpload(createdAt) {
   if (!createdAt?.toDate) return 'Baru saja'
-  return createdAt.toDate().toLocaleString('id-ID', {
+  return waktuWIB(createdAt.toDate(), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

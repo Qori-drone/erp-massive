@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
-import { tanggalWIB, bulanWIB } from '@/lib/tanggal'
+import { tanggalWIB, bulanWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
@@ -65,10 +65,8 @@ const hitungGaransiHinggaTanggal = (pekerjaan, tanggalSelesaiDefault) => {
     if (hari === null) continue
     const basis = p.tanggalSelesai || tanggalSelesaiDefault
     if (!basis) continue
-    const d = new Date(basis)
-    if (isNaN(d.getTime())) continue
-    d.setDate(d.getDate() + hari)
-    const habis = d.toISOString().slice(0, 10)
+    const habis = tambahHariTanggal(basis, hari)
+    if (!habis) continue
     if (!terjauh || habis > terjauh) terjauh = habis
   }
   return terjauh

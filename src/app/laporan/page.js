@@ -1,5 +1,6 @@
 'use client'
 
+import { bulanWIB, tahunWIB } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { collection, getDocs } from 'firebase/firestore'
@@ -12,8 +13,8 @@ const BULAN_NAMA = [
 ]
 
 export default function Laporan() {
-  const [filterBulan, setFilterBulan] = useState(new Date().toISOString().slice(0, 7))
-  const [filterTahun, setFilterTahun] = useState(new Date().getFullYear().toString())
+  const [filterBulan, setFilterBulan] = useState(bulanWIB())
+  const [filterTahun, setFilterTahun] = useState(String(tahunWIB()))
   const [modePeriode, setModePeriode] = useState('bulan')
   const [daftarToko, setDaftarToko] = useState([])
   const [filterToko, setFilterToko] = useState('Semua')

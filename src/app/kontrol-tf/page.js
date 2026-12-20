@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, bulanWIB } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
@@ -16,7 +17,7 @@ export default function KontrolTF() {
   const [daftarToko, setDaftarToko] = useState([])
   const [dataPekerjaan, setDataPekerjaan] = useState([])
   const [filterBulan, setFilterBulan] = useState(
-    new Date().toISOString().slice(0, 7)
+    bulanWIB()
   )
   const [filterToko, setFilterToko] = useState('Semua')
   const [filterStatus, setFilterStatus] = useState('Menunggu Approval')
@@ -87,7 +88,7 @@ export default function KontrolTF() {
       doc(dbUntuk(item), 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
       {
         statusApproval: 'Approved',
-        tanggalApproval: new Date().toISOString().slice(0, 10),
+        tanggalApproval: tanggalWIB(),
         alasanReject: '',
       }
     )
@@ -106,7 +107,7 @@ export default function KontrolTF() {
       doc(dbUntuk(item), 'transaksi', item.idTransaksi, 'pekerjaan', item.id),
       {
         statusApproval: 'Rejected',
-        tanggalApproval: new Date().toISOString().slice(0, 10),
+        tanggalApproval: tanggalWIB(),
         alasanReject: alasan,
       }
     )

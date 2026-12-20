@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, tahunWIB } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -153,7 +154,7 @@ const formKosong = {
   jumlah: '1',
   kondisi: 'Baik',
   nilaiBeli: '',
-  tahunBeli: new Date().getFullYear().toString(),
+  tahunBeli: String(tahunWIB()),
   umurPakai: '',
   keterangan: '',
 }
@@ -226,7 +227,7 @@ const namaPerGrup = (grup) => {
 
   const hitungNilaiSekarang = (aset) => {
     if (!aset.nilaiBeli || !aset.umurPakai) return aset.nilaiBeli || 0
-    const tahunBerjalan = new Date().getFullYear()
+    const tahunBerjalan = tahunWIB()
     const tahunBeli = parseInt(aset.tahunBeli) || tahunBerjalan
     const usia = tahunBerjalan - tahunBeli
     const umur = parseInt(aset.umurPakai) || 1
@@ -244,10 +245,10 @@ const namaPerGrup = (grup) => {
       jumlah: parseInt(form.jumlah) || 1,
       kondisi: form.kondisi,
       nilaiBeli: Number(parseAngka(form.nilaiBeli || '')) || 0,
-      tahunBeli: parseInt(form.tahunBeli) || new Date().getFullYear(),
+      tahunBeli: parseInt(form.tahunBeli) || tahunWIB(),
       umurPakai: parseInt(form.umurPakai) || 0,
       keterangan: form.keterangan,
-      tanggalInput: new Date().toISOString().slice(0, 10),
+      tanggalInput: tanggalWIB(),
     })
     setForm({ ...formKosong, lokasi: form.lokasi })
   }
@@ -581,7 +582,7 @@ const namaPerGrup = (grup) => {
                       <tbody>
                         {asetGrup.map((a) => {
                           const nilaiSekarang = hitungNilaiSekarang(a)
-                          const usia = new Date().getFullYear() - (parseInt(a.tahunBeli) || new Date().getFullYear())
+                          const usia = tahunWIB() - (parseInt(a.tahunBeli) || tahunWIB())
                           const susutPersen = a.umurPakai > 0
                             ? Math.min(Math.round((usia / a.umurPakai) * 100), 100)
                             : 0

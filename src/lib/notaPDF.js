@@ -1,3 +1,4 @@
+import { tanggalWIB, formatTanggalID } from '@/lib/tanggal'
 // Dipulihkan dari bundle JS yang sudah live di erp.massiveindonesia.com (situs
 // production belum sempat terdampak oleh masalah penimpaan file yang terjadi
 // di sesi ini), karena versi lokal sempat tertimpa & tidak pernah ter-commit
@@ -97,7 +98,7 @@ export const NOTA_CSS = `
 const logoClassUntuk = (kodeToko) => (kodeToko === 'QT' ? 'logo' : 'logo logo-besar')
 
 export function bangunHtmlNota(trx, pekerjaan, toko) {
-  const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+  const tgl = formatTanggalID(tanggalWIB(), { day: 'numeric', month: 'long', year: 'numeric' })
   const totalBiaya = pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0)
   const diskon = trx.diskon || 0
   const biayaAkhir = Math.max(totalBiaya - diskon, 0)

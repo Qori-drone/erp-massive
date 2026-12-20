@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, tahunWIB, jamWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
@@ -9,26 +10,18 @@ import { kolomSetoran, kolomModalPusat } from '@/lib/keuanganHarian'
 
 const formatRp = (n) => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID')
 
-const tanggalLokal = (date = new Date()) => {
-  const tahun = date.getFullYear()
-  const bulan = String(date.getMonth() + 1).padStart(2, '0')
-  const tgl = String(date.getDate()).padStart(2, '0')
-  return `${tahun}-${bulan}-${tgl}`
-}
+// Patokan tanggal = WIB, apa pun zona waktu perangkat — lihat src/lib/tanggal.js.
+const tanggalLokal = (date = new Date()) => tanggalWIB(date)
 
-const formatHariTanggal = (str) => {
-  if (!str) return ''
-  const d = new Date(str + 'T00:00:00')
-  if (isNaN(d)) return str
-  return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
-}
+const formatHariTanggal = (str) =>
+  formatTanggalID(str, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
 
 const BULAN_NAMA = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ]
 
-const tahunSekarang = new Date().getFullYear()
+const tahunSekarang = tahunWIB()
 const DAFTAR_TAHUN = Array.from({ length: 6 }, (_, i) => tahunSekarang - i)
 
 const ymSekarang = tanggalLokal().slice(0, 7)
@@ -649,7 +642,7 @@ export default function KontrolKeuanganToko() {
           <h1 className="text-xl font-bold">Kontrol Keuangan Toko</h1>
           <p className="text-xs text-gray-400">
             Rangkuman uang keluar-masuk & arus kas toko untuk Finance — dihitung per tanggal dari koleksi rangkuman, bukan scan data mentah.
-            {terakhirDimuat && ` Terakhir dimuat: ${terakhirDimuat.toLocaleTimeString('id-ID')}.`}
+            {terakhirDimuat && ` Terakhir dimuat: ${jamWIB(terakhirDimuat, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`}
             {customBulan !== 'SETAHUN' && `${customTahun}-${String(customBulan).padStart(2, '0')}` === ymSekarang && ' Auto-refresh saat ada aktivitas baru (bulan berjalan).'}
           </p>
         </div>

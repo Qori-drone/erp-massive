@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -34,10 +35,10 @@ export default function Presensi() {
   const [daftarToko, setDaftarToko] = useState([])
   const [filterToko, setFilterToko] = useState('Semua')
   const [filterBulan, setFilterBulan] = useState(
-    new Date().toISOString().slice(0, 7)
+    bulanWIB()
   )
   const [tanggalDipilih, setTanggalDipilih] = useState(
-    new Date().toISOString().slice(0, 10)
+    tanggalWIB()
   )
   const [loading, setLoading] = useState(false)
   const [editTanggal, setEditTanggal] = useState(null)
@@ -116,13 +117,9 @@ export default function Presensi() {
     return acc
   }, {})
 
-  const formatTanggal = (str) => {
-    if (!str) return ''
-    const d = new Date(str)
-    return d.toLocaleDateString('id-ID', {
+  const formatTanggal = (str) => formatTanggalID(str, {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-    })
-  }
+  })
 
   const statsKaryawan = daftarKaryawan
     .filter((k) => filterToko === 'Semua' || k.kodeToko === filterToko)

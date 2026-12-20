@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB } from '@/lib/tanggal'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/lib/auth'
 import { subscribeGrup, tambahGrup, updateGrup, hapusGrup, rapikanLinkGrup } from '@/lib/medsosGrup'
@@ -26,9 +27,7 @@ const PEMOSTING_LIST = [
 ]
 
 function tanggalHariIni() {
-  const d = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return tanggalWIB()
 }
 
 // Status "sudah posting" dianggap berlaku hanya untuk hari yang sama saat ditandai.

@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -143,7 +144,7 @@ export default function Operasional() {
   const [daftarKategori, setDaftarKategori] = useState([])
   const [daftarToko, setDaftarToko] = useState([])
   const [tab, setTab] = useState('input')
-  const [filterBulan, setFilterBulan] = useState(new Date().toISOString().slice(0, 7))
+  const [filterBulan, setFilterBulan] = useState(bulanWIB())
   const [filterToko, setFilterToko] = useState('Semua')
   const [filterFrekuensi, setFilterFrekuensi] = useState('Semua')
   const [sudahImport, setSudahImport] = useState(false)
@@ -155,7 +156,7 @@ export default function Operasional() {
     kategori: '',
     jumlah: '',
     keterangan: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tanggalWIB(),
   })
 
   const [formKat, setFormKat] = useState({ frekuensi: 'Harian / Dadakan', grup: '', nama: '' })
@@ -306,13 +307,9 @@ const tambahKategori = async () => {
     return acc
   }, {})
 
-  const formatTanggal = (str) => {
-    if (!str) return ''
-    const d = new Date(str)
-    return d.toLocaleDateString('id-ID', {
+  const formatTanggal = (str) => formatTanggalID(str, {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-    })
-  }
+  })
 
   const tabStyle = (t) => tab === t
     ? 'bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium'

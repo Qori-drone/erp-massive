@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, tanggalWIBMundur, jamWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
@@ -37,16 +38,8 @@ const DENOMINASI = [
 const defaultDenominasi = () =>
   DENOMINASI.reduce((acc, d) => { acc[d.key] = ''; return acc }, {})
 
-// Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD. Sebelumnya kode
-// pakai `new Date().toISOString()` yang selalu berbasis UTC — karena zona
-// waktu Indonesia (WIB/WITA/WIT) lebih cepat dari UTC, di malam/dini hari
-// tanggalnya jadi mundur satu hari dari tanggal lokal sebenarnya.
-const tanggalLokal = (date = new Date()) => {
-  const tahun = date.getFullYear()
-  const bulan = String(date.getMonth() + 1).padStart(2, '0')
-  const tgl = String(date.getDate()).padStart(2, '0')
-  return `${tahun}-${bulan}-${tgl}`
-}
+// Patokan tanggal = WIB, apa pun zona waktu perangkat — lihat src/lib/tanggal.js.
+const tanggalLokal = (date = new Date()) => tanggalWIB(date)
 
 // Qty yang sudah diisi disimpan ke localStorage supaya TIDAK hilang saat
 // halaman di-reload/pindah tab — hanya hilang kalau dihapus manual oleh user.
@@ -449,9 +442,7 @@ export default function KasOpname() {
       kodeToko: form.kodeToko,
       karyawan: form.karyawan,
       tanggal: today,
-      jam: new Date().toLocaleTimeString('id-ID', {
-        hour: '2-digit', minute: '2-digit'
-      }),
+      jam: jamWIB(),
       modalSusukHariIni,
       modalSusukDariSetoran,
       modalSusukDariPusat,
@@ -488,9 +479,7 @@ export default function KasOpname() {
   }
 
   // Laporan Kas Opname tidak perlu disimpan lama-lama — cukup 7 hari terakhir saja.
-  const tujuhHariLalu = new Date()
-  tujuhHariLalu.setDate(tujuhHariLalu.getDate() - 6)
-  const batasTanggal = tanggalLokal(tujuhHariLalu)
+  const batasTanggal = tanggalWIBMundur(6)
 
   const namaToko = (kode) => daftarToko.find((t) => t.kode === kode)?.nama || kode
 
@@ -550,13 +539,9 @@ export default function KasOpname() {
     return 'bg-red-100 text-red-700'
   }
 
-  const formatTanggal = (str) => {
-    if (!str) return ''
-    const d = new Date(str)
-    return d.toLocaleDateString('id-ID', {
+  const formatTanggal = (str) => formatTanggalID(str, {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-    })
-  }
+  })
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-gray-100">

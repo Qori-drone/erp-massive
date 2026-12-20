@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, jamWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
@@ -17,12 +18,8 @@ import {
 
 // Ambil tanggal LOKAL (bukan UTC) — supaya tidak mundur satu hari di malam/dini
 // hari WIB/WITA/WIT (konvensi sama seperti halaman Kas Opname/Setoran).
-const tanggalLokal = (date = new Date()) => {
-  const tahun = date.getFullYear()
-  const bulan = String(date.getMonth() + 1).padStart(2, '0')
-  const tgl = String(date.getDate()).padStart(2, '0')
-  return `${tahun}-${bulan}-${tgl}`
-}
+// Patokan tanggal = WIB, apa pun zona waktu perangkat — lihat src/lib/tanggal.js.
+const tanggalLokal = (date = new Date()) => tanggalWIB(date)
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const formatAngka = (nilai) => {
@@ -31,13 +28,9 @@ const formatAngka = (nilai) => {
 }
 const parseAngka = (nilai) => nilai.toString().replace(/\./g, '').replace(/\D/g, '')
 
-const formatTanggal = (str) => {
-  if (!str) return ''
-  const d = new Date(str)
-  return d.toLocaleDateString('id-ID', {
+const formatTanggal = (str) => formatTanggalID(str, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  })
-}
+})
 
 // Struktur rekening/kas pusat di tempat kamu: Seabank (+ kas titipan yang
 // sesekali dipegang Manajer Operasional untuk jaga-jaga pembayaran cash)
@@ -183,7 +176,7 @@ export default function KasPusat() {
     } else {
       await addDoc(collection(db, 'mutasiKasPusat'), {
         ...payload,
-        jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+        jam: jamWIB(),
       })
     }
     setForm(formKosong)
@@ -226,7 +219,7 @@ export default function KasPusat() {
       fisik,
       selisih: fisik - seharusnyaTitipan,
       tanggal: tanggalLokal(),
-      jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      jam: jamWIB(),
     })
     setFisikTitipan('')
   }

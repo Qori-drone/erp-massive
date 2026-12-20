@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
@@ -19,12 +20,8 @@ import { catatDeltaKeuangan, kolomSetoran, kolomModalPusat } from '@/lib/keuanga
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
 // di halaman Kas Opname).
-const tanggalLokal = (date = new Date()) => {
-  const tahun = date.getFullYear()
-  const bulan = String(date.getMonth() + 1).padStart(2, '0')
-  const tgl = String(date.getDate()).padStart(2, '0')
-  return `${tahun}-${bulan}-${tgl}`
-}
+// Patokan tanggal = WIB, apa pun zona waktu perangkat — lihat src/lib/tanggal.js.
+const tanggalLokal = (date = new Date()) => tanggalWIB(date)
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const formatAngka = (nilai) => {
@@ -41,13 +38,9 @@ const slugJenis = (s) => (s || '').replace(/\s+/g, '')
 const buatIdSetoran = (jenis, kodeToko, tanggal, jumlah) =>
   `${slugJenis(jenis)}-${kodeToko}-${tanggal}-${jumlah}`
 
-const formatTanggal = (str) => {
-  if (!str) return ''
-  const d = new Date(str)
-  return d.toLocaleDateString('id-ID', {
+const formatTanggal = (str) => formatTanggalID(str, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  })
-}
+})
 
 // Panel "Input Setoran / Tutup Buku MBS" di sini sengaja hanya untuk uang
 // KELUAR dari toko (Setoran hasil penjualan & Tutup Buku MBS) — Modal Susuk/MBS
@@ -60,13 +53,9 @@ const urutkanKaryawan = (list) => [...list].sort((a, b) => {
   return (ia === -1 ? URUTAN_JABATAN.length : ia) - (ib === -1 ? URUTAN_JABATAN.length : ib)
 })
 
-const tahunSekarang = new Date().getFullYear()
+const tahunSekarang = tahunWIB()
 // Mundur N hari dari hari ini, format YYYY-MM-DD (untuk batas bawah rentang).
-const mundurHari = (n) => {
-  const d = new Date()
-  d.setDate(d.getDate() - n)
-  return tanggalLokal(d)
-}
+const mundurHari = (n) => tanggalWIBMundur(n)
 const DAFTAR_TAHUN = Array.from({ length: 6 }, (_, i) => tahunSekarang - i)
 
 const RENTANG_LIST = [

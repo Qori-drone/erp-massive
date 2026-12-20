@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, bulanWIB, bulanWIBMundur, jamWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
@@ -37,12 +38,12 @@ export default function Kasbon() {
     nama: '',
     jumlah: '',
     keterangan: '',
-    tanggal: new Date().toISOString().slice(0, 10),
+    tanggal: tanggalWIB(),
   })
   const [filterKaryawan, setFilterKaryawan] = useState('Semua')
   const [filterStatus, setFilterStatus] = useState('Belum Dipotong')
   const [filterBulan, setFilterBulan] = useState(
-    new Date().toISOString().slice(0, 7)
+    bulanWIB()
   )
 
   useEffect(() => {
@@ -110,13 +111,13 @@ export default function Kasbon() {
       kategori: 'Penggajian',
       jumlah: g.gajiBersih,
       keterangan: `Gaji ${g.nama} — ${g.bulan}`,
-      tanggal: new Date().toISOString().slice(0, 10),
-      jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      tanggal: tanggalWIB(),
+      jam: jamWIB(),
     })
     await updateDoc(doc(db, 'penggajian', g.id), {
       status: 'Sudah Dibayar',
       rekeningPembayaran: rek.nama,
-      tanggalApproval: new Date().toISOString().slice(0, 10),
+      tanggalApproval: tanggalWIB(),
     })
   }
 
@@ -163,13 +164,9 @@ export default function Kasbon() {
     }
   }).filter((k) => k.totalKasbon > 0)
 
-  const formatTanggal = (str) => {
-    if (!str) return ''
-    const d = new Date(str)
-    return d.toLocaleDateString('id-ID', {
+  const formatTanggal = (str) => formatTanggalID(str, {
       day: 'numeric', month: 'long', year: 'numeric'
-    })
-  }
+  })
 
   return (
     <div className="p-8 max-w-4xl mx-auto">
@@ -306,9 +303,7 @@ export default function Kasbon() {
             className="border rounded px-3 py-2 text-sm">
             <option value="Semua">Semua Bulan</option>
             {Array.from({ length: 12 }, (_, i) => {
-              const d = new Date()
-              d.setMonth(d.getMonth() - i)
-              const val = d.toISOString().slice(0, 7)
+              const val = bulanWIBMundur(i)
               return <option key={val} value={val}>{val}</option>
             })}
           </select>

@@ -3,6 +3,7 @@
 // Firestore). Sengaja lewat API route (bukan dipanggil langsung dari
 // komponen client) karena googleSheets.js butuh private key Service Account
 // yang tidak boleh sampai terkirim ke browser.
+import { tahunWIB } from '@/lib/tanggal'
 import { NextResponse } from 'next/server'
 import { cariDiSheetBulan, BULAN_NAMA } from '@/lib/googleSheets'
 import { google } from 'googleapis'
@@ -20,7 +21,7 @@ export async function GET(request) {
     // Kalau tahun tidak dipilih, cari di 5 tahun terakhir sekaligus (arsip
     // biasanya baru dibuat untuk tahun-tahun yang sudah benar-benar lama,
     // jadi rentang ini cukup aman & tidak akan terlalu berat).
-    const tahunSekarang = new Date().getFullYear()
+    const tahunSekarang = tahunWIB()
     const daftarTahun = tahunParam
       ? [Number(tahunParam)]
       : Array.from({ length: 5 }, (_, i) => tahunSekarang - i)

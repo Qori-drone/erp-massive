@@ -1,5 +1,6 @@
 'use client'
 
+import { tanggalWIB, bulanWIB } from '@/lib/tanggal'
 import { useState, useEffect, useRef } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -58,7 +59,7 @@ const getLabelKPI = (jabatan, poin) => {
 export default function Penggajian() {
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [filterBulan, setFilterBulan] = useState(
-    new Date().toISOString().slice(0, 7)
+    bulanWIB()
   )
   const [karyawanDipilih, setKaryawanDipilih] = useState(null)
   const [presensiData, setPresensiData] = useState([])
@@ -148,8 +149,7 @@ export default function Penggajian() {
     const kasbonK = kasbonData.filter((k) => k.idKaryawan === karyawan.id)
     const totalKasbon = kasbonK.reduce((s, k) => s + (k.jumlah || 0), 0)
     const tanggalKasbon = kasbonK.map((k) => {
-      const d = new Date(k.tanggal)
-      return `${String(d.getDate()).padStart(2, '0')}`
+      return String(k.tanggal || '').slice(8, 10)
     }).join(', ')
 
     const totalKeseluruhan = gajiPokok + totalMakan + totalBonus
@@ -193,7 +193,7 @@ export default function Penggajian() {
       totalKeseluruhan: data.totalKeseluruhan,
       gajiBersih: data.gajiBersih,
       poinPerforma: data.poinPerforma,
-      tanggalProses: new Date().toISOString().slice(0, 10),
+      tanggalProses: tanggalWIB(),
       // SDM hanya MENGAJUKAN gaji di sini — status "Menunggu Approval" dulu.
       // Uang pusat (Kas Pusat) TIDAK berubah sampai Finance meng-approve
       // (lihat approveGaji di bawah, yang baru menulis mutasi Kas Pusat).

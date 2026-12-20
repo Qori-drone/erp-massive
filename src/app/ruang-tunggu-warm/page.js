@@ -1,5 +1,6 @@
 'use client'
 
+import { tambahHariTanggal } from '@/lib/tanggal'
 import { useEffect, useState, useMemo } from 'react'
 import Link from 'next/link'
 import { db } from '@/lib/firebase'
@@ -42,10 +43,8 @@ const hitungGaransiHinggaTanggal = (pekerjaan, tanggalSelesaiDefault) => {
     if (hari === null) continue
     const basis = p.tanggalSelesai || tanggalSelesaiDefault
     if (!basis) continue
-    const d = new Date(basis)
-    if (isNaN(d.getTime())) continue
-    d.setDate(d.getDate() + hari)
-    const habis = d.toISOString().slice(0, 10)
+    const habis = tambahHariTanggal(basis, hari)
+    if (!habis) continue
     if (!terjauh || habis > terjauh) terjauh = habis
   }
   return terjauh
