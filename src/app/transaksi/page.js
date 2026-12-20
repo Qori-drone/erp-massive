@@ -186,13 +186,6 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
   const badgeHari = hari !== null && (
     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>⏳ {formatLamaHari(hari)}</span>
   )
-  const statusTF = (p) => {
-    if (!(p.modalTF > 0)) return null
-    const st = p.statusApproval || 'Menunggu Approval'
-    if (st === 'Rejected') return <span className="text-red-600 font-medium"> · Ditolak</span>
-    if (st === 'Menunggu Approval') return <span className="text-yellow-700 font-medium"> · Menunggu ACC</span>
-    return <span className="text-green-600 font-medium"> · Disetujui</span>
-  }
   const tombolAksi = (
     <div className="border-t pt-2 flex justify-end gap-2">
       <button onClick={onEditInfo} title="Edit info dasar" className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">✏️ Edit Info</button>
@@ -295,7 +288,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
                 <BarisHp label="Garansi">{p.garansi || '-'}</BarisHp>
                 <BarisHp label="Teknisi">{p.teknisi || '-'}</BarisHp>
                 <BarisHp label="Modal cash">{formatRp(p.modalCash)}</BarisHp>
-                <BarisHp label="Modal TF">{formatRp(p.modalTF)}{statusTF(p)}</BarisHp>
+                <BarisHp label="Modal TF">{formatRp(p.modalTF)}</BarisHp>
               </div>
             ))}
             <div className="flex justify-between text-xs font-semibold text-gray-900 pt-0.5">
@@ -387,7 +380,7 @@ const SATUAN_PENGERJAAN_LIST = ['jam', 'hari', 'minggu', 'bulan']
 const formKosong = {
   kodeToko: '', karyawan: '', sapaan: 'Kak', namaPelanggan: '', noHp: '',
   alamat: '', kecamatan: '', kabupaten: '', jenisUnit: 'HP Android',
-  merk: '', kerusakan: '', riwayatKerusakan: '',
+  merk: '', kerusakan: '', kelengkapan: '', riwayatKerusakan: '',
   riwayatService: '', hasilPengecekan: '',
   estimasiPengerjaanAngka: '', estimasiPengerjaanSatuan: 'hari',
   estimasiBiayaMin: '', estimasiBiayaMax: '', status: 'Diterima',
@@ -726,7 +719,7 @@ export default function Transaksi() {
   const capitalizeWords = (str) => str.replace(/(^|\s)\S/g, (c) => c.toUpperCase())
   const FIELD_NAMA = ['namaPelanggan']
   const FIELD_TEKS_BEBAS = [
-    'alamat', 'kecamatan', 'kabupaten', 'merk', 'kerusakan',
+    'alamat', 'kecamatan', 'kabupaten', 'merk', 'kerusakan', 'kelengkapan',
     'riwayatKerusakan', 'riwayatService', 'hasilPengecekan',
   ]
 
@@ -817,6 +810,7 @@ export default function Transaksi() {
         jenisUnit: form.jenisUnit,
         merk: form.merk,
         kerusakan: form.kerusakan,
+        kelengkapan: form.kelengkapan || '',
         riwayatKerusakan: form.riwayatKerusakan,
         riwayatService: form.riwayatService,
         hasilPengecekan: form.hasilPengecekan,
@@ -891,6 +885,7 @@ export default function Transaksi() {
       jenisUnit: trx.jenisUnit || 'HP Android',
       merk: trx.merk || '',
       kerusakan: trx.kerusakan || '',
+      kelengkapan: trx.kelengkapan || '',
       riwayatKerusakan: trx.riwayatKerusakan || '',
       riwayatService: trx.riwayatService || '',
       hasilPengecekan: trx.hasilPengecekan || '',
@@ -1130,14 +1125,14 @@ export default function Transaksi() {
 
           return (
             <div key={trx.id} data-kartu-id={trx.id} onClick={(e) => ketukKartuHp(e, trx.id)}
-              className={`bg-white shadow-sm rounded-lg overflow-hidden border-l-4 flex flex-col ${
+              className={`bg-white shadow-sm rounded-lg overflow-hidden border-l-4 max-md:border-l-0 flex flex-col ${
               ringkasan?.adaRejected ? 'border-red-400' :
               ringkasan?.adaMenunggu ? 'border-yellow-400' :
               trx.status === 'Klaim Garansi' ? 'border-purple-400' :
               'border-transparent'
             }`}>
               {ringkasan?.adaRejected && (
-                <div className="bg-red-500 text-white text-xs font-bold px-3 py-1 flex items-center gap-1">
+                <div className="bg-red-500 text-white text-xs font-bold px-3 py-1 hidden md:flex items-center gap-1">
                   ⚠ Ada TF yang DITOLAK — cek Edit Eksekusi
                 </div>
               )}
@@ -1432,6 +1427,12 @@ export default function Transaksi() {
                   value={form.kerusakan} onChange={handleChange}
                   className="border rounded px-2 py-1.5 w-full text-sm" />
               </div>
+            </div>
+            <div>
+              <label className="text-xs text-gray-500 mb-1 block">Kelengkapan</label>
+              <input name="kelengkapan" type="text" placeholder="Unit, charger, tas, casing..."
+                value={form.kelengkapan} onChange={handleChange}
+                className="border rounded px-2 py-1.5 w-full text-sm" />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               <div>
