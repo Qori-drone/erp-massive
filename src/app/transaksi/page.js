@@ -101,6 +101,238 @@ const formatEstimasiBiaya = (trx) => {
   if (max && max !== min) return `${formatRp(min)} - ${formatRp(max)}`
   return formatRp(min || max)
 }
+// ===== Helper kartu transaksi versi HP =====
+const NAMA_BULAN_SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+// '2026-12-04' -> '4 Des 2026'
+const tglIndo = (s) => {
+  const m = (s || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return s || '-'
+  return `${Number(m[3])} ${NAMA_BULAN_SINGKAT[Number(m[2]) - 1] || m[2]} ${m[1]}`
+}
+// Teks garansi ("1 Minggu", "3 Bulan", ...) -> jumlah hari (sama dengan halaman detail).
+const parseGaransiHariHp = (garansi) => {
+  const m = (garansi || '').trim().toLowerCase().match(/^(\d+)\s*(hari|minggu|bulan|tahun)/)
+  if (!m) return null
+  const n = Number(m[1])
+  return { hari: n, minggu: n * 7, bulan: n * 30, tahun: n * 365 }[m[2]] ?? null
+}
+// Garansi terlama di antara semua pekerjaan: { hari, label } atau null.
+const garansiTerlama = (pekerjaan) => {
+  let terbaik = null
+  for (const p of pekerjaan || []) {
+    const hari = parseGaransiHariHp(p.garansi)
+    if (hari !== null && (!terbaik || hari > terbaik.hari)) terbaik = { hari, label: p.garansi }
+  }
+  return terbaik
+}
+// 'YYYY-MM-DD' + n hari -> 'YYYY-MM-DD' (hitung di tanggal lokal, bukan UTC)
+const tambahHari = (s, n) => {
+  const m = (s || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return ''
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n)
+  const p2 = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+}
+// Daftar pembayaran sebuah transaksi (skema baru pembayaranSlot, atau data lama).
+const daftarPembayaran = (trx) => {
+  if (Array.isArray(trx.pembayaranSlot) && trx.pembayaranSlot.length > 0) {
+    return trx.pembayaranSlot.filter((s) => Number(s.nominal) > 0)
+      .map((s) => ({ nominal: Number(s.nominal), via: s.via || '-', tanggal: s.tanggal || '' }))
+  }
+  const hasil = []
+  if (trx.bayarCash > 0) hasil.push({ nominal: trx.bayarCash, via: 'Cash', tanggal: trx.tanggalBayar || '' })
+  if (trx.nominalTF > 0) hasil.push({ nominal: trx.nominalTF, via: trx.bayarVia || 'Transfer', tanggal: trx.tanggalBayar || '' })
+  return hasil
+}
+const warnaLamaHari = (hari) => hari >= 7 ? 'bg-red-100 text-red-700' : hari >= 3 ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-500'
+
+// Baris "label : isi" di rincian kartu HP.
+function BarisHp({ label, children }) {
+  if (children === null || children === undefined || children === '' || children === false) return null
+  return (
+    <div className="grid grid-cols-[104px_1fr] gap-x-2 text-xs leading-snug">
+      <span className="text-gray-400">{label}</span>
+      <span className="text-gray-700 break-words">{children}</span>
+    </div>
+  )
+}
+// Satu bagian di rincian kartu HP (judul kecil + isinya).
+function BagianHp({ judul, children }) {
+  return (
+    <div className="border-t pt-2 first:border-t-0 first:pt-0 flex flex-col gap-1">
+      <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">{judul}</div>
+      {children}
+    </div>
+  )
+}
+
+// Isi kartu transaksi khusus HP — ringkasan (tertutup) atau rincian (setelah
+// kartu diketuk). Susunan bagian: Transaksi, Pemilik, Unit, Pekerjaan,
+// Payment, Pengambilan.
+function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
+  const hari = hariSejakMasuk(trx.tanggalMasuk)
+  const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
+  const alamat = [trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')
+  const pekerjaan = ringkasan?.pekerjaan || []
+  const pembayaran = daftarPembayaran(trx)
+  const totalBayar = pembayaran.reduce((s, p) => s + p.nominal, 0)
+  const sudahDiambil = !!trx.tanggalDiambil
+  const garansi = garansiTerlama(pekerjaan)
+  const pillStatus = (
+    <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
+      {trx.status}
+    </span>
+  )
+  const badgeHari = hari !== null && (
+    <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>⏳ {formatLamaHari(hari)}</span>
+  )
+  const statusTF = (p) => {
+    if (!(p.modalTF > 0)) return null
+    const st = p.statusApproval || 'Menunggu Approval'
+    if (st === 'Rejected') return <span className="text-red-600 font-medium"> · Ditolak</span>
+    if (st === 'Menunggu Approval') return <span className="text-yellow-700 font-medium"> · Menunggu ACC</span>
+    return <span className="text-green-600 font-medium"> · Disetujui</span>
+  }
+  const tombolAksi = (
+    <div className="border-t pt-2 flex justify-end gap-2">
+      <button onClick={onEditInfo} title="Edit info dasar" className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">✏️ Edit Info</button>
+      <button onClick={onEditEksekusi} className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">🛠️ Edit Eksekusi</button>
+    </div>
+  )
+
+  // ---------- RINGKASAN (kartu tertutup) ----------
+  if (!isExpand) {
+    return (
+      <div className="md:hidden px-4 py-3 flex flex-col gap-2">
+        {/* Transaksi */}
+        {badgeHari && <div>{badgeHari}</div>}
+        {/* Pemilik */}
+        <div>
+          <div className="font-bold text-[15px] text-gray-900 leading-tight">{nama}</div>
+          {alamat && <div className="text-xs text-gray-500 mt-0.5">📍 {alamat}</div>}
+        </div>
+        {/* Unit */}
+        <div className="border-t pt-2">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-sm font-semibold text-gray-800">{trx.merk || '-'}</span>
+            {pillStatus}
+          </div>
+          {trx.kerusakan && <div className="text-xs text-gray-600 mt-0.5">{trx.kerusakan}</div>}
+          {trx.kelengkapan && <div className="text-xs text-gray-500 mt-0.5">🎒 {trx.kelengkapan}</div>}
+        </div>
+        {/* Pekerjaan */}
+        <div className="border-t pt-2 text-xs flex flex-col gap-0.5">
+          {!ringkasan ? (
+            <span className="text-gray-400">Memuat pekerjaan…</span>
+          ) : pekerjaan.length === 0 ? (
+            <span className="text-gray-400">Belum ada pekerjaan</span>
+          ) : (
+            <>
+              {pekerjaan.map((p) => (
+                <div key={p.id} className="flex justify-between gap-2">
+                  <span className="text-gray-700 truncate">• {p.subKategori || p.kategori || 'Pekerjaan'}</span>
+                  <span className="text-gray-700 shrink-0">{formatRp(p.biayaDeal)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between gap-2 font-semibold text-gray-900 border-t border-dashed pt-1 mt-0.5">
+                <span>Total biaya</span><span>{formatRp(ringkasan.totalBiaya)}</span>
+              </div>
+            </>
+          )}
+        </div>
+        {/* Payment + Pengambilan */}
+        <div className="border-t pt-2 flex justify-between items-center gap-2 text-xs">
+          <span className="text-gray-600">💰 Dibayar <b className="text-gray-900">{formatRp(totalBayar)}</b></span>
+          <span className={sudahDiambil ? 'text-green-700 font-medium' : 'text-gray-500'}>
+            {sudahDiambil ? `✅ Diambil ${tglIndo(trx.tanggalDiambil)}` : '📦 Belum diambil'}
+          </span>
+        </div>
+        {tombolAksi}
+      </div>
+    )
+  }
+
+  // ---------- RINCIAN (kartu diketuk) ----------
+  return (
+    <div className="md:hidden px-4 py-3 flex flex-col gap-2">
+      <BagianHp judul="Transaksi">
+        <BarisHp label="Lama">{badgeHari || '-'}</BarisHp>
+        <BarisHp label="Tgl masuk">{tglIndo(trx.tanggalMasuk)}</BarisHp>
+        <BarisHp label="Kode service">{trx.kodeService || '-'}</BarisHp>
+        <BarisHp label="Penginput">{trx.karyawan || '-'}</BarisHp>
+      </BagianHp>
+      <BagianHp judul="Pemilik">
+        <BarisHp label="Nama"><b className="text-gray-900">{nama}</b></BarisHp>
+        <BarisHp label="Alamat">{alamat || '-'}</BarisHp>
+        <BarisHp label="No HP">{trx.noHp ? <a href={`tel:${trx.noHp}`} className="text-blue-600">{trx.noHp}</a> : '-'}</BarisHp>
+      </BagianHp>
+      <BagianHp judul="Unit">
+        <BarisHp label="Merk / tipe"><b className="text-gray-900">{trx.merk || '-'}</b></BarisHp>
+        <BarisHp label="Keluhan">{trx.kerusakan || '-'}</BarisHp>
+        <BarisHp label="Kelengkapan">{trx.kelengkapan || '-'}</BarisHp>
+        <BarisHp label="Status unit">{pillStatus}</BarisHp>
+        <BarisHp label="Jenis unit">{trx.jenisUnit || '-'}</BarisHp>
+        <BarisHp label="Riwayat sebelum rusak">{trx.riwayatKerusakan || '-'}</BarisHp>
+        <BarisHp label="Riwayat service">{trx.riwayatService || '-'}</BarisHp>
+        <BarisHp label="Hasil pengecekan">{trx.hasilPengecekan || '-'}</BarisHp>
+        <BarisHp label="Estimasi lama">{trx.estimasiPengerjaan || '-'}</BarisHp>
+        <BarisHp label="Estimasi biaya">{formatEstimasiBiaya(trx) || '-'}</BarisHp>
+      </BagianHp>
+      <BagianHp judul={`Pekerjaan${pekerjaan.length ? ` (${pekerjaan.length})` : ''}`}>
+        {!ringkasan ? (
+          <span className="text-xs text-gray-400">Memuat pekerjaan…</span>
+        ) : pekerjaan.length === 0 ? (
+          <span className="text-xs text-gray-400">Belum ada pekerjaan</span>
+        ) : (
+          <>
+            {pekerjaan.map((p, i) => (
+              <div key={p.id} className="bg-gray-50 rounded-md px-2.5 py-2 flex flex-col gap-0.5">
+                <div className="flex justify-between gap-2 text-xs font-semibold text-gray-900">
+                  <span>{i + 1}. {p.subKategori || p.kategori || 'Pekerjaan'}</span>
+                  <span className="shrink-0">{formatRp(p.biayaDeal)}</span>
+                </div>
+                <BarisHp label="Tgl selesai">{p.tanggalSelesai ? tglIndo(p.tanggalSelesai) : 'Belum selesai'}</BarisHp>
+                <BarisHp label="Garansi">{p.garansi || '-'}</BarisHp>
+                <BarisHp label="Teknisi">{p.teknisi || '-'}</BarisHp>
+                <BarisHp label="Modal cash">{formatRp(p.modalCash)}</BarisHp>
+                <BarisHp label="Modal TF">{formatRp(p.modalTF)}{statusTF(p)}</BarisHp>
+              </div>
+            ))}
+            <div className="flex justify-between text-xs font-semibold text-gray-900 pt-0.5">
+              <span>Total biaya</span><span>{formatRp(ringkasan.totalBiaya)}</span>
+            </div>
+          </>
+        )}
+      </BagianHp>
+      <BagianHp judul="Payment">
+        <div className="flex justify-between text-xs font-semibold text-gray-900">
+          <span>Total payment</span><span>{formatRp(totalBayar)}</span>
+        </div>
+        {pembayaran.length === 0 ? (
+          <span className="text-xs text-gray-400">Belum ada pembayaran</span>
+        ) : pembayaran.map((p, i) => (
+          <BarisHp key={i} label={`Payment ${i + 1}`}>
+            {formatRp(p.nominal)} · {p.via}{p.tanggal ? ` · ${tglIndo(p.tanggal)}` : ''}
+          </BarisHp>
+        ))}
+      </BagianHp>
+      <BagianHp judul="Pengambilan">
+        <BarisHp label="Status">
+          {sudahDiambil
+            ? <span className="text-green-700 font-medium">✅ Sudah diambil · {tglIndo(trx.tanggalDiambil)}</span>
+            : '📦 Belum diambil'}
+        </BarisHp>
+        <BarisHp label="Garansi habis">
+          {!garansi ? 'Tidak ada garansi'
+            : sudahDiambil ? `${tglIndo(tambahHari(trx.tanggalDiambil, garansi.hari))} (garansi ${garansi.label})`
+            : `Belum berjalan — garansi terlama ${garansi.label}, dihitung sejak diambil`}
+        </BarisHp>
+      </BagianHp>
+      {tombolAksi}
+    </div>
+  )
+}
+
 const formatAngka = (nilai) => {
   if (!nilai && nilai !== 0) return ''
   return Number(nilai.toString().replace(/\D/g, '')).toLocaleString('id-ID')
@@ -434,7 +666,12 @@ export default function Transaksi() {
   // aman diambil sekaligus. Mode arsip (Selesai/Batal, dst) bisa ratusan
   // dokumen, jadi TIDAK diambil sekaligus — hanya kartu yang di-expand saja.
   useEffect(() => {
-    if (filterStatus !== 'Aktif') return
+    // Di HP, kartu menampilkan ringkasan pekerjaan & biaya di semua mode yang
+    // ada di dropdown (Aktif, Selesai/Batal blm diambil — jumlahnya terbatas
+    // karena unitnya masih di toko), jadi pekerjaannya ikut dimuat.
+    const modeHpTerbatas = window.matchMedia('(max-width: 767px)').matches
+      && ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].includes(filterStatus)
+    if (filterStatus !== 'Aktif' && !modeHpTerbatas) return
     const belumDimuat = daftarTransaksi.filter((t) => !ringkasanPekerjaan[t.id])
     if (belumDimuat.length === 0) return
     let batal = false
@@ -904,7 +1141,12 @@ export default function Transaksi() {
                   ⚠ Ada TF yang DITOLAK — cek Edit Eksekusi
                 </div>
               )}
-              <div className="px-4 py-3 flex flex-col flex-1">
+              {/* HP: isi kartu versi baru (ringkasan / rincian) */}
+              <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand={isExpand}
+                onEditInfo={() => mulaiEditTrx(trx)}
+                onEditEksekusi={() => { window.location.href = `/transaksi/${trx.id}` }} />
+              {/* Desktop: isi kartu seperti biasa */}
+              <div className="hidden md:flex px-4 py-3 flex-col flex-1">
 
                 {/* Nama + Status — di HP kode service boleh turun ke baris bawah kalau tidak muat */}
                 <div className="flex flex-wrap md:flex-nowrap justify-between items-start gap-x-1 md:gap-x-0 mb-1">
