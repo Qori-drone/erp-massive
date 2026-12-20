@@ -411,6 +411,8 @@ const formatLamaHari = (totalHari) => {
 // kartu dari kategori itu yang tampil.
 
 const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
+// Tinggi (px) ujung kartu sebelumnya yang tetap mengintip di atas kartu fokus.
+const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
 function PanahHp({ arah }) {
@@ -436,44 +438,50 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   const refRaf = useRef(0)
   const fokus = Math.max(0, Math.min(fokusMentah, daftar.length - 1))
 
+  // Posisi gulir saat kartu i sedang fokus: kartu menempel dekat atas, dengan
+  // PEEK_SLOT px di atasnya untuk ujung kartu sebelumnya (sama dengan
+  // scroll-padding-top + snap-start di CSS).
+  const posisiIstirahat = (el) => {
+    const maks = el.scrollHeight - el.clientHeight
+    return refKartu.current.map((k) => (k ? Math.max(0, Math.min(maks, k.offsetTop - PEEK_SLOT)) : 0))
+  }
+
+  // Posisi gulir sekarang dinyatakan sebagai "urutan kartu pecahan": 0 = kartu
+  // pertama fokus, 1.5 = di tengah perjalanan dari kartu ke-2 ke ke-3, dst.
+  const indeksPecahan = (el, posisi) => {
+    const t = el.scrollTop
+    if (posisi.length === 0 || t <= posisi[0]) return 0
+    for (let j = 0; j < posisi.length - 1; j++) {
+      const a = posisi[j], b = posisi[j + 1]
+      if (t <= b) return b > a ? j + (t - a) / (b - a) : j + 1
+    }
+    return posisi.length - 1
+  }
+
   const ukurFokus = useCallback(() => {
     const el = refGulir.current
     if (!el) return
-    const tengah = el.scrollTop + el.clientHeight / 2
-    let terdekat = 0
-    let jarakMin = Infinity
-    refKartu.current.forEach((k, i) => {
-      if (!k) return
-      const jarak = Math.abs(k.offsetTop + k.offsetHeight / 2 - tengah)
-      if (jarak < jarakMin) { jarakMin = jarak; terdekat = i }
-    })
-    setFokus(terdekat)
+    setFokus(Math.round(indeksPecahan(el, posisiIstirahat(el))))
   }, [])
 
   const keKartu = useCallback((i, halus = true) => {
     const el = refGulir.current
-    const k = refKartu.current[i]
-    if (!el || !k) return
-    el.scrollTo({ top: k.offsetTop + k.offsetHeight / 2 - el.clientHeight / 2, behavior: halus ? 'smooth' : 'auto' })
+    if (!el || !refKartu.current[i]) return
+    el.scrollTo({ top: posisiIstirahat(el)[i], behavior: halus ? 'smooth' : 'auto' })
   }, [])
 
-  // Gelap-terang & ukuran kartu dihitung terus-menerus dari jarak kartu ke
-  // tengah layar (bukan dari indeks fokus), jadi berubah halus mengikuti jari.
-  // 0 = tepat di tengah, 1 = posisi kartu tetangga, 2 = sudah tidak tampil.
+  // Gelap-terang & ukuran kartu dihitung terus-menerus dari seberapa jauh
+  // posisi gulir dari posisi fokus kartu itu (bukan dari indeks fokus), jadi
+  // berubah halus mengikuti jari. 0 = sedang fokus, 1 = posisi kartu
+  // tetangga, 2 = sudah tidak tampil.
   const terapkanGaya = useCallback(() => {
     const el = refGulir.current
     if (!el) return
-    const tengah = el.scrollTop + el.clientHeight / 2
     const kartu = refKartu.current
-    const pusat = kartu.map((k) => (k ? k.offsetTop + k.offsetHeight / 2 : 0))
+    const f = indeksPecahan(el, posisiIstirahat(el))
     kartu.forEach((k, i) => {
       if (!k) return
-      const keTetangga = Math.min(
-        i > 0 ? pusat[i] - pusat[i - 1] : Infinity,
-        i < kartu.length - 1 ? pusat[i + 1] - pusat[i] : Infinity,
-      )
-      const langkah = Number.isFinite(keTetangga) ? keTetangga : k.offsetHeight
-      const n = Math.abs(pusat[i] - tengah) / langkah
+      const n = Math.abs(i - f)
       const dekat = Math.min(n, 1)
       const tampil = Math.max(0, Math.min(1, 2 - n))
       k.style.opacity = String(tampil)
@@ -544,15 +552,16 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
           <div className="h-full flex items-center justify-center text-sm text-gray-400">Belum ada transaksi.</div>
         ) : (
           <div ref={refGulir} onScroll={saatGulir}
-            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3">
-            <div className="h-[50dvh]" aria-hidden="true" />
+            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3"
+            style={{ scrollPaddingTop: PEEK_SLOT }}>
+            <div className="h-2" aria-hidden="true" />
             {daftar.map(({ trx }, i) => {
               // Gaya opacity/transform diatur langsung oleh terapkanGaya() saat
               // digulir; nilai awal di sini tidak berubah antar-render.
               return (
                 <div key={trx.id} ref={(el) => { refKartu.current[i] = el }} data-slot-id={trx.id}
                   onClick={(e) => ketuk(e, i, trx)}
-                  className="snap-center py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
+                  className="snap-start py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
                   <div className="relative bg-white rounded-xl shadow-md overflow-hidden">
                     <div className={i === fokus ? '' : 'pointer-events-none'}>
                       <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} />
@@ -562,7 +571,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
                 </div>
               )
             })}
-            <div className="h-[50dvh]" aria-hidden="true" />
+            <div className="h-[100dvh]" aria-hidden="true" />
           </div>
         )}
         {daftar.length > 1 && (
