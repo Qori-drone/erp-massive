@@ -1170,14 +1170,13 @@ export default function Transaksi() {
 
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
-      <div className="sticky top-[52px] z-20 -mx-3 -mt-3 mb-3 px-3 pt-3 bg-[#f1f5f9] border-b border-slate-200 shadow-sm md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:border-0 md:shadow-none">
-        {/* Header */}
-        <div className="flex justify-between items-center mb-3">
+      <div className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-3 bg-[#f1f5f9] border-b border-slate-200 shadow-sm md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:border-0 md:shadow-none">
+        {/* Header — di HP judul disembunyikan; tombol "+" pindah ke sebelah kolom cari */}
+        <div className="hidden md:flex justify-between items-center mb-3">
           <h1 className="text-xl font-bold">Transaksi Service</h1>
-          <button onClick={() => setShowForm(true)} aria-label="Transaksi Baru" title="Transaksi Baru"
-            className="bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl md:block md:w-auto md:h-auto md:rounded md:px-3 md:py-1.5 md:text-sm hover:bg-blue-700">
-            <span className="md:hidden">+</span>
-            <span className="hidden md:inline">+ Transaksi Baru</span>
+          <button onClick={() => setShowForm(true)}
+            className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm hover:bg-blue-700">
+            + Transaksi Baru
           </button>
         </div>
 
@@ -1187,7 +1186,7 @@ export default function Transaksi() {
             placeholder="Cari nama, no HP, kode, merk, kerusakan..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
+            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-0 md:min-w-48" />
           {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
             className="md:hidden shrink-0 border rounded px-2 py-1.5 bg-white font-medium text-gray-700">
@@ -1195,6 +1194,10 @@ export default function Transaksi() {
               <option key={s} value={s}>{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
             ))}
           </select>
+          <button onClick={() => setShowForm(true)} aria-label="Transaksi Baru" title="Transaksi Baru"
+            className="md:hidden shrink-0 bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl hover:bg-blue-700">
+            +
+          </button>
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
               className="border rounded px-3 py-1.5 text-sm">
