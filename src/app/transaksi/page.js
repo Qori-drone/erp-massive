@@ -304,6 +304,24 @@ export default function Transaksi() {
   const [filterTahun, setFilterTahun] = useState(Number(tanggalLokal().slice(0, 4)))
   const [searchQuery, setSearchQuery] = useState('')
   const [expandId, setExpandId] = useState(null)
+  // HP: rincian kartu dibuka/ditutup dengan mengetuk kartunya (tanpa tombol);
+  // mengetuk di luar kartu menutupnya. Desktop tetap memakai tombol "Lihat Rincian".
+  const isLayarHp = () => window.matchMedia('(max-width: 767px)').matches
+  const ketukKartuHp = (e, id) => {
+    if (!isLayarHp()) return
+    if (e.target.closest('button, a, input, select, textarea, label')) return
+    setExpandId((lama) => (lama === id ? null : id))
+  }
+  useEffect(() => {
+    if (!expandId) return
+    const tutupJikaDiLuar = (e) => {
+      if (!isLayarHp()) return
+      if (e.target.closest?.('[data-kartu-id]')) return // ketuk kartu ditangani ketukKartuHp
+      setExpandId(null)
+    }
+    document.addEventListener('click', tutupJikaDiLuar)
+    return () => document.removeEventListener('click', tutupJikaDiLuar)
+  }, [expandId])
   const [waModal, setWaModal] = useState(null)
   const [editingTrxId, setEditingTrxId] = useState(null)
   const [grupTersembunyi, setGrupTersembunyi] = useState(() => new Set())
@@ -874,7 +892,8 @@ export default function Transaksi() {
           const lamaHari = belumTuntas ? hariSejakMasuk(trx.tanggalMasuk) : null
 
           return (
-            <div key={trx.id} className={`bg-white shadow-sm rounded-lg overflow-hidden border-l-4 flex flex-col ${
+            <div key={trx.id} data-kartu-id={trx.id} onClick={(e) => ketukKartuHp(e, trx.id)}
+              className={`bg-white shadow-sm rounded-lg overflow-hidden border-l-4 flex flex-col ${
               ringkasan?.adaRejected ? 'border-red-400' :
               ringkasan?.adaMenunggu ? 'border-yellow-400' :
               trx.status === 'Klaim Garansi' ? 'border-purple-400' :
@@ -885,19 +904,10 @@ export default function Transaksi() {
                   ⚠ Ada TF yang DITOLAK — cek Edit Eksekusi
                 </div>
               )}
-              <div className="relative px-4 py-3 flex flex-col flex-1">
-                {/* HP: tombol Rincian berupa ikon panah di pojok kanan atas kartu */}
-                <button onClick={() => setExpandId(isExpand ? null : trx.id)}
-                  aria-label={isExpand ? 'Tutup rincian' : 'Lihat rincian'} aria-expanded={isExpand}
-                  className="md:hidden absolute top-1.5 right-1.5 w-9 h-9 flex items-center justify-center rounded-full text-gray-400 active:bg-gray-100">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"
-                    className={`w-5 h-5 transition-transform ${isExpand ? 'rotate-180' : ''}`}>
-                    <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
+              <div className="px-4 py-3 flex flex-col flex-1">
 
                 {/* Nama + Status — di HP kode service boleh turun ke baris bawah kalau tidak muat */}
-                <div className="flex flex-wrap md:flex-nowrap justify-between items-start gap-x-1 md:gap-x-0 mb-1 pr-8 md:pr-0">
+                <div className="flex flex-wrap md:flex-nowrap justify-between items-start gap-x-1 md:gap-x-0 mb-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
