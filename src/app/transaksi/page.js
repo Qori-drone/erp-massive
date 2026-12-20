@@ -159,7 +159,7 @@ function BarisHp({ label, children }) {
 // Satu bagian di rincian kartu HP (judul kecil + isinya).
 function BagianHp({ judul, children }) {
   return (
-    <div className="border-t pt-2 first:border-t-0 first:pt-0 flex flex-col gap-1">
+    <div className="border-t border-gray-200 pt-2 first:border-t-0 first:pt-0 flex flex-col gap-1">
       <div className="text-[11px] font-bold uppercase tracking-wide text-blue-600">{judul}</div>
       {children}
     </div>
@@ -187,7 +187,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>⏳ {formatLamaHari(hari)}</span>
   )
   const tombolAksi = (
-    <div className="border-t pt-2 flex justify-end gap-2">
+    <div className="border-t border-gray-200 pt-2 flex justify-end gap-2">
       <button onClick={onEditInfo} title="Edit info dasar" className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">✏️ Edit Info</button>
       <button onClick={onEditEksekusi} className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">🛠️ Edit Eksekusi</button>
     </div>
@@ -211,7 +211,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
           {alamat && <div className="text-xs text-gray-500 mt-0.5">📍 {alamat}</div>}
         </div>
         {/* Unit */}
-        <div className="border-t pt-2">
+        <div className="border-t border-gray-200 pt-2">
           <div className="flex items-start justify-between gap-2">
             <span className="text-sm font-semibold text-gray-800">{trx.merk || '-'}</span>
             {pillStatus}
@@ -220,7 +220,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
           {trx.kelengkapan && <div className="text-xs text-gray-500 mt-0.5">🎒 {trx.kelengkapan}</div>}
         </div>
         {/* Pekerjaan */}
-        <div className="border-t pt-2 text-xs flex flex-col gap-0.5">
+        <div className="border-t border-gray-200 pt-2 text-xs flex flex-col gap-0.5">
           {!ringkasan ? (
             <span className="text-gray-400">Memuat pekerjaan…</span>
           ) : pekerjaan.length === 0 ? (
@@ -233,14 +233,14 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
                   <span className="text-gray-700 shrink-0">{formatRp(p.biayaDeal)}</span>
                 </div>
               ))}
-              <div className="flex justify-between gap-2 font-semibold text-gray-900 border-t border-dashed pt-1 mt-0.5">
+              <div className="flex justify-between gap-2 font-semibold text-gray-900 border-t border-dashed border-gray-300 pt-1 mt-0.5">
                 <span>Total biaya</span><span>{formatRp(ringkasan.totalBiaya)}</span>
               </div>
             </>
           )}
         </div>
         {/* Payment + Pengambilan */}
-        <div className="border-t pt-2 flex justify-between items-center gap-2 text-xs">
+        <div className="border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
           <span className="text-gray-600">💰 Dibayar <b className="text-gray-900">{formatRp(totalBayar)}</b></span>
           <span className={sudahDiambil ? 'text-green-700 font-medium' : 'text-gray-500'}>
             {sudahDiambil ? `✅ Diambil ${tglIndo(trx.tanggalDiambil)}` : '📦 Belum diambil'}
