@@ -3,8 +3,8 @@
 // aplikasi biasa. Next.js otomatis menyajikannya di /manifest.webmanifest.
 export default function manifest() {
   return {
-    name: 'Massive Service ERP',
-    short_name: 'Massive ERP',
+    name: 'ERP Massive',
+    short_name: 'ERP Massive',
     description: 'ERP Massive Service Indonesia — input & pantau transaksi servis.',
     start_url: '/',
     scope: '/',
