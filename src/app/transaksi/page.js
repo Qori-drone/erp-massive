@@ -467,14 +467,13 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
             const aktif = grupPilih === gi
             return (
               <button key={gi} disabled={t.jumlah === 0} onClick={() => setGrupPilih(gi)} aria-pressed={aktif}
-                className={`flex-1 min-w-0 py-1 px-1 rounded-lg flex flex-col items-center justify-center leading-tight border transition-colors disabled:opacity-40 ${
-                  aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
+                title={t.judul} aria-label={`${t.judul} (${t.jumlah})`}
+                className={`flex-1 min-w-0 h-9 px-1 rounded-lg flex items-center justify-center gap-1.5 text-[13px] whitespace-nowrap border transition-colors disabled:opacity-40 ${
+                  aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
                 }`}>
-                <span className={`flex items-center gap-1 text-[12px] whitespace-nowrap ${aktif ? 'font-semibold' : ''}`}>
-                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.warna }} />
-                  {t.label}
-                </span>
-                <span className={`text-[15px] font-semibold ${aktif ? 'text-gray-900' : 'text-gray-400'}`}>{t.jumlah}</span>
+                <span aria-hidden="true">{t.ikon}</span>
+                <span>{t.label}</span>
+                <span className={`text-xs ${aktif ? 'text-gray-500' : 'text-gray-400'}`}>{t.jumlah}</span>
               </button>
             )
           })}
@@ -1312,16 +1311,16 @@ export default function Transaksi() {
   // urutan desktop), Pending User, dan Pending Mitra.
   const kelompokAktifHp = filterStatus === 'Aktif'
     ? [
-        { label: 'Masih Proses', warna: WARNA_KELOMPOK_AKTIF[1], isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
-        { label: 'Pending User', warna: '#a855f7', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
-        { label: 'Pending Mitra', warna: WARNA_KELOMPOK_AKTIF[2], isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
+        { ikon: '🔧', label: 'Proses', judul: 'Masih Proses', isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
+        { ikon: '👤', label: 'User', judul: 'Pending User', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
+        { ikon: '🤝', label: 'Mitra', judul: 'Pending Mitra', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
       ]
     : null
   const daftarSlotHp = kelompokAktifHp
     ? kelompokAktifHp.flatMap((k, gi) => k.isi.map((trx) => ({ trx, grup: gi })))
     : filtered.map((trx) => ({ trx, grup: null }))
   const tombolKelompokHp = kelompokAktifHp
-    ? kelompokAktifHp.map((k) => ({ label: k.label, warna: k.warna, jumlah: k.isi.length }))
+    ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
   const trxRincianHp = rincianHpId ? daftarTransaksi.find((t) => t.id === rincianHpId) : null
 
