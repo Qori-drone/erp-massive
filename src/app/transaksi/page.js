@@ -387,8 +387,8 @@ const formatLamaHari = (totalHari) => {
 // Satu kartu fokus di tengah; satu kartu sebelum & sesudahnya tampil digelapkan,
 // sisanya disembunyikan. Gulir pakai scroll-snap: swipe pelan berpindah satu
 // kartu, swipe cepat bisa meluncur jauh. Ada tombol naik/turun dan tombol
-// kategori berjejer di atas (menandai kategori kartu yang sedang fokus dan bisa
-// diketuk untuk loncat ke kartu pertama kategori itu).
+// kategori berjejer di atas — tombol yang aktif menyaring kartu, jadi hanya
+// kartu dari kategori itu yang tampil.
 const LABEL_TOMBOL_KELOMPOK = ['Diterima', 'Masih Proses', 'Pending']
 
 function PanahHp({ arah }) {
@@ -399,8 +399,15 @@ function PanahHp({ arah }) {
   )
 }
 
-function SlotHp({ daftar, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onEditInfo, onEditEksekusi }) {
+function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onEditInfo, onEditEksekusi }) {
   const [fokusMentah, setFokus] = useState(0)
+  // Kategori terpilih. Kalau belum dipilih atau kategorinya kosong, pakai
+  // kategori pertama yang ada isinya.
+  const [grupPilihMentah, setGrupPilih] = useState(null)
+  const grupPilih = !tombolKelompok ? null
+    : tombolKelompok[grupPilihMentah]?.jumlah > 0 ? grupPilihMentah
+    : Math.max(0, tombolKelompok.findIndex((t) => t.jumlah > 0))
+  const daftar = grupPilih === null ? daftarSemua : daftarSemua.filter((d) => d.grup === grupPilih)
   const refGulir = useRef(null)
   const refKartu = useRef([])
   const refFokusId = useRef(null)
@@ -452,17 +459,15 @@ function SlotHp({ daftar, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onE
     onBukaRincian(trx)
   }
 
-  const grupFokus = daftar[fokus]?.grup
-
   return (
     <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
       style={{ top: 'var(--tinggi-atas, 52px)' }}>
       {tombolKelompok && (
         <div className="shrink-0 flex gap-1.5 px-3 pt-2.5 pb-1 overflow-x-auto no-scrollbar">
           {tombolKelompok.map((t, gi) => {
-            const aktif = grupFokus === gi
+            const aktif = grupPilih === gi
             return (
-              <button key={gi} disabled={t.jumlah === 0} onClick={() => keKartu(t.mulai)}
+              <button key={gi} disabled={t.jumlah === 0} onClick={() => setGrupPilih(gi)} aria-pressed={aktif}
                 className={`flex-auto shrink-0 h-9 px-2 rounded-lg flex items-center justify-center gap-1.5 text-[13px] whitespace-nowrap border transition-colors disabled:opacity-40 ${
                   aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
                 }`}>
@@ -1310,7 +1315,6 @@ export default function Transaksi() {
         label: LABEL_TOMBOL_KELOMPOK[gi],
         warna: WARNA_KELOMPOK_AKTIF[gi],
         jumlah: grup.length,
-        mulai: kelompokAktif.slice(0, gi).reduce((n, g) => n + g.length, 0),
       }))
     : null
   const trxRincianHp = rincianHpId ? daftarTransaksi.find((t) => t.id === rincianHpId) : null
