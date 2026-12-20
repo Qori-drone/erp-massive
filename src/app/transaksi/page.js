@@ -992,15 +992,6 @@ export default function Transaksi() {
           onKirim={kirimWA} onTutup={() => setWaModal(null)} />
       )}
 
-      {/* Header */}
-      <div className="flex justify-between items-center mb-3">
-        <h1 className="text-xl font-bold">Transaksi Service</h1>
-        <button onClick={() => setShowForm(true)}
-          className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm hover:bg-blue-700">
-          + Transaksi Baru
-        </button>
-      </div>
-
       {/* Form — ditampilkan sebagai popup, baik untuk transaksi baru maupun edit */}
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
@@ -1177,69 +1168,82 @@ export default function Transaksi() {
         </div>
       )}
 
-      {/* Filter + Search */}
-      <div className="flex gap-2 mb-3 flex-wrap">
-        <input type="text"
-          placeholder="Cari nama, no HP, kode, merk, kerusakan..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
-        {!isRoleToko && (
-          <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
-            className="border rounded px-3 py-1.5 text-sm">
-            <option value="Semua">Semua Toko</option>
-            {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
-          </select>
-        )}
-        {/* HP: 3 tombol sama lebar memenuhi layar, label dipecah 2 baris supaya
-            tidak terpotong. Desktop: tetap 1 baris seperti sebelumnya. */}
-        <div className="grid grid-cols-3 gap-1.5 w-full md:flex md:w-auto">
-          {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
-            <button key={s} onClick={() => setFilterStatus(s)}
-              className={`flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1.5 rounded px-1 md:px-3 py-1.5 text-sm font-medium border md:shrink-0 md:whitespace-nowrap ${
-                filterStatus === s
-                  ? 'bg-blue-600 text-white border-blue-600'
-                  : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-              }`}>
-              <span className="hidden md:inline">{s}</span>
-              <span className="md:hidden flex items-center gap-1.5 font-semibold">
-                {s.split(' (')[0]}
-                <span className={`text-xs px-1.5 py-0.5 rounded-full ${
+      {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
+          tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
+      <div className="sticky top-[52px] z-20 -mx-3 -mt-3 mb-3 px-3 pt-3 bg-[#f1f5f9] border-b border-slate-200 shadow-sm md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:border-0 md:shadow-none">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-3">
+          <h1 className="text-xl font-bold">Transaksi Service</h1>
+          <button onClick={() => setShowForm(true)}
+            className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm hover:bg-blue-700">
+            + Transaksi Baru
+          </button>
+        </div>
+
+        {/* Filter + Search */}
+        <div className="flex gap-2 mb-2 md:mb-3 flex-wrap">
+          <input type="text"
+            placeholder="Cari nama, no HP, kode, merk, kerusakan..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
+          {!isRoleToko && (
+            <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
+              className="border rounded px-3 py-1.5 text-sm">
+              <option value="Semua">Semua Toko</option>
+              {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
+            </select>
+          )}
+          {/* HP: 3 tombol sama lebar memenuhi layar, label dipecah 2 baris supaya
+              tidak terpotong. Desktop: tetap 1 baris seperti sebelumnya. */}
+          <div className="grid grid-cols-3 gap-1.5 w-full md:flex md:w-auto">
+            {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
+              <button key={s} onClick={() => setFilterStatus(s)}
+                className={`flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1.5 rounded px-1 md:px-3 py-1.5 text-sm font-medium border md:shrink-0 md:whitespace-nowrap ${
+                  filterStatus === s
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                }`}>
+                <span className="hidden md:inline">{s}</span>
+                <span className="md:hidden flex items-center gap-1.5 font-semibold">
+                  {s.split(' (')[0]}
+                  <span className={`text-xs px-1.5 py-0.5 rounded-full ${
+                    filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                  }`}>
+                    {jumlahPerTombol[s] ?? '…'}
+                  </span>
+                </span>
+                <span className={`md:hidden text-xs font-normal ${filterStatus === s ? 'text-blue-100' : 'text-gray-400'}`}>
+                  {s === 'Aktif' ? 'Dalam proses' : 'Blm diambil'}
+                </span>
+                <span className={`hidden md:inline text-xs px-1.5 py-0.5 rounded-full font-semibold ${
                   filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                 }`}>
                   {jumlahPerTombol[s] ?? '…'}
                 </span>
-              </span>
-              <span className={`md:hidden text-xs font-normal ${filterStatus === s ? 'text-blue-100' : 'text-gray-400'}`}>
-                {s === 'Aktif' ? 'Dalam proses' : 'Blm diambil'}
-              </span>
-              <span className={`hidden md:inline text-xs px-1.5 py-0.5 rounded-full font-semibold ${
-                filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-              }`}>
-                {jumlahPerTombol[s] ?? '…'}
-              </span>
-            </button>
-          ))}
+              </button>
+            ))}
+          </div>
+          {STATUS_BUTUH_BULAN_TAHUN.includes(filterStatus) && (
+            <>
+              <select value={filterBulan} onChange={(e) => setFilterBulan(e.target.value === '' ? '' : Number(e.target.value))}
+                className="border rounded px-3 py-1.5 text-sm">
+                <option value="">Semua Bulan</option>
+                {BULAN_LIST.map((nama, i) => <option key={nama} value={i + 1}>{nama}</option>)}
+              </select>
+              <select value={filterTahun} onChange={(e) => setFilterTahun(Number(e.target.value))}
+                className="border rounded px-3 py-1.5 text-sm">
+                {Array.from({ length: 6 }, (_, i) => Number(tanggalLokal().slice(0, 4)) - i)
+                  .map((th) => <option key={th} value={th}>{th}</option>)}
+              </select>
+            </>
+          )}
+          <span className="text-xs text-gray-400 self-center">
+            {filterStatus === 'Aktif'
+              ? kelompokAktif.reduce((total, grup) => total + grup.length, 0)
+              : filtered.length} transaksi
+          </span>
         </div>
-        {STATUS_BUTUH_BULAN_TAHUN.includes(filterStatus) && (
-          <>
-            <select value={filterBulan} onChange={(e) => setFilterBulan(e.target.value === '' ? '' : Number(e.target.value))}
-              className="border rounded px-3 py-1.5 text-sm">
-              <option value="">Semua Bulan</option>
-              {BULAN_LIST.map((nama, i) => <option key={nama} value={i + 1}>{nama}</option>)}
-            </select>
-            <select value={filterTahun} onChange={(e) => setFilterTahun(Number(e.target.value))}
-              className="border rounded px-3 py-1.5 text-sm">
-              {Array.from({ length: 6 }, (_, i) => Number(tanggalLokal().slice(0, 4)) - i)
-                .map((th) => <option key={th} value={th}>{th}</option>)}
-            </select>
-          </>
-        )}
-        <span className="text-xs text-gray-400 self-center">
-          {filterStatus === 'Aktif'
-            ? kelompokAktif.reduce((total, grup) => total + grup.length, 0)
-            : filtered.length} transaksi
-        </span>
       </div>
 
       {/* Daftar Transaksi — lebar kartu pakem 370px, jumlah kolom menyesuaikan lebar layar */}
