@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
+import { tanggalWIB } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
 import {
@@ -188,7 +189,7 @@ function TombolIkonHp({ jenis, label, onClick, kecil }) {
 // Isi kartu transaksi khusus HP — ringkasan (tertutup) atau rincian (setelah
 // kartu diketuk). Susunan bagian: Transaksi, Pemilik, Unit, Pekerjaan,
 // Payment, Pengambilan.
-function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi, onEditBagian }) {
+function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
   const pensil = (jenis, label) => onEditBagian && (
     <TombolIkonHp jenis="pensil" label={label} onClick={() => onEditBagian(jenis)} />
   )
@@ -207,12 +208,6 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi, onEd
   )
   const badgeHari = hari !== null && (
     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>⏳ {formatLamaHari(hari)}</span>
-  )
-  const tombolAksi = (
-    <div className="border-t border-gray-200 pt-2 flex justify-end gap-2">
-      <button onClick={onEditInfo} title="Edit info dasar" className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">✏️ Edit Info</button>
-      <button onClick={onEditEksekusi} className="text-xs px-3 py-2 rounded bg-gray-100 text-gray-600">🛠️ Edit Eksekusi</button>
-    </div>
   )
 
   // ---------- RINGKASAN (kartu tertutup) ----------
@@ -277,7 +272,6 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi, onEd
             {sudahDiambil ? `✅ Diambil ${tglIndo(trx.tanggalDiambil)}` : '📦 Belum diambil'}
           </span>
         </div>
-        {tombolAksi}
       </div>
     )
   }
@@ -368,13 +362,12 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi, onEd
       </BagianHp>
       {onEditBagian && STATUS_NOTA_TINGGAL.includes(trx.status) && (
         <button type="button" onClick={() => onEditBagian('wa')}
-          className="border-t border-gray-200 pt-2 -mb-1 text-left">
+          className="border-t border-gray-200 pt-2 text-left">
           <span className="flex items-center justify-center gap-1.5 h-10 rounded-lg bg-green-50 text-green-700 text-sm font-medium">
             📋 Kirim Nota Tinggal via WA
           </span>
         </button>
       )}
-      {tombolAksi}
     </div>
   )
 }
@@ -385,14 +378,9 @@ const formatAngka = (nilai) => {
 }
 const parseAngka = (nilai) => nilai.toString().replace(/\./g, '').replace(/\D/g, '')
 
-// Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
-// mundur satu hari di malam/dini hari WIB/WITA/WIT.
-const tanggalLokal = (date = new Date()) => {
-  const tahun = date.getFullYear()
-  const bulan = String(date.getMonth() + 1).padStart(2, '0')
-  const tgl = String(date.getDate()).padStart(2, '0')
-  return `${tahun}-${bulan}-${tgl}`
-}
+// Tanggal "hari ini" menurut WIB (YYYY-MM-DD), apa pun zona waktu perangkat —
+// lihat src/lib/tanggal.js.
+const tanggalLokal = (date = new Date()) => tanggalWIB(date)
 
 // Status yang dianggap "sudah tuntas" — di luar ini garapan masih dianggap
 // aktif/menggantung dan perlu diingatkan lama sejak masuknya.
@@ -439,7 +427,7 @@ function PanahHp({ arah }) {
   )
 }
 
-function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onEditInfo, onEditEksekusi }) {
+function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian }) {
   const [fokusMentah, setFokus] = useState(0)
   // Kategori terpilih. Kalau belum dipilih atau kategorinya kosong, pakai
   // kategori pertama yang ada isinya.
@@ -573,8 +561,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
                   className="snap-center py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
                   <div className="relative bg-white rounded-xl shadow-md overflow-hidden">
                     <div className={i === fokus ? '' : 'pointer-events-none'}>
-                      <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false}
-                        onEditInfo={() => onEditInfo(trx)} onEditEksekusi={() => onEditEksekusi(trx)} />
+                      <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} />
                     </div>
                     <div data-redup="" className="absolute inset-0 bg-slate-700 pointer-events-none" style={GAYA_AWAL_REDUP_SLOT} />
                   </div>
@@ -602,7 +589,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
 }
 
 // HP: pop up rincian satu kartu (dibuka dengan mengetuk kartu yang sedang fokus).
-function PopupRincianHp({ trx, ringkasan, onTutup, onEditInfo, onEditEksekusi, onEditBagian }) {
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian }) {
   return (
     <div className="md:hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-3 py-6"
       onClick={onTutup}>
@@ -614,8 +601,7 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditInfo, onEditEksekusi, o
             ✕
           </button>
         </div>
-        <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditInfo={onEditInfo} onEditEksekusi={onEditEksekusi}
-          onEditBagian={onEditBagian} />
+        <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditBagian={onEditBagian} />
       </div>
     </div>
   )
@@ -1434,9 +1420,7 @@ export default function Transaksi() {
                 </div>
               )}
               {/* HP: isi kartu versi baru (ringkasan / rincian) */}
-              <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand={isExpand}
-                onEditInfo={() => mulaiEditTrx(trx)}
-                onEditEksekusi={() => { window.location.href = `/transaksi/${trx.id}` }} />
+              <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand={isExpand} />
               {/* Desktop: isi kartu seperti biasa */}
               <div className="hidden md:flex px-4 py-3 flex-col flex-1">
 
@@ -1928,14 +1912,10 @@ export default function Transaksi() {
 
       {/* HP: kartu model mesin slot + pop up rincian */}
       <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp} ringkasanPekerjaan={ringkasanPekerjaan}
-        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus })}
-        onEditInfo={mulaiEditTrx}
-        onEditEksekusi={(trx) => { window.location.href = `/transaksi/${trx.id}` }} />
+        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus })} />
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp} ringkasan={ringkasanPekerjaan[trxRincianHp.id]}
           onTutup={() => setRincianHp(null)}
-          onEditInfo={() => { setRincianHp(null); mulaiEditTrx(trxRincianHp) }}
-          onEditEksekusi={() => { window.location.href = `/transaksi/${trxRincianHp.id}` }}
           onEditBagian={(jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })} />
       )}
       {trxEditBagianHp && (
