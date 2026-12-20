@@ -1174,9 +1174,10 @@ export default function Transaksi() {
         {/* Header */}
         <div className="flex justify-between items-center mb-3">
           <h1 className="text-xl font-bold">Transaksi Service</h1>
-          <button onClick={() => setShowForm(true)}
-            className="bg-blue-600 text-white rounded px-3 py-1.5 text-sm hover:bg-blue-700">
-            + Transaksi Baru
+          <button onClick={() => setShowForm(true)} aria-label="Transaksi Baru" title="Transaksi Baru"
+            className="bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center text-2xl md:block md:w-auto md:h-auto md:rounded md:px-3 md:py-1.5 md:text-sm hover:bg-blue-700">
+            <span className="md:hidden">+</span>
+            <span className="hidden md:inline">+ Transaksi Baru</span>
           </button>
         </div>
 
@@ -1187,6 +1188,13 @@ export default function Transaksi() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
+          {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
+          <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
+            className="md:hidden shrink-0 border rounded px-2 py-1.5 bg-white font-medium text-gray-700">
+            {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
+              <option key={s} value={s}>{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
+            ))}
+          </select>
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
               className="border rounded px-3 py-1.5 text-sm">
@@ -1194,29 +1202,16 @@ export default function Transaksi() {
               {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.kode}</option>)}
             </select>
           )}
-          {/* HP: 3 tombol sama lebar memenuhi layar, label dipecah 2 baris supaya
-              tidak terpotong. Desktop: tetap 1 baris seperti sebelumnya. */}
-          <div className="grid grid-cols-3 gap-1.5 w-full md:flex md:w-auto">
+          <div className="hidden md:flex gap-1.5">
             {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
               <button key={s} onClick={() => setFilterStatus(s)}
-                className={`flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-1.5 rounded px-1 md:px-3 py-1.5 text-sm font-medium border md:shrink-0 md:whitespace-nowrap ${
+                className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium border shrink-0 whitespace-nowrap ${
                   filterStatus === s
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
                 }`}>
-                <span className="hidden md:inline">{s}</span>
-                <span className="md:hidden flex items-center gap-1.5 font-semibold">
-                  {s.split(' (')[0]}
-                  <span className={`text-xs px-1.5 py-0.5 rounded-full ${
-                    filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
-                  }`}>
-                    {jumlahPerTombol[s] ?? '…'}
-                  </span>
-                </span>
-                <span className={`md:hidden text-xs font-normal ${filterStatus === s ? 'text-blue-100' : 'text-gray-400'}`}>
-                  {s === 'Aktif' ? 'Dalam proses' : 'Blm diambil'}
-                </span>
-                <span className={`hidden md:inline text-xs px-1.5 py-0.5 rounded-full font-semibold ${
+                {s}
+                <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
                   filterStatus === s ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                 }`}>
                   {jumlahPerTombol[s] ?? '…'}
@@ -1238,7 +1233,7 @@ export default function Transaksi() {
               </select>
             </>
           )}
-          <span className="text-xs text-gray-400 self-center">
+          <span className="hidden md:inline text-xs text-gray-400 self-center">
             {filterStatus === 'Aktif'
               ? kelompokAktif.reduce((total, grup) => total + grup.length, 0)
               : filtered.length} transaksi

@@ -74,7 +74,7 @@ function NavbarToko({ user, onLogout, pathname }) {
       borderBottom: '1px solid #1e293b',
     }}>
       <span className="hidden md:inline" style={{ color: 'white', fontWeight: 'bold', fontSize: '14px', marginRight: '8px' }}>MASSIVE</span>
-      <span className="shrink-0 mr-0.5 md:mr-4" style={{ color: '#475569', fontSize: '12px' }}>{user.kodeToko}</span>
+      <span className="hidden md:inline shrink-0 md:mr-4" style={{ color: '#475569', fontSize: '12px' }}>{user.kodeToko}</span>
       <nav className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto no-scrollbar">
         {navItems.map((item) => (
           <Link key={item.href} href={item.href} className="shrink-0 whitespace-nowrap" style={{
