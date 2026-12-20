@@ -390,6 +390,9 @@ const formatLamaHari = (totalHari) => {
 // kategori berjejer di atas — tombol yang aktif menyaring kartu, jadi hanya
 // kartu dari kategori itu yang tampil.
 
+const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
+const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
+
 function PanahHp({ arah }) {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-5 h-5" aria-hidden="true">
@@ -434,9 +437,36 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     el.scrollTo({ top: k.offsetTop + k.offsetHeight / 2 - el.clientHeight / 2, behavior: halus ? 'smooth' : 'auto' })
   }, [])
 
+  // Gelap-terang & ukuran kartu dihitung terus-menerus dari jarak kartu ke
+  // tengah layar (bukan dari indeks fokus), jadi berubah halus mengikuti jari.
+  // 0 = tepat di tengah, 1 = posisi kartu tetangga, 2 = sudah tidak tampil.
+  const terapkanGaya = useCallback(() => {
+    const el = refGulir.current
+    if (!el) return
+    const tengah = el.scrollTop + el.clientHeight / 2
+    const kartu = refKartu.current
+    const pusat = kartu.map((k) => (k ? k.offsetTop + k.offsetHeight / 2 : 0))
+    kartu.forEach((k, i) => {
+      if (!k) return
+      const keTetangga = Math.min(
+        i > 0 ? pusat[i] - pusat[i - 1] : Infinity,
+        i < kartu.length - 1 ? pusat[i + 1] - pusat[i] : Infinity,
+      )
+      const langkah = Number.isFinite(keTetangga) ? keTetangga : k.offsetHeight
+      const n = Math.abs(pusat[i] - tengah) / langkah
+      const dekat = Math.min(n, 1)
+      const tampil = Math.max(0, Math.min(1, 2 - n))
+      k.style.opacity = String(tampil)
+      k.style.transform = `scale(${1 - 0.06 * dekat})`
+      k.style.pointerEvents = tampil < 0.05 ? 'none' : ''
+      const redup = k.querySelector('[data-redup]')
+      if (redup) redup.style.opacity = String(0.55 * dekat)
+    })
+  }, [])
+
   const saatGulir = () => {
     cancelAnimationFrame(refRaf.current)
-    refRaf.current = requestAnimationFrame(ukurFokus)
+    refRaf.current = requestAnimationFrame(() => { terapkanGaya(); ukurFokus() })
   }
 
   // Saat isi daftar berubah (ganti kategori, data baru masuk), tetap fokus ke
@@ -446,9 +476,19 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     const ids = kunciDaftar ? kunciDaftar.split('|') : []
     refKartu.current.length = ids.length
     const i = Math.max(0, ids.indexOf(refFokusId.current))
-    const raf = requestAnimationFrame(() => { keKartu(i, false); ukurFokus() })
+    const raf = requestAnimationFrame(() => { keKartu(i, false); terapkanGaya(); ukurFokus() })
     return () => cancelAnimationFrame(raf)
-  }, [kunciDaftar, keKartu, ukurFokus])
+  }, [kunciDaftar, keKartu, ukurFokus, terapkanGaya])
+
+  // Ukuran layar / tinggi kartu berubah (mis. data pekerjaan baru termuat).
+  useEffect(() => {
+    const el = refGulir.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => terapkanGaya())
+    ro.observe(el)
+    refKartu.current.forEach((k) => k && ro.observe(k))
+    return () => ro.disconnect()
+  }, [kunciDaftar, terapkanGaya])
 
   useEffect(() => { refFokusId.current = daftar[fokus]?.trx.id ?? null })
 
@@ -487,23 +527,18 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
             className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3">
             <div className="h-[50dvh]" aria-hidden="true" />
             {daftar.map(({ trx }, i) => {
-              const jarak = Math.abs(i - fokus)
+              // Gaya opacity/transform diatur langsung oleh terapkanGaya() saat
+              // digulir; nilai awal di sini tidak berubah antar-render.
               return (
                 <div key={trx.id} ref={(el) => { refKartu.current[i] = el }} data-slot-id={trx.id}
                   onClick={(e) => ketuk(e, i, trx)}
-                  className="snap-center py-1.5 transition-[opacity,transform] duration-200 ease-out"
-                  style={{
-                    opacity: jarak === 0 ? 1 : jarak === 1 ? 1 : 0,
-                    transform: jarak === 0 ? 'none' : 'scale(0.94)',
-                    visibility: jarak > 1 ? 'hidden' : 'visible',
-                  }}>
+                  className="snap-center py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
                   <div className="relative bg-white rounded-xl shadow-md overflow-hidden">
-                    <div className={jarak === 0 ? '' : 'pointer-events-none'}>
+                    <div className={i === fokus ? '' : 'pointer-events-none'}>
                       <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false}
                         onEditInfo={() => onEditInfo(trx)} onEditEksekusi={() => onEditEksekusi(trx)} />
                     </div>
-                    <div className="absolute inset-0 bg-slate-700 pointer-events-none transition-opacity duration-200"
-                      style={{ opacity: jarak === 0 ? 0 : 0.55 }} />
+                    <div data-redup="" className="absolute inset-0 bg-slate-700 pointer-events-none" style={GAYA_AWAL_REDUP_SLOT} />
                   </div>
                 </div>
               )
