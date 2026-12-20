@@ -200,7 +200,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
         {/* Pemilik (nama) + Transaksi (lama sejak masuk, di pojok kanan) */}
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 text-sm font-semibold text-gray-800">{nama}</div>
+            <div className="min-w-0 text-[15px] font-semibold text-gray-800">{nama}</div>
             {hari !== null && (
               <span title={formatLamaHari(hari)}
                 className={`shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>
