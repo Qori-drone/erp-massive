@@ -406,22 +406,13 @@ const formatLamaHari = (totalHari) => {
 // ---------- HP: tampilan kartu model "mesin slot" ----------
 // Satu kartu fokus di tengah; satu kartu sebelum & sesudahnya tampil digelapkan,
 // sisanya disembunyikan. Gulir pakai scroll-snap: swipe pelan berpindah satu
-// kartu, swipe cepat bisa meluncur jauh. Ada tombol naik/turun dan tombol
-// kategori berjejer di atas — tombol yang aktif menyaring kartu, jadi hanya
+// kartu, swipe cepat bisa meluncur jauh. Ada tombol kategori berjejer di atas — tombol yang aktif menyaring kartu, jadi hanya
 // kartu dari kategori itu yang tampil.
 
 const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
 // Tinggi (px) ujung kartu sebelumnya yang tetap mengintip di atas kartu fokus.
 const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
-
-function PanahHp({ arah }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-5 h-5" aria-hidden="true">
-      <path d={arah === 'naik' ? 'M5 12.5l5-5 5 5' : 'M5 7.5l5 5 5-5'} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
 
 function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian }) {
   const [fokusMentah, setFokus] = useState(0)
@@ -584,18 +575,6 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
               )
             })}
             <div className="h-[100dvh]" aria-hidden="true" />
-          </div>
-        )}
-        {daftar.length > 1 && (
-          <div className="absolute right-3 bottom-4 flex flex-col gap-2">
-            <button onClick={() => keKartu(fokus - 1)} disabled={fokus === 0} aria-label="Kartu sebelumnya"
-              className="w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-40">
-              <PanahHp arah="naik" />
-            </button>
-            <button onClick={() => keKartu(fokus + 1)} disabled={fokus >= daftar.length - 1} aria-label="Kartu berikutnya"
-              className="w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-gray-700 active:bg-gray-100 disabled:opacity-40">
-              <PanahHp arah="turun" />
-            </button>
           </div>
         )}
       </div>
