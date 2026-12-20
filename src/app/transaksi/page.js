@@ -259,11 +259,17 @@ export default function Transaksi() {
   const [form, setForm] = useState(() => ({ ...formKosong, tanggalMasuk: tanggalLokal() }))
   const [tokoDefault, setTokoDefault] = useState('')
   const [showForm, setShowForm] = useState(false)
-  // Di HP tombol "+" ada di bar atas (layout) — dia mengirim event ini.
+  // Di HP tombol "+" dan lup ada di bar atas (layout) — keduanya mengirim event.
+  const [cariHpTerbuka, setCariHpTerbuka] = useState(false)
   useEffect(() => {
     const buka = () => setShowForm(true)
+    const bukaCari = () => setCariHpTerbuka(true)
     window.addEventListener('erp:transaksi-baru', buka)
-    return () => window.removeEventListener('erp:transaksi-baru', buka)
+    window.addEventListener('erp:cari', bukaCari)
+    return () => {
+      window.removeEventListener('erp:transaksi-baru', buka)
+      window.removeEventListener('erp:cari', bukaCari)
+    }
   }, [])
   const [isLokal, setIsLokal] = useState(false)
   const [filterStatus, setFilterStatus] = useState('Aktif')
@@ -1194,7 +1200,7 @@ export default function Transaksi() {
 
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
-      <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-1 pb-3 bg-[#0f172a] [background-image:linear-gradient(to_right,#0f172a,#1e3a8a)] rounded-b-2xl shadow-lg md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:[background-image:none] md:rounded-none md:shadow-none">
+      <div ref={refBagianAtas} className="sticky top-[var(--tinggi-atas,52px)] z-20 -mx-3 -mt-3 mb-3 px-3 pt-1 pb-2.5 bg-[#0f172a] [background-image:linear-gradient(to_right,#0f172a,#1e3a8a)] rounded-b-2xl shadow-lg md:static md:z-auto md:m-0 md:p-0 md:bg-transparent md:[background-image:none] md:rounded-none md:shadow-none">
         {/* Header — di HP judul disembunyikan; tombol "+" pindah ke sebelah kolom cari */}
         <div className="hidden md:flex justify-between items-center mb-3">
           <h1 className="text-xl font-bold">Transaksi Service</h1>
@@ -1205,26 +1211,35 @@ export default function Transaksi() {
         </div>
 
         {/* Filter + Search */}
-        <div className="relative flex gap-2 md:mb-3 flex-wrap">
-          {/* Ikon kaca pembesar di dalam kolom cari (HP) */}
-          <svg className="md:hidden pointer-events-none absolute left-3 top-0 h-10 w-4 text-gray-400" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
-          </svg>
+        <div className="flex gap-2 md:mb-3 flex-wrap">
           <input type="text"
             placeholder="Cari nama, no HP, kode, merk, kerusakan..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="border rounded px-3 py-1.5 text-sm flex-1 min-w-[50%] md:min-w-48 max-md:h-10 max-md:pl-9 max-md:rounded-full max-md:border-0 max-md:bg-white max-md:shadow-sm" />
+            className="max-md:hidden border rounded px-3 py-1.5 text-sm flex-1 min-w-48" />
+          {/* HP: kolom cari baru muncul setelah lup di bar atas diketuk */}
+          {cariHpTerbuka && (
+            <div className="md:hidden relative flex-1 min-w-[50%]">
+              <input type="text" inputMode="search" enterKeyHint="search" autoFocus
+                value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama, no HP, kode, merk..." aria-label="Cari transaksi"
+                className="w-full h-9 rounded-full bg-white pl-4 pr-9 text-gray-800 shadow-sm outline-none" />
+              <button onClick={() => { setSearchQuery(''); setCariHpTerbuka(false) }} aria-label="Tutup pencarian"
+                className="absolute right-0.5 top-0 h-9 w-8 flex items-center justify-center text-gray-400 text-lg">
+                ✕
+              </button>
+            </div>
+          )}
           {/* HP: filter status berupa dropdown. Desktop: tetap tombol (di bawah). */}
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Filter status"
-            className="md:hidden shrink-0 h-10 rounded-full pl-4 pr-2 font-semibold text-white bg-white/15 border border-white/25">
+            className="md:hidden shrink-0 h-9 rounded-full pl-4 pr-2 font-semibold text-white bg-white/15 border border-white/25">
             {['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => (
               <option key={s} value={s} className="text-gray-800">{s.split(' (')[0]} · {jumlahPerTombol[s] ?? '…'}</option>
             ))}
           </select>
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)}
-              className="border rounded px-3 py-1.5 text-sm max-md:h-10 max-md:rounded-full max-md:pl-4 max-md:font-semibold max-md:text-white max-md:bg-white/15 max-md:border-white/25">
+              className="border rounded px-3 py-1.5 text-sm max-md:h-9 max-md:rounded-full max-md:pl-4 max-md:font-semibold max-md:text-white max-md:bg-white/15 max-md:border-white/25">
               <option value="Semua" className="max-md:text-gray-800">Semua Toko</option>
               {daftarToko.map((t) => <option key={t.id} value={t.kode} className="max-md:text-gray-800">{t.kode}</option>)}
             </select>

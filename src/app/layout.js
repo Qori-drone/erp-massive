@@ -51,14 +51,25 @@ const pathTerlarangManajemen = [
 // Tombol "+" (Transaksi Baru) di kanan bar atas — khusus tampilan HP di halaman
 // /transaksi. Mengirim event ke halaman Transaksi supaya popup form dibuka.
 const EVENT_TRANSAKSI_BARU = 'erp:transaksi-baru'
+const EVENT_CARI = 'erp:cari'
 function TombolTambahHp({ pathname }) {
   if (pathname !== '/transaksi') return null
   return (
-    <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
-      aria-label="Transaksi Baru" title="Transaksi Baru"
-      className="md:hidden shrink-0 ml-auto w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-slate-800">
-      +
-    </button>
+    <div className="md:hidden shrink-0 ml-auto flex items-center">
+      {/* Lup: buka kolom cari (muncul menutupi bar atas) */}
+      <button onClick={() => window.dispatchEvent(new Event(EVENT_CARI))}
+        aria-label="Cari transaksi" title="Cari"
+        className="w-10 h-10 flex items-center justify-center rounded-lg text-white active:bg-slate-800">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-[22px] h-[22px]" aria-hidden="true">
+          <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
+        </svg>
+      </button>
+      <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
+        aria-label="Transaksi Baru" title="Transaksi Baru"
+        className="w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-slate-800">
+        +
+      </button>
+    </div>
   )
 }
 
