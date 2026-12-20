@@ -10,6 +10,7 @@
 
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
+import { tanggalLokal } from '@/lib/tanggal'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
 } from '@/lib/keuanganHarian'
@@ -269,8 +270,9 @@ async function pindahKeWarm(id, dataFinal) {
 // status TIDAK diubah, sama seperti halaman detail).
 export async function ubahStatusHot({ trx, statusBaru }) {
   const updateData = { status: statusBaru }
-  if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = new Date().toISOString().slice(0, 10)
-  if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = new Date().toISOString().slice(0, 10)
+  // Tanggal lokal (WIB), bukan UTC — lihat src/lib/tanggal.js.
+  if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalLokal()
+  if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = tanggalLokal()
 
   if (statusBaru === 'Selesai' || statusBaru === 'Batal') {
     const dataFinal = { ...trx, ...updateData }

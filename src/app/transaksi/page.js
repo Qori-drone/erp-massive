@@ -1280,8 +1280,8 @@ export default function Transaksi() {
 
   const handleUbahStatus = async (trx, statusBaru, tipNota) => {
     const updateData = { status: statusBaru }
-    if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = new Date().toISOString().slice(0, 10)
-    if (statusBaru === 'Selesai') updateData.tanggalDiambil = new Date().toISOString().slice(0, 10)
+    if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalLokal()
+    if (statusBaru === 'Selesai') updateData.tanggalDiambil = tanggalLokal()
     await updateDoc(doc(db, 'transaksi', trx.id), updateData)
     // Catat Margin Toko: hanya di sini (status baru saja jadi 'Selesai'),
     // dikunci ke tanggalDiambil (bukan tanggal transaksi berjalan). Ambil
