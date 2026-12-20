@@ -216,7 +216,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
             <span className="text-sm font-semibold text-gray-800">{trx.merk || '-'}</span>
             {pillStatus}
           </div>
-          {trx.kerusakan && <div className="text-xs text-gray-600 mt-0.5">{trx.kerusakan}</div>}
+          {trx.kerusakan && <div className="text-xs text-gray-600 mt-0.5 line-clamp-2">{trx.kerusakan}</div>}
           {trx.kelengkapan && <div className="text-xs text-gray-500 mt-0.5">🎒 {trx.kelengkapan}</div>}
         </div>
         {/* Pekerjaan */}
@@ -230,18 +230,27 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
               {pekerjaan.map((p) => (
                 <div key={p.id} className="flex justify-between gap-2">
                   <span className="text-gray-700 truncate">• {p.subKategori || p.kategori || 'Pekerjaan'}</span>
-                  <span className="text-gray-700 shrink-0">{formatRp(p.biayaDeal)}</span>
+                  {Number(p.biayaDeal) > 0
+                    ? <span className="text-gray-700 shrink-0">{formatRp(p.biayaDeal)}</span>
+                    : <span className="text-gray-400 shrink-0">–</span>}
                 </div>
               ))}
-              <div className="flex justify-between gap-2 font-semibold text-gray-900 border-t border-dashed border-gray-300 pt-1 mt-0.5">
-                <span>Total biaya</span><span>{formatRp(ringkasan.totalBiaya)}</span>
-              </div>
+              {pekerjaan.length > 1 && (
+                <div className="flex justify-between gap-2 font-semibold text-gray-900 border-t border-dashed border-gray-300 pt-1 mt-0.5">
+                  <span>Total biaya</span>
+                  {Number(ringkasan.totalBiaya) > 0
+                    ? <span>{formatRp(ringkasan.totalBiaya)}</span>
+                    : <span className="text-gray-400 font-normal">–</span>}
+                </div>
+              )}
             </>
           )}
         </div>
         {/* Payment + Pengambilan */}
         <div className="border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
-          <span className="text-gray-600">💰 Dibayar <b className="text-gray-900">{formatRp(totalBayar)}</b></span>
+          <span className="text-gray-600">💰 Dibayar {totalBayar > 0
+            ? <b className="text-gray-900">{formatRp(totalBayar)}</b>
+            : <span className="text-gray-400">–</span>}</span>
           <span className={sudahDiambil ? 'text-green-700 font-medium' : 'text-gray-500'}>
             {sudahDiambil ? `✅ Diambil ${tglIndo(trx.tanggalDiambil)}` : '📦 Belum diambil'}
           </span>
@@ -374,9 +383,14 @@ const formatLamaHari = (totalHari) => {
   return `Sudah ${bagian.join(' ')} sejak masuk`
 }
 // Versi singkat untuk ringkasan kartu HP: "16 hari", "1 bulan 3 hari", "Hari ini".
+// Versi singkat: dua satuan terbesar, disingkat — "16 hari", "7 bln 26 hr", "1 thn 5 bln".
 const formatLamaHariSingkat = (totalHari) => {
   if (totalHari <= 0) return 'Hari ini'
-  return formatLamaHari(totalHari).replace(/^Sudah /, '').replace(/ sejak masuk$/, '')
+  const tahun = Math.floor(totalHari / 365)
+  const bulan = Math.floor((totalHari % 365) / 30)
+  const hari = (totalHari % 365) % 30
+  if (tahun === 0 && bulan === 0) return `${hari} hari`
+  return [tahun && `${tahun} thn`, bulan && `${bulan} bln`, hari && `${hari} hr`].filter(Boolean).slice(0, 2).join(' ')
 }
 
 const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
