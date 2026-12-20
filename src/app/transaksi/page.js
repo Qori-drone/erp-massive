@@ -522,13 +522,14 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
 
   useEffect(() => { refFokusId.current = daftar[fokus]?.trx.id ?? null })
 
-  // Barisan nama di bawah ikut bergeser supaya nama kartu yang sedang fokus
-  // selalu terlihat (di tengah barisan).
+  // Semua nama tampil (turun ke beberapa baris). Hanya kalau kartunya sangat
+  // banyak sampai area nama mentok batas tinggi, area itu bisa digulir — dan
+  // otomatis bergeser supaya nama kartu yang sedang fokus tetap terlihat.
   useEffect(() => {
     const bar = refBarNama.current
     const tombol = bar?.querySelector(`[data-pintasan="${fokus}"]`)
-    if (!bar || !tombol) return
-    bar.scrollTo({ left: tombol.offsetLeft - bar.clientWidth / 2 + tombol.offsetWidth / 2, behavior: 'smooth' })
+    if (!bar || !tombol || bar.scrollHeight <= bar.clientHeight) return
+    bar.scrollTo({ top: tombol.offsetTop - bar.clientHeight / 2 + tombol.offsetHeight / 2, behavior: 'smooth' })
   }, [fokus, kunciDaftar])
 
   const ketuk = (e, i, trx) => {
@@ -602,13 +603,13 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
           tab ini. Ketuk untuk langsung lompat ke kartu itu. */}
       {daftar.length > 1 && (
         <div ref={refBarNama}
-          className="shrink-0 flex gap-1.5 overflow-x-auto no-scrollbar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]">
+          className="relative shrink-0 flex flex-wrap gap-1.5 max-h-[40dvh] overflow-y-auto overscroll-contain no-scrollbar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]">
           {daftar.map(({ trx }, i) => {
             const aktif = i === fokus
             return (
               <button key={trx.id} type="button" data-pintasan={i} onClick={() => keKartu(i)}
                 aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}`}
-                className={`shrink-0 max-w-[150px] truncate h-8 px-3 rounded-full text-[13px] border transition-colors ${
+                className={`max-w-[160px] truncate h-7 px-2.5 rounded-full text-[12px] border transition-colors ${
                   aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
                 }`}>
                 {namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}
