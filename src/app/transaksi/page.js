@@ -885,10 +885,19 @@ export default function Transaksi() {
                   ⚠ Ada TF yang DITOLAK — cek Edit Eksekusi
                 </div>
               )}
-              <div className="px-4 py-3 flex flex-col flex-1">
+              <div className="relative px-4 py-3 flex flex-col flex-1">
+                {/* HP: tombol Rincian berupa ikon panah di pojok kanan atas kartu */}
+                <button onClick={() => setExpandId(isExpand ? null : trx.id)}
+                  aria-label={isExpand ? 'Tutup rincian' : 'Lihat rincian'} aria-expanded={isExpand}
+                  className="md:hidden absolute top-1.5 right-1.5 w-9 h-9 flex items-center justify-center rounded-full text-gray-400 active:bg-gray-100">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"
+                    className={`w-5 h-5 transition-transform ${isExpand ? 'rotate-180' : ''}`}>
+                    <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
 
                 {/* Nama + Status — di HP kode service boleh turun ke baris bawah kalau tidak muat */}
-                <div className="flex flex-wrap md:flex-nowrap justify-between items-start gap-x-1 md:gap-x-0 mb-1">
+                <div className="flex flex-wrap md:flex-nowrap justify-between items-start gap-x-1 md:gap-x-0 mb-1 pr-8 md:pr-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
                     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
@@ -1027,12 +1036,8 @@ export default function Transaksi() {
                   <div className="border-t pt-1.5 flex justify-between items-center">
                     {/* Nama penginput: di HP pindah ke dalam "Rincian" */}
                     <span className="hidden md:inline text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
-                    <button onClick={() => setExpandId(isExpand ? null : trx.id)}
-                      className="md:hidden text-xs text-blue-500 px-2 py-2 -ml-2">
-                      {isExpand ? '▲ Tutup' : '▼ Rincian'}
-                    </button>
                     <button onClick={() => window.location.href = `/transaksi/${trx.id}`}
-                      className="text-xs px-3 py-2 md:px-2 md:py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
+                      className="ml-auto text-xs px-3 py-2 md:px-2 md:py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
                       🛠️ Edit Eksekusi
                     </button>
                   </div>
