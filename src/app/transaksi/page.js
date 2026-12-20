@@ -200,8 +200,13 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditInfo, onEditEksekusi }) {
         {/* Pemilik (nama) + Transaksi (lama sejak masuk, di pojok kanan) */}
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 font-bold text-[18px] text-gray-900 leading-tight">{nama}</div>
-            {badgeHari && <span className="shrink-0 whitespace-nowrap flex items-center">{badgeHari}</span>}
+            <div className="min-w-0 font-bold text-[17px] text-gray-900 leading-tight">{nama}</div>
+            {hari !== null && (
+              <span title={formatLamaHari(hari)}
+                className={`shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>
+                ⏳ {formatLamaHariSingkat(hari)}
+              </span>
+            )}
           </div>
           {alamat && <div className="text-xs text-gray-500 mt-0.5">📍 {alamat}</div>}
         </div>
@@ -367,6 +372,11 @@ const formatLamaHari = (totalHari) => {
   if (bulan > 0) bagian.push(`${bulan} bulan`)
   if (hari > 0 || bagian.length === 0) bagian.push(`${hari} hari`)
   return `Sudah ${bagian.join(' ')} sejak masuk`
+}
+// Versi singkat untuk ringkasan kartu HP: "16 hari", "1 bulan 3 hari", "Hari ini".
+const formatLamaHariSingkat = (totalHari) => {
+  if (totalHari <= 0) return 'Hari ini'
+  return formatLamaHari(totalHari).replace(/^Sudah /, '').replace(/ sejak masuk$/, '')
 }
 
 const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
