@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, Fragment } from 'react'
 import { db } from '@/lib/firebase'
 import {
   collection,
@@ -1268,13 +1268,19 @@ export default function Transaksi() {
             Belum ada transaksi.
           </div>
         ) : (
-          kelompokAktif.map((grup, idx) => grup.length === 0 ? null : (
-            <div key={idx} className={idx > 0 ? 'mt-1 md:mt-4' : ''}>
+          kelompokAktif.map((grup, idx) => {
+            if (grup.length === 0) return null
+            // Urutan garis di antara kelompok yang tampil — di HP garis yang sudah
+            // terlewati tetap menempel bertumpuk di atas (masing-masing 36px).
+            const urutanGaris = kelompokAktif.slice(0, idx).filter((g) => g.length > 0).length
+            return (
+            <Fragment key={idx}>
               {/* Garis pemisah + tombol minimize. Di HP: ada judul kelompoknya,
-                  muncul juga untuk kelompok pertama, dan menempel (sticky) tepat di
-                  bawah bagian atas selama kartu kelompok itu digulir.
+                  muncul juga untuk kelompok pertama, dan tetap menempel (sticky)
+                  bertumpuk di bawah bagian atas walaupun kartunya sudah lewat.
                   Desktop: tetap seperti biasa (hanya garis, mulai kelompok ke-2). */}
-              <div className={`${idx > 0 ? 'flex' : 'flex md:hidden'} items-center gap-2 mb-2 md:mb-3 sticky top-[calc(var(--tinggi-atas,52px)_+_var(--tinggi-filter,0px))] z-10 -mx-3 px-3 py-1 bg-[#f1f5f9] md:static md:z-auto md:mx-0 md:p-0 md:bg-transparent`}>
+              <div className={`${idx > 0 ? 'flex mt-1 md:mt-4' : 'flex md:hidden'} items-center gap-2 h-9 md:h-auto mb-2 md:mb-3 sticky z-10 -mx-3 px-3 bg-[#f1f5f9] md:static md:z-auto md:mx-0 md:px-0 md:bg-transparent`}
+                style={{ top: `calc(var(--tinggi-atas, 52px) + var(--tinggi-filter, 0px) + ${urutanGaris * 36}px)` }}>
                 <span className="md:hidden shrink-0 text-sm font-semibold text-gray-600">
                   {LABEL_KELOMPOK_AKTIF[idx]}
                   <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-500">{grup.length}</span>
@@ -1292,8 +1298,9 @@ export default function Transaksi() {
                   {grup.map(renderKartu)}
                 </div>
               )}
-            </div>
-          ))
+            </Fragment>
+            )
+          })
         )
       ) : (
         <div className="grid gap-3 items-start grid-cols-1 md:grid-cols-[repeat(auto-fill,480px)]">
