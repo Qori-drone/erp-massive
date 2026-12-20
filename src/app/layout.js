@@ -59,14 +59,14 @@ function TombolTambahHp({ pathname }) {
       {/* Lup: buka kolom cari (muncul menutupi bar atas) */}
       <button onClick={() => window.dispatchEvent(new Event(EVENT_CARI))}
         aria-label="Cari transaksi" title="Cari"
-        className="w-10 h-10 flex items-center justify-center rounded-lg text-white active:bg-slate-800">
+        className="w-10 h-10 flex items-center justify-center rounded-lg text-white active:bg-white/20">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-[22px] h-[22px]" aria-hidden="true">
           <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
         </svg>
       </button>
       <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
         aria-label="Transaksi Baru" title="Transaksi Baru"
-        className="w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-slate-800">
+        className="w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-white/20">
         +
       </button>
     </div>
@@ -95,7 +95,7 @@ function NavbarToko({ user, onLogout, pathname }) {
   // menu & tombol Keluar ada di laci (sidebar) yang dibuka lewat ☰.
   // Di desktop tampilan tetap sama seperti sebelumnya.
   return (
-    <div className="px-2.5 md:px-4 border-b border-[#1e293b] max-md:border-b-0 max-md:[background-image:linear-gradient(to_right,#0f172a,#1e3a8a)]" style={{
+    <div className="px-2.5 md:px-4 border-b border-[#1e293b] max-md:border-b-0 max-md:[background-image:linear-gradient(to_right,#1d4ed8,#3b82f6)]" style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
       backgroundColor: '#0f172a', height: '52px',
       display: 'flex', alignItems: 'center',
@@ -129,7 +129,7 @@ function NavbarToko({ user, onLogout, pathname }) {
       {/* HP: tombol ☰ + judul halaman */}
       <div className="md:hidden flex-1 min-w-0 flex items-center gap-2">
         <button onClick={() => setLaciTerbuka(true)} aria-label="Buka menu"
-          className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-xl text-white active:bg-slate-800">
+          className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-xl text-white active:bg-white/20">
           ☰
         </button>
         <span className="text-white font-bold text-[17px] tracking-tight truncate">
@@ -379,9 +379,9 @@ function AppLayout({ children }) {
 
       {/* HP (< 768px): top bar + menu laci (drawer) yang dibuka lewat tombol ☰. */}
       <div className="md:hidden fixed top-0 inset-x-0 z-50 h-[52px] flex items-center gap-2 px-2"
-        style={{ backgroundColor: '#0f172a', backgroundImage: 'linear-gradient(to right, #0f172a, #1e3a8a)' }}>
+        style={{ backgroundColor: '#1d4ed8', backgroundImage: 'linear-gradient(to right, #1d4ed8, #3b82f6)' }}>
         <button onClick={() => setMenuHpTerbuka(true)} aria-label="Buka menu"
-          className="w-10 h-10 flex items-center justify-center rounded-lg text-xl text-white active:bg-slate-800">
+          className="w-10 h-10 flex items-center justify-center rounded-lg text-xl text-white active:bg-white/20">
           ☰
         </button>
         <span className="text-white font-bold text-[17px] tracking-tight truncate">
@@ -412,7 +412,7 @@ export default function RootLayout({ children }) {
     <html lang="id">
       <head>
         {/* Supaya bisa dipasang di layar utama HP (lihat juga app/manifest.js). */}
-        <meta name="theme-color" content="#0f172a" />
+        <meta name="theme-color" content="#1d4ed8" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black" />
