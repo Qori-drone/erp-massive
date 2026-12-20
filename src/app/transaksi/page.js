@@ -462,17 +462,19 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
       style={{ top: 'var(--tinggi-atas, 52px)' }}>
       {tombolKelompok && (
-        <div className="shrink-0 flex gap-1.5 px-3 pt-2.5 pb-1 overflow-x-auto no-scrollbar">
+        <div className="shrink-0 flex gap-1.5 px-3 pt-2.5 pb-1">
           {tombolKelompok.map((t, gi) => {
             const aktif = grupPilih === gi
             return (
               <button key={gi} disabled={t.jumlah === 0} onClick={() => setGrupPilih(gi)} aria-pressed={aktif}
-                className={`flex-auto shrink-0 h-9 px-2 rounded-lg flex items-center justify-center gap-1.5 text-[13px] whitespace-nowrap border transition-colors disabled:opacity-40 ${
-                  aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
+                className={`flex-1 min-w-0 py-1 px-1 rounded-lg flex flex-col items-center justify-center leading-tight border transition-colors disabled:opacity-40 ${
+                  aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
                 }`}>
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: t.warna }} />
-                <span>{t.label}</span>
-                <span className={`text-xs ${aktif ? 'text-gray-500' : 'text-gray-400'}`}>{t.jumlah}</span>
+                <span className={`flex items-center gap-1 text-[12px] whitespace-nowrap ${aktif ? 'font-semibold' : ''}`}>
+                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.warna }} />
+                  {t.label}
+                </span>
+                <span className={`text-[15px] font-semibold ${aktif ? 'text-gray-900' : 'text-gray-400'}`}>{t.jumlah}</span>
               </button>
             )
           })}
@@ -1305,13 +1307,14 @@ export default function Transaksi() {
     pengamatBagianAtas.current = ro
   }, [])
 
-  // HP: kartu untuk tampilan slot. Mode Aktif di HP hanya punya 2 tombol
-  // kategori — Masih Proses (kartu Diterima ikut di sini, tampil paling depan
-  // seperti urutan desktop) dan Pending.
+  // HP: kartu untuk tampilan slot. Mode Aktif di HP punya 3 tombol kategori —
+  // Masih Proses (kartu Diterima ikut di sini, tampil paling depan seperti
+  // urutan desktop), Pending User, dan Pending Mitra.
   const kelompokAktifHp = filterStatus === 'Aktif'
     ? [
         { label: 'Masih Proses', warna: WARNA_KELOMPOK_AKTIF[1], isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
-        { label: 'Pending', warna: WARNA_KELOMPOK_AKTIF[2], isi: kelompokAktif[2] },
+        { label: 'Pending User', warna: '#a855f7', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
+        { label: 'Pending Mitra', warna: WARNA_KELOMPOK_AKTIF[2], isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
       ]
     : null
   const daftarSlotHp = kelompokAktifHp
