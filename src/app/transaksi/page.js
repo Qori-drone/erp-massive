@@ -513,18 +513,22 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      <div className="relative h-9 flex items-center justify-end px-3">
-        {perluTarik && (
-          <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
-            aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
-            className="absolute left-1/2 -translate-x-1/2 top-0 w-20 h-6 flex items-center justify-center touch-none">
-            <span className="w-10 h-1 rounded-full bg-gray-300" />
-          </button>
-        )}
-        <div role="group" aria-label="Tampilan pintasan" className="flex rounded-full bg-gray-100 p-0.5 text-[11px]">
+      {/* Pegangan tarik di baris sendiri, tepat di tengah. */}
+      {perluTarik ? (
+        <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
+          aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
+          className="w-full h-5 flex items-center justify-center touch-none">
+          <span className="w-10 h-1 rounded-full bg-gray-300" />
+        </button>
+      ) : (
+        <div className="h-2.5" />
+      )}
+      {/* Pilihan label pintasan, di tengah. */}
+      <div className="flex justify-center pb-2">
+        <div role="group" aria-label="Tampilan pintasan" className="flex rounded-lg bg-gray-100 p-0.5 text-[11px]">
           {[['nama', '👤 Nama'], ['unit', '📱 Unit']].map(([m, label]) => (
             <button key={m} type="button" onClick={() => { if (!refBaruDiseret.current) setMode(m) }} aria-pressed={mode === m}
-              className={`h-6 px-2.5 rounded-full transition-colors ${mode === m ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500'}`}>
+              className={`h-6 w-20 rounded-md transition-colors ${mode === m ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500'}`}>
               {label}
             </button>
           ))}
@@ -533,7 +537,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
       <div ref={refJendela}
         className={`relative ${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
         style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
-        <div ref={refIsi} className="flex flex-wrap gap-1.5 px-3">
+        <div ref={refIsi} className="grid grid-cols-3 gap-1.5 px-3">
           {daftar.map(({ trx }, i) => {
             const aktif = i === fokusLogis
             const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
@@ -542,7 +546,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
               <button key={trx.id} type="button" data-pintasan={i}
                 onClick={() => { if (!refBaruDiseret.current) onPilih(i) }}
                 aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama} · ${unit}`}
-                className={`max-w-[160px] truncate h-7 px-2.5 rounded-full text-[12px] border transition-colors ${
+                className={`w-full min-w-0 truncate h-8 px-2 rounded-lg text-[12px] border transition-colors ${
                   aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
                 }`}>
                 {mode === 'unit' ? unit : nama}
