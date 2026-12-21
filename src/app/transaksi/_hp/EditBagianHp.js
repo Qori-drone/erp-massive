@@ -14,6 +14,7 @@ import {
   migrasiPembayaran, hitungPembayaran, simpanPembayaranHot,
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
+import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
@@ -182,10 +183,7 @@ function PopupUnit({ trx, onTutup }) {
   const [f, setF] = useState(() => ({
     jenisUnit: trx.jenisUnit || 'HP Android',
     merk: trx.merk || '',
-    kerusakan: trx.kerusakan || '',
     kelengkapan: trx.kelengkapan || '',
-    riwayatKerusakan: trx.riwayatKerusakan || '',
-    riwayatService: trx.riwayatService || '',
   }))
   const opsi = opsiStatus(trx.status)
   const [pilihStatus, setPilihStatus] = useState('sekarang')
@@ -197,10 +195,7 @@ function PopupUnit({ trx, onTutup }) {
     await updateDoc(doc(db, 'transaksi', trx.id), {
       jenisUnit: f.jenisUnit,
       merk: f.merk,
-      kerusakan: f.kerusakan,
       kelengkapan: f.kelengkapan || '',
-      riwayatKerusakan: f.riwayatKerusakan,
-      riwayatService: f.riwayatService,
     })
     const o = opsi.find((x) => x.kunci === pilihStatus)
     if (o && !o.sekarang) {
@@ -215,6 +210,17 @@ function PopupUnit({ trx, onTutup }) {
 
   return (
     <LembarEdit judul="Ubah Unit" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
+      <Isian label="Merk / tipe">
+        <input value={f.merk} onChange={ubah('merk', true)} placeholder="Samsung A52" className={kelasInput} />
+      </Isian>
+      <Isian label="Jenis unit">
+        <select value={f.jenisUnit} onChange={ubah('jenisUnit')} className={kelasInput}>
+          {JENIS_UNIT_LIST.map((j) => <option key={j} value={j}>{j}</option>)}
+        </select>
+      </Isian>
+      <Isian label="Kelengkapan">
+        <input value={f.kelengkapan} onChange={ubah('kelengkapan', true)} placeholder="Unit, charger, tas, casing..." className={kelasInput} />
+      </Isian>
       <div>
         <span className="text-xs text-gray-500 mb-1.5 block">Status unit</span>
         <div className="flex flex-wrap gap-1.5">
@@ -232,25 +238,33 @@ function PopupUnit({ trx, onTutup }) {
         </div>
         {opsi.length === 1 && <p className="text-[11px] text-gray-400 mt-1">Tidak ada perubahan status yang tersedia dari status ini.</p>}
       </div>
-      <Isian label="Jenis unit">
-        <select value={f.jenisUnit} onChange={ubah('jenisUnit')} className={kelasInput}>
-          {JENIS_UNIT_LIST.map((j) => <option key={j} value={j}>{j}</option>)}
-        </select>
-      </Isian>
-      <Isian label="Merk / tipe">
-        <input value={f.merk} onChange={ubah('merk', true)} placeholder="Samsung A52" className={kelasInput} />
-      </Isian>
-      <Isian label="Keluhan">
-        <textarea value={f.kerusakan} onChange={ubah('kerusakan', true)} rows={2} placeholder="LCD pecah" className={`${kelasInput} resize-none`} />
-      </Isian>
-      <Isian label="Kelengkapan">
-        <input value={f.kelengkapan} onChange={ubah('kelengkapan', true)} placeholder="Unit, charger, tas, casing..." className={kelasInput} />
-      </Isian>
-      <Isian label="Riwayat sebelum rusak">
-        <textarea value={f.riwayatKerusakan} onChange={ubah('riwayatKerusakan', true)} rows={2} placeholder="Habis jatuh, kena air..." className={`${kelasInput} resize-none`} />
+    </LembarEdit>
+  )
+}
+
+// ---------- Keluhan (cerita sebelum rusak + riwayat service) ----------
+// "Cerita sebelum rusak" menggabungkan keluhan & riwayat sebelum rusak. Saat
+// disimpan, ceritanya masuk ke kolom keluhan dan kolom riwayat sebelum rusak
+// dikosongkan (isinya sudah ikut di cerita), supaya tidak tampil dobel.
+function PopupKeluhan({ trx, onTutup }) {
+  const [f, setF] = useState(() => ({ cerita: gabungCeritaRusak(trx), riwayatService: trx.riwayatService || '' }))
+  const [menyimpan, jalankan] = useSimpan()
+  const ubah = (k) => (e) => setF((x) => ({ ...x, [k]: capitalizeFirst(e.target.value) }))
+  const simpan = () => jalankan(async () => {
+    await updateDoc(doc(db, 'transaksi', trx.id), {
+      kerusakan: f.cerita.trim(),
+      riwayatKerusakan: '',
+      riwayatService: f.riwayatService,
+    })
+    onTutup()
+  })
+  return (
+    <LembarEdit judul="Ubah Keluhan" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
+      <Isian label="Cerita sebelum rusak">
+        <textarea value={f.cerita} onChange={ubah('cerita')} rows={4} placeholder="LCD pecah setelah jatuh dari motor..." className={`${kelasInput} resize-none`} />
       </Isian>
       <Isian label="Riwayat service">
-        <textarea value={f.riwayatService} onChange={ubah('riwayatService', true)} rows={2} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
+        <textarea value={f.riwayatService} onChange={ubah('riwayatService')} rows={3} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
       </Isian>
     </LembarEdit>
   )
@@ -633,6 +647,7 @@ export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onT
   const pekerjaan = ringkasan?.pekerjaan || []
   if (edit.jenis === 'pemilik') return <PopupPemilik trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'unit') return <PopupUnit trx={trx} onTutup={onTutup} />
+  if (edit.jenis === 'keluhan') return <PopupKeluhan trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'analisa') return <PopupHasilAnalisa trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'pekerjaan') {
     const lama = edit.pekerjaanId ? pekerjaan.find((x) => x.id === edit.pekerjaanId) : null

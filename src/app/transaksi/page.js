@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
+import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
@@ -286,11 +287,12 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
       </BagianHp>
       <BagianHp judul="Unit" aksi={pensil('unit', 'Ubah unit & status')}>
         <BarisHp label="Merk / tipe"><b className="text-gray-900">{trx.merk || '-'}</b></BarisHp>
-        <BarisHp label="Keluhan">{trx.kerusakan || '-'}</BarisHp>
+        <BarisHp label="Jenis unit">{trx.jenisUnit || '-'}</BarisHp>
         <BarisHp label="Kelengkapan">{trx.kelengkapan || '-'}</BarisHp>
         <BarisHp label="Status unit">{pillStatus}</BarisHp>
-        <BarisHp label="Jenis unit">{trx.jenisUnit || '-'}</BarisHp>
-        <BarisHp label="Riwayat sebelum rusak">{trx.riwayatKerusakan || '-'}</BarisHp>
+      </BagianHp>
+      <BagianHp judul="Keluhan" aksi={pensil('keluhan', 'Ubah keluhan')}>
+        <BarisHp label="Cerita sebelum rusak">{gabungCeritaRusak(trx) || '-'}</BarisHp>
         <BarisHp label="Riwayat service">{trx.riwayatService || '-'}</BarisHp>
       </BagianHp>
       <BagianHp judul="Hasil Analisa" aksi={pensil('analisa', 'Ubah hasil analisa')}>
