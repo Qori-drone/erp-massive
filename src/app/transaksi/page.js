@@ -415,7 +415,7 @@ const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
 // HP: panel pintasan di bawah kartu slot — label nama pelanggan atau merk unit
-// (pilihan 👤/📱 di sisi kiri panel). Tertutup = maks 2 baris; tarik ke atas
+// (pilihan 👤/📱 di tab pojok kiri atas panel). Tertutup = maks 2 baris; tarik ke atas
 // (atau ketuk pegangan) untuk melihat semua, tarik ke bawah untuk
 // menyembunyikan lagi. Pintasan kartu yang sedang fokus selalu diusahakan
 // terlihat.
@@ -515,6 +515,25 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
+      {/* Pilihan label pintasan (👤 nama / 📱 unit): tab kecil di pojok kiri atas
+          panel, cermin tab pegangan di kanan — tidak memakan tempat pintasan. */}
+      <div role="group" aria-label="Tampilan pintasan"
+        className="absolute z-10 left-0 -top-[22px] w-[84px] h-[23px] pr-[9px] flex items-center justify-center gap-1">
+        <svg viewBox="0 0 84 23" width="84" height="23" preserveAspectRatio="none" aria-hidden="true"
+          className="absolute inset-0 drop-shadow-[0_-2px_3px_rgba(0,0,0,0.06)]">
+          <path d="M84 22.5 Q75 22.5 75 14 L75 10 Q75 0.5 65 0.5 L0 0.5 L0 23 L84 23 Z" fill="#fff" />
+          <path d="M84 22.5 Q75 22.5 75 14 L75 10 Q75 0.5 65 0.5 L0 0.5" fill="none" stroke="#e5e7eb" strokeWidth="1" />
+        </svg>
+        {[['nama', '👤', 'Tampilkan nama pelanggan'], ['unit', '📱', 'Tampilkan merk unit']].map(([m, ikon, label]) => (
+          <button key={m} type="button" onClick={() => { if (!refBaruDiseret.current) setMode(m) }} aria-pressed={mode === m}
+            aria-label={label} title={label}
+            className={`relative w-8 h-[18px] rounded-md text-[13px] leading-none flex items-center justify-center transition ${
+              mode === m ? 'bg-gray-100 ring-1 ring-gray-200' : 'grayscale opacity-40'
+            }`}>
+            {ikon}
+          </button>
+        ))}
+      </div>
       {/* Pegangan tarik: tab yang menonjol di pojok kanan atas panel, rapat ke
           tepi kanan layar. Sisi kirinya melengkung masuk ke garis tepi panel
           (seperti tab browser); garis & bayangannya sama dengan panel. */}
@@ -534,39 +553,25 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
           </span>
         </button>
       )}
-      <div className="flex gap-2 items-start">
-        {/* Pilihan label pintasan (👤 nama / 📱 unit), ditumpuk setinggi 2 baris. */}
-        <div role="group" aria-label="Tampilan pintasan" className="shrink-0 flex flex-col gap-1.5">
-          {[['nama', '👤', 'Tampilkan nama pelanggan'], ['unit', '📱', 'Tampilkan merk unit']].map(([m, ikon, label]) => (
-            <button key={m} type="button" onClick={() => { if (!refBaruDiseret.current) setMode(m) }} aria-pressed={mode === m}
-              aria-label={label} title={label}
-              className={`w-9 h-8 rounded-lg border text-[15px] flex items-center justify-center transition-colors ${
-                mode === m ? 'bg-blue-50 border-blue-500' : 'bg-gray-50 border-gray-200 opacity-50'
-              }`}>
-              {ikon}
-            </button>
-          ))}
-        </div>
-        <div ref={refJendela}
-          className={`relative flex-1 min-w-0 ${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
-          style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
-          <div ref={refIsi} className="flex flex-wrap gap-1.5">
-            {daftar.map(({ trx }, i) => {
-              const aktif = i === fokusLogis
-              const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
-              const unit = trx.merk || '(tanpa merk)'
-              return (
-                <button key={trx.id} type="button" data-pintasan={i}
-                  onClick={() => { if (!refBaruDiseret.current) onPilih(i) }}
-                  aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama} · ${unit}`}
-                  className={`max-w-full min-h-8 py-1 px-2.5 rounded-lg text-[12px] leading-tight text-left break-words border transition-colors ${
-                    aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
-                  }`}>
-                  {mode === 'unit' ? unit : nama}
-                </button>
-              )
-            })}
-          </div>
+      <div ref={refJendela}
+        className={`relative ${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
+        style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
+        <div ref={refIsi} className="flex flex-wrap gap-1.5">
+          {daftar.map(({ trx }, i) => {
+            const aktif = i === fokusLogis
+            const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
+            const unit = trx.merk || '(tanpa merk)'
+            return (
+              <button key={trx.id} type="button" data-pintasan={i}
+                onClick={() => { if (!refBaruDiseret.current) onPilih(i) }}
+                aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama} · ${unit}`}
+                className={`max-w-full min-h-8 py-1 px-2.5 rounded-lg text-[12px] leading-tight text-left break-words border transition-colors ${
+                  aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
+                }`}>
+                {mode === 'unit' ? unit : nama}
+              </button>
+            )
+          })}
         </div>
       </div>
       <div className="h-[max(0.5rem,env(safe-area-inset-bottom))]" />
