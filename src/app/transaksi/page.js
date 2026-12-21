@@ -414,11 +414,16 @@ const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
 const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
-// HP: panel pintasan nama pelanggan di bawah kartu slot. Tertutup = maks 2
-// baris; tarik ke atas (atau ketuk pegangan) untuk melihat semua nama, tarik ke
-// bawah untuk menyembunyikan lagi. Nama kartu yang sedang fokus selalu
-// diusahakan terlihat.
+// HP: panel pintasan di bawah kartu slot — label nama pelanggan atau merk unit
+// (pilihan di pojok kanan atas panel). Tertutup = maks 2 baris; tarik ke atas
+// (atau ketuk pegangan) untuk melihat semua, tarik ke bawah untuk
+// menyembunyikan lagi. Pintasan kartu yang sedang fokus selalu diusahakan
+// terlihat.
 const CELAH_PINTASAN = 6 // = gap-1.5
+const KUNCI_MODE_PINTASAN = 'erp_pintasan_mode' // 'nama' | 'unit', diingat per HP
+const bacaModePintasan = () => {
+  try { return window.localStorage.getItem(KUNCI_MODE_PINTASAN) === 'unit' ? 'unit' : 'nama' } catch { return 'nama' }
+}
 
 function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const refJendela = useRef(null)
@@ -428,6 +433,12 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const [ukuran, setUkuran] = useState({ penuh: 0, dua: 0 })
   const [terbuka, setTerbuka] = useState(false)
   const [seret, setSeret] = useState(null) // tinggi (px) selama ditarik jari
+  // Label pintasan: nama pelanggan atau merk unit (kalau lupa nama tapi ingat unitnya).
+  const [mode, setModeMentah] = useState(() => (typeof window === 'undefined' ? 'nama' : bacaModePintasan()))
+  const setMode = (m) => {
+    setModeMentah(m)
+    try { window.localStorage.setItem(KUNCI_MODE_PINTASAN, m) } catch { /* abaikan */ }
+  }
 
   // Ukur tinggi semua nama & tinggi 2 baris (dibaca di callback, bukan render).
   useEffect(() => {
@@ -448,10 +459,18 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
 
   // Jaga nama kartu yang fokus tetap terlihat di jendela (tertutup / terbuka).
   useEffect(() => {
-    const jendela = refJendela.current
-    const tombol = refIsi.current?.querySelector(`[data-pintasan="${fokusLogis}"]`)
-    if (!jendela || !tombol || jendela.scrollHeight <= jendela.clientHeight + 1) return
-    jendela.scrollTo({ top: tombol.offsetTop - jendela.clientHeight / 2 + tombol.offsetHeight / 2, behavior: 'smooth' })
+    // Gulir pas per baris: baris pintasan aktif tampil utuh (dengan satu baris
+    // di atasnya kalau ada), tidak terpotong setengah. Diulang setelah animasi
+    // buka/tutup panel (200ms) selesai, karena tinggi jendela baru final saat itu.
+    const gulir = () => {
+      const jendela = refJendela.current
+      const tombol = refIsi.current?.querySelector(`[data-pintasan="${fokusLogis}"]`)
+      if (!jendela || !tombol) return
+      jendela.scrollTo({ top: Math.max(0, tombol.offsetTop - tombol.offsetHeight - CELAH_PINTASAN), behavior: 'smooth' })
+    }
+    gulir()
+    const t = setTimeout(gulir, 230)
+    return () => clearTimeout(t)
   }, [fokusLogis, terbuka, ukuran])
 
   const tinggiMaks = () => Math.min(ukuran.penuh, Math.round(window.innerHeight * 0.6))
@@ -494,30 +513,39 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      {perluTarik ? (
-        <button type="button" onClick={() => setTerbuka((t) => !t)} aria-expanded={terbuka}
-          aria-label={terbuka ? 'Sembunyikan nama lain' : 'Tampilkan semua nama'}
-          className="w-full h-4 flex items-center justify-center touch-none">
-          <span className="w-10 h-1 rounded-full bg-gray-300" />
-        </button>
-      ) : (
-        <div className="h-2" />
-      )}
+      <div className="relative h-9 flex items-center justify-end px-3">
+        {perluTarik && (
+          <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
+            aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
+            className="absolute left-1/2 -translate-x-1/2 top-0 w-20 h-6 flex items-center justify-center touch-none">
+            <span className="w-10 h-1 rounded-full bg-gray-300" />
+          </button>
+        )}
+        <div role="group" aria-label="Tampilan pintasan" className="flex rounded-full bg-gray-100 p-0.5 text-[11px]">
+          {[['nama', '👤 Nama'], ['unit', '📱 Unit']].map(([m, label]) => (
+            <button key={m} type="button" onClick={() => { if (!refBaruDiseret.current) setMode(m) }} aria-pressed={mode === m}
+              className={`h-6 px-2.5 rounded-full transition-colors ${mode === m ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div ref={refJendela}
-        className={`${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
+        className={`relative ${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
         style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
         <div ref={refIsi} className="flex flex-wrap gap-1.5 px-3">
           {daftar.map(({ trx }, i) => {
             const aktif = i === fokusLogis
             const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
+            const unit = trx.merk || '(tanpa merk)'
             return (
               <button key={trx.id} type="button" data-pintasan={i}
                 onClick={() => { if (!refBaruDiseret.current) onPilih(i) }}
-                aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama}`}
+                aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama} · ${unit}`}
                 className={`max-w-[160px] truncate h-7 px-2.5 rounded-full text-[12px] border transition-colors ${
                   aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
                 }`}>
-                {nama}
+                {mode === 'unit' ? unit : nama}
               </button>
             )
           })}
