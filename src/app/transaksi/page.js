@@ -422,6 +422,64 @@ const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 const CELAH_PINTASAN = 6 // = gap-1.5
 const JARAK_HALAMAN_PINTASAN = 24 // jarak antar "halaman" saat swipe ganti nama/merk
 const BLUR_GESER_PINTASAN = 6 // px, blur maksimal pintasan selama swipe ganti nama/merk
+// Swipe ganti nama/merk digambar per frame (requestAnimationFrame):
+const SAMPEL_ULANG_MS = 5   // posisi jari dihitung pada (waktu frame - jeda), jeda minimal 5ms
+const PREDIKSI_MAKS_MS = 8  // paling jauh menebak ke depan kalau titik sentuh terakhir agak lama
+const OMEGA_PEGAS = 18      // kekakuan pegas setelah jari dilepas (1/detik, teredam kritis)
+const ZONA_MATI_GESER = 10  // px awal yang belum menggeser (supaya ketukan tidak ikut menggeser)
+
+// Posisi jari pada waktu t dari titik-titik sentuh {t, x}: diinterpolasi di
+// antara dua titik, atau ditebak sedikit ke depan dari kecepatan terakhir.
+// Membuat langkah geser per frame rata walau ritme sensor sentuh (120-240Hz)
+// tidak sama dengan ritme layar — cara yang sama dipakai Android untuk scroll.
+function posisiJariPada(sampel, t) {
+  const n = sampel.length
+  if (!n) return null
+  const a = sampel[n - 1]
+  if (n === 1) return a.x
+  if (t <= a.t) {
+    for (let i = n - 1; i > 0; i--) {
+      const p = sampel[i - 1], q = sampel[i]
+      if (t >= p.t) return q.t > p.t ? p.x + ((q.x - p.x) * (t - p.t)) / (q.t - p.t) : q.x
+    }
+    return sampel[0].x
+  }
+  const p = sampel[n - 2]
+  const dt = a.t - p.t
+  if (dt <= 0) return a.x
+  // Tebakan ke depan dibatasi, dan memudar kalau jari sedang diam (tak ada titik baru).
+  const umur = t - a.t
+  const maju = Math.min(umur, PREDIKSI_MAKS_MS, dt / 2) * Math.max(0, Math.min(1, (24 - umur) / 16))
+  return a.x + ((a.x - p.x) * maju) / dt
+}
+// Waktu acuan untuk frame ts: sedikit di belakang titik sentuh terbaru (jeda
+// menyesuaikan sendiri dengan keterlambatan sentuh perangkat, 5-20ms), supaya
+// posisi hampir selalu hasil interpolasi — langkah per frame jadi rata.
+function waktuAcuanFrame(st, sampel, ts) {
+  const a = sampel[sampel.length - 1]
+  if (a) {
+    const umur = ts - a.t
+    if (umur >= 0 && umur < 40) st.umur = st.umur == null ? umur : st.umur * 0.85 + umur * 0.15
+  }
+  return ts - Math.max(SAMPEL_ULANG_MS, Math.min(20, (st.umur ?? 0) + 2))
+}
+// Kecepatan jari (px/ms) dari titik sentuh ~80ms terakhir; 0 kalau jari sempat diam.
+function kecepatanJariPada(sampel, tAkhir) {
+  const n = sampel.length
+  if (n < 2) return 0
+  const a = sampel[n - 1]
+  if (tAkhir - a.t > 70) return 0
+  let i = n - 1
+  while (i > 0 && a.t - sampel[i - 1].t <= 80) i--
+  const dt = a.t - sampel[i].t
+  return dt > 0 ? (a.x - sampel[i].x) / dt : 0
+}
+function tambahSampel(sampel, t, x) {
+  const a = sampel[sampel.length - 1]
+  if (a && t <= a.t + 0.2) return // sudah ada (atau lebih lama)
+  sampel.push({ t, x })
+  if (sampel.length > 16) sampel.shift()
+}
 const KUNCI_MODE_PINTASAN = 'erp_pintasan_mode' // 'nama' | 'unit', diingat per HP
 const bacaModePintasan = () => {
   try { return window.localStorage.getItem(KUNCI_MODE_PINTASAN) === 'unit' ? 'unit' : 'nama' } catch { return 'nama' }
@@ -447,23 +505,34 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   }
   // Ganti nama <-> merk dengan swipe kiri/kanan di area pintasan, seperti
   // membalik halaman: susunan pintasan mode lain (lapisan kedua) ikut masuk
-  // dari sisi seberang mengikuti jari, lalu meluncur ke tempatnya dengan
-  // kecepatan yang menyambung dari kecepatan jari saat dilepas. Semua gerakan
-  // diatur langsung di elemen (tanpa render ulang React) supaya mulus.
-  const [kilasan, setKilasan] = useState(null)
+  // dari sisi seberang mengikuti jari. Digambar per frame tanpa render ulang
+  // React: selama dipegang, posisi jari dihitung ulang tepat di waktu frame
+  // (langkah rata); setelah dilepas, pegas meneruskan kecepatan jari ke tujuan.
+  // Halaman yang sedang meluncur bisa ditangkap lagi dengan jari.
   const refKilasan = useRef(0)
+  const refKilasanEl = useRef(null)
   const refLain = useRef(null)     // lapisan mode lain (digeser mendatar)
   const refLainIsi = useRef(null)  // isinya (digeser tegak supaya baris aktif sejajar)
-  const refAnimasi = useRef(null)  // animasi lepas yang sedang berjalan
+  const refGeser = useRef(null)    // status geser yang sedang berjalan (lihat mulaiGeser)
   const modeLain = mode === 'nama' ? 'unit' : 'nama'
+  // Keterangan singkat mode baru — diatur langsung di elemen supaya tidak ada
+  // render ulang tepat saat jari dilepas.
   const tampilkanKilasan = (m) => {
-    setKilasan(m === 'unit' ? '📱 Merk unit' : '👤 Nama pelanggan')
+    const el = refKilasanEl.current
+    if (!el) return
+    el.textContent = m === 'unit' ? '📱 Merk unit' : '👤 Nama pelanggan'
+    el.style.display = 'block'
+    el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' })
     clearTimeout(refKilasan.current)
-    refKilasan.current = setTimeout(() => setKilasan(null), 1100)
+    refKilasan.current = setTimeout(() => {
+      const a = el.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' })
+      const tutup = () => { el.style.display = ''; a?.cancel() }
+      if (a) a.onfinish = tutup; else tutup()
+    }, 1100)
   }
   useEffect(() => () => {
     clearTimeout(refKilasan.current)
-    refAnimasi.current?.anim.forEach((a) => a.cancel())
+    cancelAnimationFrame(refGeser.current?.raf)
   }, [])
 
   // Dipanggil saat jari menyentuh panel: lapisan mode lain disiapkan di luar
@@ -516,58 +585,62 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     Object.assign(isi.style, g.isi)
     Object.assign(lain.style, g.lain)
   }
-  // Jari dilepas: lanjutkan ke halaman baru (cukup jauh, atau dikibas cepat)
-  // atau kembali. Kurva animasi dimulai dengan kecepatan jari saat dilepas.
-  const lepasGeser = (off, v, { W, atasBaru }) => {
-    const isi = refIsi.current, lain = refLain.current
-    if (!isi || !lain) { bersihkanGeser(); return }
-    const s = off >= 0 ? 1 : -1
-    const jadi = (Math.abs(off) >= 40 && v * s > -0.2) || (Math.abs(off) >= 15 && v * s >= 0.4)
-    const baru = modeLain
-    const ujung = jadi ? s * W : 0
-    const jarak = Math.abs(ujung - off)
-    const vTuju = v * (ujung >= off ? 1 : -1) // px/ms menuju tujuan
-    // Kurva cubic-bezier(x1, 1, x2, 1) dengan x1 <= x2 selalu melambat terus
-    // dari kecepatan awal 1/x1 — dipakai supaya gerakan menyambung dari
-    // kecepatan jari lalu pelan-pelan berhenti, tanpa "direm" atau "digas".
-    // Kalau jari nyaris diam saat dilepas, mulai pelan lalu melambat di akhir.
-    const durasi = Math.round(Math.max(180, Math.min(360, vTuju > 0.05 ? (2.5 * jarak) / vTuju : 300)))
-    const lereng = (Math.max(0, vTuju) * durasi) / Math.max(jarak, 1)
-    const easing = lereng >= 1.2
-      ? `cubic-bezier(${(1 / lereng).toFixed(3)}, 1, ${Math.max(1 / lereng, 0.65).toFixed(3)}, 1)`
-      : `cubic-bezier(0.3, ${(lereng * 0.3).toFixed(3)}, 0.35, 1)`
-    let anim = []
-    let sudah = false
-    const selesai = () => {
-      if (sudah) return
-      sudah = true
-      refAnimasi.current = null
-      if (jadi) flushSync(() => setMode(baru))
-      bersihkanGeser()
-      anim.forEach((a) => a.cancel())
-      if (jadi && refJendela.current) refJendela.current.scrollTop = atasBaru
+  // Mulai menggambar geseran per frame. g.base = posisi awal (bukan 0 kalau
+  // halaman ditangkap saat meluncur), g.x0 = posisi jari awal.
+  const mulaiGeser = (siap, sampel, x0, base, zonaMati) => {
+    const g = { ...siap, sampel, x0, base, zonaMati, off: base, fase: 'jari', pegas: null, tFrame: 0, raf: 0 }
+    refGeser.current = g
+    const putar = (ts) => {
+      if (refGeser.current !== g) return
+      if (g.fase === 'jari') {
+        const x = posisiJariPada(g.sampel, waktuAcuanFrame(g, g.sampel, ts))
+        if (x != null) {
+          const d = x - g.x0
+          const geser = g.zonaMati ? Math.sign(d) * Math.max(0, Math.abs(d) - ZONA_MATI_GESER) : d
+          const off = Math.max(-g.W, Math.min(g.W, g.base + geser))
+          if (off !== g.off) { g.off = off; gayaGeser(off, g.W) }
+        }
+      } else {
+        // Pegas teredam kritis: e(t) = (A + (v0 + wA)t)·e^(-wt), tanpa melewati tujuan.
+        const p = g.pegas
+        const t = Math.max(0, ts - p.mulai) / 1000
+        const w = OMEGA_PEGAS
+        const ew = Math.exp(-w * t)
+        const e = (p.A + (p.v0 + w * p.A) * t) * ew
+        const v = (p.v0 - w * (p.v0 + w * p.A) * t) * ew
+        if (Math.abs(e) < 0.2 && Math.abs(v) < 20) { selesaiGeser(g); return }
+        g.off = p.T + e
+        gayaGeser(g.off, g.W)
+      }
+      g.tFrame = ts
+      g.raf = requestAnimationFrame(putar)
     }
-    if (jadi) tampilkanKilasan(baru)
-    if (jarak < 1 || typeof isi.animate !== 'function') { selesai(); return }
-    const opsi = { duration: durasi, easing, fill: 'forwards' }
-    // Keyframe disampel rata sepanjang perjalanan: geseran tetap lurus, blur &
-    // pudarnya mengikuti posisi persis seperti saat masih dipegang jari.
-    const sampel = Array.from({ length: 9 }, (_, k) => nilaiGeser(off + ((ujung - off) * k) / 8, s, W))
-    anim = [
-      isi.animate(sampel.map((g) => g.isi), opsi),
-      lain.animate(sampel.map((g) => g.lain), opsi),
-    ]
-    refAnimasi.current = { anim, selesai }
-    Promise.all(anim.map((a) => a.finished)).then(selesai, () => {})
+    g.raf = requestAnimationFrame(putar)
+    return g
   }
-  // Kecepatan jari (px/ms) dari jejak ~100ms terakhir; 0 kalau jari sempat diam.
-  const kecepatanJari = (jejak) => {
-    if (!jejak || jejak.length < 2) return 0
-    const akhir = jejak[jejak.length - 1]
-    if (performance.now() - akhir.t > 80) return 0
-    const awal = jejak.find((j) => akhir.t - j.t <= 100) || jejak[0]
-    const dt = akhir.t - awal.t
-    return dt > 0 ? (akhir.x - awal.x) / dt : 0
+  // Jari dilepas: lanjut ke halaman baru (cukup jauh, atau dikibas cepat) atau
+  // kembali, dengan pegas yang mulai dari posisi & kecepatan saat dilepas.
+  const lepasGeser = (g, tLepas) => {
+    const off = g.off
+    const s = off >= 0 ? 1 : -1
+    const v = kecepatanJariPada(g.sampel, tLepas)
+    const jadi = (Math.abs(off) >= 40 && v * s > -0.2) || (Math.abs(off) >= 15 && v * s >= 0.4)
+    const T = jadi ? s * g.W : 0
+    const A = off - T
+    let v0 = v * 1000 // px/detik
+    const batas = OMEGA_PEGAS * Math.abs(A) // lebih cepat dari ini akan melewati tujuan
+    if (v0 * -Math.sign(A) > batas) v0 = -Math.sign(A) * batas
+    g.fase = 'pegas'
+    g.pegas = { mulai: g.tFrame || tLepas, A, v0, T, jadi, baru: modeLain }
+    if (jadi) tampilkanKilasan(modeLain)
+  }
+  const selesaiGeser = (g) => {
+    cancelAnimationFrame(g.raf)
+    if (refGeser.current === g) refGeser.current = null
+    const jadi = g.pegas?.jadi
+    if (jadi) flushSync(() => setMode(g.pegas.baru))
+    bersihkanGeser()
+    if (jadi && refJendela.current) refJendela.current.scrollTop = g.atasBaru
   }
 
   // Ukur tinggi semua nama & tinggi 2 baris (dibaca di callback, bukan render).
@@ -605,16 +678,22 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
 
   const tinggiMaks = () => Math.min(ukuran.penuh, Math.round(window.innerHeight * 0.6))
 
+  const waktuSentuh = (e) => e.nativeEvent?.timeStamp || performance.now()
   const mulaiSentuh = (e) => {
-    // Animasi ganti mode sebelumnya langsung dituntaskan kalau jari menyentuh lagi.
-    refAnimasi.current?.selesai()
     const jendela = refJendela.current
+    const x = e.touches[0].clientX
+    const sampel = [{ t: waktuSentuh(e), x }]
+    // Halaman sedang meluncur: tangkap, lalu lanjut digeser dari posisinya sekarang.
+    const g = refGeser.current
+    if (g?.fase === 'pegas') {
+      g.fase = 'jari'; g.pegas = null; g.sampel = sampel; g.x0 = x; g.base = g.off; g.zonaMati = false
+      refSentuh.current = { sampel, x, y: e.touches[0].clientY, arah: 'datar', tangkap: true }
+      return
+    }
     refSentuh.current = {
       siap: siapkanGeser(),
-      off: 0,
-      slop: 0,
-      jejak: [{ t: performance.now(), x: e.touches[0].clientX }],
-      x: e.touches[0].clientX,
+      sampel,
+      x,
       y: e.touches[0].clientY,
       arah: null, // 'datar' (ganti mode) | 'tegak' (tarik panel)
       h: jendela.clientHeight,
@@ -630,21 +709,15 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     if (!m) return
     const dx = e.touches[0].clientX - m.x
     const dy = e.touches[0].clientY - m.y
-    m.jejak.push({ t: performance.now(), x: e.touches[0].clientX })
-    if (m.jejak.length > 8) m.jejak.shift()
+    tambahSampel(m.sampel, waktuSentuh(e), e.touches[0].clientX)
     if (!m.arah) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 8) return
       m.arah = Math.abs(dx) > Math.abs(dy) ? 'datar' : 'tegak'
-      // Geseran mulai dari 0 (dikurangi ambang), jadi tidak meloncat di awal.
-      if (m.arah === 'datar') m.slop = Math.sign(dx) * Math.min(Math.abs(dx), 10)
+      // Mendatar: mulai digambar per frame (posisi dihitung dari titik sentuh).
+      if (m.arah === 'datar') { if (m.siap) mulaiGeser(m.siap, m.sampel, m.x, 0, true) }
       else bersihkanGeser()
     }
-    if (m.arah === 'datar') {
-      if (!m.siap) return
-      m.off = Math.max(-m.siap.W, Math.min(m.siap.W, dx - m.slop))
-      gayaGeser(m.off, m.siap.W)
-      return
-    }
+    if (m.arah === 'datar') return
     if (!m.diseret) {
       if (!perluTarik) { refSentuh.current = null; return }
       // Saat terbuka & isinya bisa digulir, biarkan isi digulir dulu.
@@ -654,16 +727,25 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     }
     setSeret(Math.max(ukuran.dua, Math.min(tinggiMaks(), m.h - dy)))
   }
-  const akhirSentuh = () => {
+  // Titik-titik sentuh mentah (sensor bisa 120-240Hz) dari pointer event, supaya
+  // posisi jari per frame lebih tepat daripada satu titik per touchmove.
+  const geserPointer = (e) => {
+    const m = refSentuh.current
+    if (!m || e.pointerType !== 'touch') return
+    const daftar = e.nativeEvent.getCoalescedEvents?.() || []
+    for (const c of daftar.length ? daftar : [e.nativeEvent]) tambahSampel(m.sampel, c.timeStamp, c.clientX)
+  }
+  const akhirSentuh = (e) => {
     const m = refSentuh.current
     refSentuh.current = null
-    if (m?.arah === 'datar' && m.siap) {
+    const g = refGeser.current
+    if (g?.fase === 'jari') {
       refBaruDiseret.current = true
       setTimeout(() => { refBaruDiseret.current = false }, 300)
-      lepasGeser(m.off, kecepatanJari(m.jejak), m.siap)
+      lepasGeser(g, waktuSentuh(e))
       return
     }
-    if (m?.siap) bersihkanGeser()
+    if (m?.siap && !g) bersihkanGeser()
     if (!m?.diseret) return
     refBaruDiseret.current = true
     setTimeout(() => { refBaruDiseret.current = false }, 300)
@@ -674,13 +756,11 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
 
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2 touch-pan-y"
-      onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      {/* Keterangan singkat setelah ganti mode lewat swipe. */}
-      {kilasan && (
-        <div className="absolute z-20 left-1/2 -translate-x-1/2 -top-10 px-3 py-1 rounded-full bg-gray-900/85 text-white text-[12px] whitespace-nowrap pointer-events-none shadow">
-          {kilasan}
-        </div>
-      )}
+      onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}
+      onPointerMove={geserPointer}>
+      {/* Keterangan singkat setelah ganti mode lewat swipe (ditampilkan lewat tampilkanKilasan). */}
+      <div ref={refKilasanEl} role="status"
+        className="hidden absolute z-20 left-1/2 -translate-x-1/2 -top-10 px-3 py-1 rounded-full bg-gray-900/85 text-white text-[12px] whitespace-nowrap pointer-events-none shadow" />
       {/* Pegangan tarik: tab yang menonjol di pojok kanan atas panel, rapat ke
           tepi kanan layar. Sisi kirinya melengkung masuk ke garis tepi panel
           (seperti tab browser); garis & bayangannya sama dengan panel. */}
