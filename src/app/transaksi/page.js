@@ -515,21 +515,20 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      {/* Pegangan tarik: tab yang menonjol di pojok kanan atas panel. Bentuknya
-          satu kesatuan dengan panel — sisi bawahnya melengkung masuk ke garis tepi
-          panel (seperti tab browser), garis & bayangannya sama dengan panel. */}
+      {/* Pegangan tarik: tab yang menonjol di pojok kanan atas panel, rapat ke
+          tepi kanan layar. Sisi kirinya melengkung masuk ke garis tepi panel
+          (seperti tab browser); garis & bayangannya sama dengan panel. */}
       {perluTarik && (
         <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
           aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
-          className="absolute z-10 right-4 -top-[22px] w-[84px] h-[23px] touch-none text-gray-400 active:text-gray-600">
-          <svg viewBox="0 0 84 23" width="84" height="23" aria-hidden="true"
+          className="absolute z-10 right-0 -top-[22px] w-[74px] h-[23px] pl-[9px] flex items-center justify-center touch-none text-gray-400 active:text-gray-600">
+          <svg viewBox="0 0 74 23" width="74" height="23" preserveAspectRatio="none" aria-hidden="true"
             className="absolute inset-0 drop-shadow-[0_-2px_3px_rgba(0,0,0,0.06)]">
-            <path d="M0 22.5 Q9 22.5 9 14 L9 10 Q9 0.5 19 0.5 L65 0.5 Q75 0.5 75 10 L75 14 Q75 22.5 84 22.5 L84 23 L0 23 Z" fill="#fff" />
-            <path d="M0 22.5 Q9 22.5 9 14 L9 10 Q9 0.5 19 0.5 L65 0.5 Q75 0.5 75 10 L75 14 Q75 22.5 84 22.5"
-              fill="none" stroke="#e5e7eb" strokeWidth="1" />
+            <path d="M0 22.5 Q9 22.5 9 14 L9 10 Q9 0.5 19 0.5 L74 0.5 L74 23 L0 23 Z" fill="#fff" />
+            <path d="M0 22.5 Q9 22.5 9 14 L9 10 Q9 0.5 19 0.5 L74 0.5" fill="none" stroke="#e5e7eb" strokeWidth="1" />
           </svg>
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"
-            className={`relative mx-auto -mt-0.5 w-4 h-4 transition-transform duration-200 ${terbuka ? 'rotate-180' : ''}`}>
+            className={`relative -mt-0.5 w-4 h-4 transition-transform duration-200 ${terbuka ? 'rotate-180' : ''}`}>
             <path d="M5 12.5l5-5 5 5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
