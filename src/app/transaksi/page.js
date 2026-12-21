@@ -421,6 +421,7 @@ const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 // terlihat.
 const CELAH_PINTASAN = 6 // = gap-1.5
 const JARAK_HALAMAN_PINTASAN = 24 // jarak antar "halaman" saat swipe ganti nama/merk
+const BLUR_GESER_PINTASAN = 6 // px, blur maksimal pintasan selama swipe ganti nama/merk
 const KUNCI_MODE_PINTASAN = 'erp_pintasan_mode' // 'nama' | 'unit', diingat per HP
 const bacaModePintasan = () => {
   try { return window.localStorage.getItem(KUNCI_MODE_PINTASAN) === 'unit' ? 'unit' : 'nama' } catch { return 'nama' }
@@ -476,6 +477,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     lain.style.top = `${jendela.scrollTop}px`
     lain.style.height = `${jendela.clientHeight}px`
     lain.style.transform = `translateX(${W}px)`
+    lain.style.filter = `blur(${BLUR_GESER_PINTASAN}px)`
     const tinggiIsi = isiLain.offsetHeight
     const pertama = isiLain.firstElementChild
     const duaBaru = pertama ? pertama.offsetHeight * 2 + CELAH_PINTASAN : 0
@@ -485,25 +487,34 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     const atasBaru = chip
       ? Math.max(0, Math.min(tinggiIsi - tinggiNanti, chip.offsetTop - chip.offsetHeight - CELAH_PINTASAN)) : 0
     isiLain.style.transform = atasBaru ? `translateY(${-atasBaru}px)` : ''
-    isi.style.willChange = lain.style.willChange = 'transform, opacity'
+    isi.style.willChange = lain.style.willChange = 'transform, opacity, filter'
     return { W, atasBaru }
   }
   const bersihkanGeser = () => {
     const isi = refIsi.current, lain = refLain.current, isiLain = refLainIsi.current
-    if (isi) { isi.style.transform = ''; isi.style.opacity = ''; isi.style.willChange = '' }
-    if (lain) { lain.style.display = ''; lain.style.transform = ''; lain.style.opacity = ''; lain.style.willChange = '' }
+    if (isi) { isi.style.transform = ''; isi.style.opacity = ''; isi.style.filter = ''; isi.style.willChange = '' }
+    if (lain) { lain.style.display = ''; lain.style.transform = ''; lain.style.opacity = ''; lain.style.filter = ''; lain.style.willChange = '' }
     if (isiLain) isiLain.style.transform = ''
   }
-  // off = jarak geser (px). Lapisan lama ikut jari; lapisan baru datang dari
-  // sisi seberang, keduanya bersilang-pudar sedikit.
+  // Gaya kedua lapisan saat geseran sejauh x (px) ke arah s (1 kanan, -1 kiri).
+  // Lapisan lama ikut jari, makin pudar & makin blur; lapisan baru datang dari
+  // sisi seberang, awalnya blur lalu tajam begitu sampai. Di tengah perjalanan
+  // keduanya sama-sama blur penuh.
+  const nilaiGeser = (x, s, W) => {
+    const p = Math.min(1, Math.abs(x) / W)
+    const blurLama = BLUR_GESER_PINTASAN * Math.min(1, p / 0.5)
+    const blurBaru = BLUR_GESER_PINTASAN * Math.min(1, (1 - p) / 0.5)
+    return {
+      isi: { transform: `translateX(${x}px)`, opacity: String(1 - 0.5 * p), filter: `blur(${blurLama.toFixed(2)}px)` },
+      lain: { transform: `translateX(${x - s * W}px)`, opacity: String(0.5 + 0.5 * p), filter: `blur(${blurBaru.toFixed(2)}px)` },
+    }
+  }
   const gayaGeser = (off, W) => {
     const isi = refIsi.current, lain = refLain.current
     if (!isi || !lain) return
-    const p = Math.min(1, Math.abs(off) / W)
-    isi.style.transform = `translateX(${off}px)`
-    isi.style.opacity = String(1 - 0.5 * p)
-    lain.style.transform = `translateX(${off - (off >= 0 ? 1 : -1) * W}px)`
-    lain.style.opacity = String(0.5 + 0.5 * p)
+    const g = nilaiGeser(off, off >= 0 ? 1 : -1, W)
+    Object.assign(isi.style, g.isi)
+    Object.assign(lain.style, g.lain)
   }
   // Jari dilepas: lanjutkan ke halaman baru (cukup jauh, atau dikibas cepat)
   // atau kembali. Kurva animasi dimulai dengan kecepatan jari saat dilepas.
@@ -539,16 +550,12 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     if (jadi) tampilkanKilasan(baru)
     if (jarak < 1 || typeof isi.animate !== 'function') { selesai(); return }
     const opsi = { duration: durasi, easing, fill: 'forwards' }
-    const p = jadi ? 1 : 0
+    // Keyframe disampel rata sepanjang perjalanan: geseran tetap lurus, blur &
+    // pudarnya mengikuti posisi persis seperti saat masih dipegang jari.
+    const sampel = Array.from({ length: 9 }, (_, k) => nilaiGeser(off + ((ujung - off) * k) / 8, s, W))
     anim = [
-      isi.animate([
-        { transform: isi.style.transform || 'none', opacity: isi.style.opacity || '1' },
-        { transform: `translateX(${ujung}px)`, opacity: String(1 - 0.5 * p) },
-      ], opsi),
-      lain.animate([
-        { transform: lain.style.transform || 'none', opacity: lain.style.opacity || '1' },
-        { transform: `translateX(${ujung - s * W}px)`, opacity: String(0.5 + 0.5 * p) },
-      ], opsi),
+      isi.animate(sampel.map((g) => g.isi), opsi),
+      lain.animate(sampel.map((g) => g.lain), opsi),
     ]
     refAnimasi.current = { anim, selesai }
     Promise.all(anim.map((a) => a.finished)).then(selesai, () => {})
@@ -694,7 +701,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
         </button>
       )}
       <div ref={refJendela}
-        className={`relative ${terbuka && seret === null ? 'overflow-y-auto overflow-x-hidden overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
+        className={`relative -mx-3 px-3 ${terbuka && seret === null ? 'overflow-y-auto overflow-x-hidden overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
         style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
         <div ref={refIsi} className="flex flex-wrap gap-1.5">
           {daftar.map(({ trx }, i) => {
@@ -711,8 +718,10 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
             )
           })}
         </div>
-        {/* Lapisan mode lain: hanya tampil selama swipe ganti nama/merk. */}
-        <div ref={refLain} aria-hidden="true" inert className="hidden absolute inset-x-0 overflow-hidden pointer-events-none">
+        {/* Lapisan mode lain: hanya tampil selama swipe ganti nama/merk.
+            (Jendela melebar sampai tepi panel lewat -mx-3 px-3, jadi geseran &
+            blur terpotong di tepi layar, bukan 12px di dalamnya.) */}
+        <div ref={refLain} aria-hidden="true" inert className="hidden absolute inset-x-3 overflow-hidden pointer-events-none">
           <div ref={refLainIsi} className="flex flex-wrap gap-1.5">
             {daftar.map(({ trx }, i) => (
               <button key={trx.id} type="button" tabIndex={-1} data-pintasan-lain={i} className={kelasPintasan(i === fokusLogis)}>
