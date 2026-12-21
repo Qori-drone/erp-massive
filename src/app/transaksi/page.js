@@ -414,6 +414,120 @@ const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
 const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
+// HP: panel pintasan nama pelanggan di bawah kartu slot. Tertutup = maks 2
+// baris; tarik ke atas (atau ketuk pegangan) untuk melihat semua nama, tarik ke
+// bawah untuk menyembunyikan lagi. Nama kartu yang sedang fokus selalu
+// diusahakan terlihat.
+const CELAH_PINTASAN = 6 // = gap-1.5
+
+function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
+  const refJendela = useRef(null)
+  const refIsi = useRef(null)
+  const refSentuh = useRef(null)
+  const refBaruDiseret = useRef(false)
+  const [ukuran, setUkuran] = useState({ penuh: 0, dua: 0 })
+  const [terbuka, setTerbuka] = useState(false)
+  const [seret, setSeret] = useState(null) // tinggi (px) selama ditarik jari
+
+  // Ukur tinggi semua nama & tinggi 2 baris (dibaca di callback, bukan render).
+  useEffect(() => {
+    const isi = refIsi.current
+    if (!isi || typeof ResizeObserver === 'undefined') return
+    const ukur = () => {
+      const tombol = isi.firstElementChild
+      const dua = tombol ? tombol.offsetHeight * 2 + CELAH_PINTASAN : 0
+      setUkuran((u) => (u.penuh === isi.offsetHeight && u.dua === dua ? u : { penuh: isi.offsetHeight, dua }))
+    }
+    const ro = new ResizeObserver(ukur)
+    ro.observe(isi)
+    return () => ro.disconnect()
+  }, [])
+
+  const perluTarik = ukuran.dua > 0 && ukuran.penuh > ukuran.dua + 1
+  const tinggiTampil = seret ?? (!perluTarik ? undefined : terbuka ? ukuran.penuh : ukuran.dua)
+
+  // Jaga nama kartu yang fokus tetap terlihat di jendela (tertutup / terbuka).
+  useEffect(() => {
+    const jendela = refJendela.current
+    const tombol = refIsi.current?.querySelector(`[data-pintasan="${fokusLogis}"]`)
+    if (!jendela || !tombol || jendela.scrollHeight <= jendela.clientHeight + 1) return
+    jendela.scrollTo({ top: tombol.offsetTop - jendela.clientHeight / 2 + tombol.offsetHeight / 2, behavior: 'smooth' })
+  }, [fokusLogis, terbuka, ukuran])
+
+  const tinggiMaks = () => Math.min(ukuran.penuh, Math.round(window.innerHeight * 0.6))
+
+  const mulaiSentuh = (e) => {
+    if (!perluTarik) return
+    const jendela = refJendela.current
+    refSentuh.current = {
+      y: e.touches[0].clientY,
+      h: jendela.clientHeight,
+      atas: jendela.scrollTop,
+      bisaGulir: jendela.scrollHeight > jendela.clientHeight + 1,
+      diseret: false,
+    }
+  }
+  const geserSentuh = (e) => {
+    const m = refSentuh.current
+    if (!m) return
+    const dy = e.touches[0].clientY - m.y
+    if (!m.diseret) {
+      if (Math.abs(dy) < 8) return
+      // Saat terbuka & isinya bisa digulir, biarkan isi digulir dulu.
+      if (terbuka && m.bisaGulir && ((dy > 0 && m.atas > 0) || dy < 0)) { refSentuh.current = null; return }
+      if (!terbuka && dy > 0) { refSentuh.current = null; return }
+      m.diseret = true
+    }
+    setSeret(Math.max(ukuran.dua, Math.min(tinggiMaks(), m.h - dy)))
+  }
+  const akhirSentuh = () => {
+    const m = refSentuh.current
+    refSentuh.current = null
+    if (!m?.diseret) return
+    refBaruDiseret.current = true
+    setTimeout(() => { refBaruDiseret.current = false }, 300)
+    const tengah = (ukuran.dua + tinggiMaks()) / 2
+    setTerbuka((seret ?? m.h) > tengah)
+    setSeret(null)
+  }
+
+  return (
+    <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]"
+      onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
+      {perluTarik ? (
+        <button type="button" onClick={() => setTerbuka((t) => !t)} aria-expanded={terbuka}
+          aria-label={terbuka ? 'Sembunyikan nama lain' : 'Tampilkan semua nama'}
+          className="w-full h-4 flex items-center justify-center touch-none">
+          <span className="w-10 h-1 rounded-full bg-gray-300" />
+        </button>
+      ) : (
+        <div className="h-2" />
+      )}
+      <div ref={refJendela}
+        className={`${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
+        style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
+        <div ref={refIsi} className="flex flex-wrap gap-1.5 px-3">
+          {daftar.map(({ trx }, i) => {
+            const aktif = i === fokusLogis
+            const nama = namaDenganSapaan(trx.sapaan, trx.namaPelanggan)
+            return (
+              <button key={trx.id} type="button" data-pintasan={i}
+                onClick={() => { if (!refBaruDiseret.current) onPilih(i) }}
+                aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama}`}
+                className={`max-w-[160px] truncate h-7 px-2.5 rounded-full text-[12px] border transition-colors ${
+                  aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
+                }`}>
+                {nama}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="h-[max(0.5rem,env(safe-area-inset-bottom))]" />
+    </div>
+  )
+}
+
 // Berapa kali daftar kartu disusun berulang supaya terasa berputar tanpa ujung.
 // Daftar pendek diulang lebih banyak supaya swipe cepat pun tidak mentok.
 const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n) + 1)
@@ -431,7 +545,6 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   const refKartu = useRef([])
   const refFokusId = useRef(null)
   const refRaf = useRef(0)
-  const refBarNama = useRef(null)
   const refDiam = useRef(0)
   const refDisentuh = useRef(false)
 
@@ -554,16 +667,6 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
 
   useEffect(() => { refFokusId.current = tampilan[fokus]?.trx.id ?? null })
 
-  // Semua nama tampil (turun ke beberapa baris). Hanya kalau kartunya sangat
-  // banyak sampai area nama mentok batas tinggi, area itu bisa digulir — dan
-  // otomatis bergeser supaya nama kartu yang sedang fokus tetap terlihat.
-  useEffect(() => {
-    const bar = refBarNama.current
-    const tombol = bar?.querySelector(`[data-pintasan="${fokusLogis}"]`)
-    if (!bar || !tombol || bar.scrollHeight <= bar.clientHeight) return
-    bar.scrollTo({ top: tombol.offsetTop - bar.clientHeight / 2 + tombol.offsetHeight / 2, behavior: 'smooth' })
-  }, [fokusLogis, kunciDaftar])
-
   // Pintasan nama: lompat ke salinan kartu i yang paling dekat dari posisi
   // sekarang (supaya gulirannya pendek).
   const keKartuLogis = (i) => {
@@ -642,23 +745,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
       </div>
       {/* Pintasan: satu tombol nama pelanggan per kartu, urut sesuai kartu di
           tab ini. Ketuk untuk langsung lompat ke kartu itu. */}
-      {n > 1 && (
-        <div ref={refBarNama}
-          className="relative shrink-0 flex flex-wrap gap-1.5 max-h-[40dvh] overflow-y-auto overscroll-contain no-scrollbar px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)]">
-          {daftar.map(({ trx }, i) => {
-            const aktif = i === fokusLogis
-            return (
-              <button key={trx.id} type="button" data-pintasan={i} onClick={() => keKartuLogis(i)}
-                aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}`}
-                className={`max-w-[160px] truncate h-7 px-2.5 rounded-full text-[12px] border transition-colors ${
-                  aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
-                }`}>
-                {namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {n > 1 && <BarPintasanHp daftar={daftar} fokusLogis={fokusLogis} onPilih={keKartuLogis} />}
     </div>
   )
 }
