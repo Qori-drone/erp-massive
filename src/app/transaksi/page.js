@@ -620,7 +620,13 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
                 <div key={`${salin}-${trx.id}`} ref={(el) => { refKartu.current[g] = el }}
                   data-slot-id={trx.id} data-slot-tengah={salin === salinanTengah ? '1' : undefined}
                   onClick={(e) => ketuk(e, g, trx)}
-                  className="snap-start py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
+                  className="relative snap-start py-1.5 will-change-transform" style={GAYA_AWAL_KARTU_SLOT}>
+                  {/* Garis tipis penanda sambungan: kartu terakhir -> kartu pertama.
+                      Diletakkan di celah yang sudah ada, jaraknya tidak berubah. */}
+                  {salin > 0 && g % n === 0 && (
+                    <div aria-hidden="true" data-sambungan=""
+                      className="absolute inset-x-1 top-0 -translate-y-1/2 h-px bg-gray-400 pointer-events-none" />
+                  )}
                   <div className="relative bg-white rounded-xl shadow-md overflow-hidden">
                     <div className={g === fokus ? '' : 'pointer-events-none'}>
                       <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} />
