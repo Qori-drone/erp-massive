@@ -483,6 +483,8 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
       h: jendela.clientHeight,
       atas: jendela.scrollTop,
       bisaGulir: jendela.scrollHeight > jendela.clientHeight + 1,
+      // Tarikan yang dimulai dari tombol pegangan selalu menggerakkan panel.
+      diPegangan: !!e.target.closest?.('[aria-expanded]'),
       diseret: false,
     }
   }
@@ -493,7 +495,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     if (!m.diseret) {
       if (Math.abs(dy) < 8) return
       // Saat terbuka & isinya bisa digulir, biarkan isi digulir dulu.
-      if (terbuka && m.bisaGulir && ((dy > 0 && m.atas > 0) || dy < 0)) { refSentuh.current = null; return }
+      if (!m.diPegangan && terbuka && m.bisaGulir && ((dy > 0 && m.atas > 0) || dy < 0)) { refSentuh.current = null; return }
       if (!terbuka && dy > 0) { refSentuh.current = null; return }
       m.diseret = true
     }
@@ -513,16 +515,6 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      {/* Pegangan tarik: tab kecil yang menonjol di pojok kanan atas panel, di luar
-          area pintasan supaya tidak salah pencet. Bagian bawahnya menutupi garis
-          tepi panel sehingga menyatu dengan panel. */}
-      {perluTarik && (
-        <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
-          aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
-          className="absolute z-10 right-3 -top-[25px] w-16 h-[26px] bg-white border border-b-0 border-gray-200 rounded-t-xl shadow-[0_-2px_6px_rgba(0,0,0,0.06)] flex items-center justify-center touch-none">
-          <span className="w-8 h-1 rounded-full bg-gray-300" />
-        </button>
-      )}
       <div className="flex gap-2 items-start">
         {/* Pilihan label pintasan (👤 nama / 📱 unit), ditumpuk setinggi 2 baris. */}
         <div role="group" aria-label="Tampilan pintasan" className="shrink-0 flex flex-col gap-1.5">
@@ -557,6 +549,19 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
             })}
           </div>
         </div>
+        {/* Pegangan buka/tutup: kotak kecil di kolom kanan (sejajar & seukuran
+            tombol 👤/📱), terpisah dari pintasan supaya tidak salah pencet.
+            Panel juga bisa ditarik naik/turun. */}
+        {perluTarik && (
+          <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
+            aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
+            className="shrink-0 w-9 h-8 rounded-lg border border-gray-200 bg-gray-50 text-gray-500 flex items-center justify-center touch-none active:bg-gray-100">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"
+              className={`w-4 h-4 transition-transform duration-200 ${terbuka ? 'rotate-180' : ''}`}>
+              <path d="M5 12.5l5-5 5 5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
       </div>
       <div className="h-[max(0.5rem,env(safe-area-inset-bottom))]" />
     </div>
