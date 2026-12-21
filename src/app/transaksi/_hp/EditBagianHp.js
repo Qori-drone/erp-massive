@@ -179,26 +179,14 @@ const opsiStatus = (s) => {
 }
 
 function PopupUnit({ trx, onTutup }) {
-  const [f, setF] = useState(() => {
-    // Kalau kolom angka kosong tapi teks estimasinya ada (data lama), baca dari
-    // teks itu — supaya estimasi tidak ikut terhapus saat bagian Unit disimpan.
-    const est = trx.estimasiPengerjaanAngka
-      ? { angka: trx.estimasiPengerjaanAngka, satuan: trx.estimasiPengerjaanSatuan || 'hari' }
-      : trx.estimasiPengerjaan ? pisahEstimasiPengerjaan(trx.estimasiPengerjaan)
-      : { angka: '', satuan: trx.estimasiPengerjaanSatuan || 'hari' }
-    return {
-      jenisUnit: trx.jenisUnit || 'HP Android',
-      merk: trx.merk || '',
-      kerusakan: trx.kerusakan || '',
-      kelengkapan: trx.kelengkapan || '',
-      riwayatKerusakan: trx.riwayatKerusakan || '',
-      riwayatService: trx.riwayatService || '',
-      estimasiPengerjaanAngka: est.angka,
-      estimasiPengerjaanSatuan: est.satuan,
-      estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
-      estimasiBiayaMax: trx.estimasiBiayaMax || '',
-    }
-  })
+  const [f, setF] = useState(() => ({
+    jenisUnit: trx.jenisUnit || 'HP Android',
+    merk: trx.merk || '',
+    kerusakan: trx.kerusakan || '',
+    kelengkapan: trx.kelengkapan || '',
+    riwayatKerusakan: trx.riwayatKerusakan || '',
+    riwayatService: trx.riwayatService || '',
+  }))
   const opsi = opsiStatus(trx.status)
   const [pilihStatus, setPilihStatus] = useState('sekarang')
   const [menyimpan, jalankan] = useSimpan()
@@ -206,9 +194,6 @@ function PopupUnit({ trx, onTutup }) {
 
   const simpan = () => jalankan(async () => {
     if (!f.merk.trim()) { alert('Merk / tipe wajib diisi.'); return }
-    const estimasiPengerjaan = f.estimasiPengerjaanAngka ? `${f.estimasiPengerjaanAngka} ${f.estimasiPengerjaanSatuan}` : ''
-    const estimasiBiayaMin = Number(f.estimasiBiayaMin) || 0
-    const estimasiBiayaMax = Number(f.estimasiBiayaMax) || 0
     await updateDoc(doc(db, 'transaksi', trx.id), {
       jenisUnit: f.jenisUnit,
       merk: f.merk,
@@ -216,12 +201,6 @@ function PopupUnit({ trx, onTutup }) {
       kelengkapan: f.kelengkapan || '',
       riwayatKerusakan: f.riwayatKerusakan,
       riwayatService: f.riwayatService,
-      estimasiPengerjaan,
-      estimasiPengerjaanAngka: f.estimasiPengerjaanAngka,
-      estimasiPengerjaanSatuan: f.estimasiPengerjaanSatuan,
-      estimasiBiaya: estimasiBiayaMin,
-      estimasiBiayaMin,
-      estimasiBiayaMax,
     })
     const o = opsi.find((x) => x.kunci === pilihStatus)
     if (o && !o.sekarang) {
@@ -273,6 +252,55 @@ function PopupUnit({ trx, onTutup }) {
       <Isian label="Riwayat service">
         <textarea value={f.riwayatService} onChange={ubah('riwayatService', true)} rows={2} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
       </Isian>
+    </LembarEdit>
+  )
+}
+
+// ---------- Hasil Analisa (analisa fisik & mesin + yang disepakati) ----------
+// Lama & biaya disepakati ikut di sini karena baru disepakati setelah analisa.
+function PopupHasilAnalisa({ trx, onTutup }) {
+  const [f, setF] = useState(() => {
+    // Kalau kolom angka kosong tapi teks lamanya ada (data lama), baca dari
+    // teks itu — supaya lama disepakati tidak ikut terhapus saat disimpan.
+    const est = trx.estimasiPengerjaanAngka
+      ? { angka: trx.estimasiPengerjaanAngka, satuan: trx.estimasiPengerjaanSatuan || 'hari' }
+      : trx.estimasiPengerjaan ? pisahEstimasiPengerjaan(trx.estimasiPengerjaan)
+      : { angka: '', satuan: trx.estimasiPengerjaanSatuan || 'hari' }
+    return {
+      hasilPengecekan: trx.hasilPengecekan || '',
+      analisaMesin: trx.analisaMesin || '',
+      estimasiPengerjaanAngka: est.angka,
+      estimasiPengerjaanSatuan: est.satuan,
+      estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
+      estimasiBiayaMax: trx.estimasiBiayaMax || '',
+    }
+  })
+  const [menyimpan, jalankan] = useSimpan()
+  const ubah = (k, kapital) => (e) => setF((x) => ({ ...x, [k]: kapital ? capitalizeFirst(e.target.value) : e.target.value }))
+  const simpan = () => jalankan(async () => {
+    const estimasiPengerjaan = f.estimasiPengerjaanAngka ? `${f.estimasiPengerjaanAngka} ${f.estimasiPengerjaanSatuan}` : ''
+    const estimasiBiayaMin = Number(f.estimasiBiayaMin) || 0
+    const estimasiBiayaMax = Number(f.estimasiBiayaMax) || 0
+    await updateDoc(doc(db, 'transaksi', trx.id), {
+      hasilPengecekan: f.hasilPengecekan,
+      analisaMesin: f.analisaMesin,
+      estimasiPengerjaan,
+      estimasiPengerjaanAngka: f.estimasiPengerjaanAngka,
+      estimasiPengerjaanSatuan: f.estimasiPengerjaanSatuan,
+      estimasiBiaya: estimasiBiayaMin,
+      estimasiBiayaMin,
+      estimasiBiayaMax,
+    })
+    onTutup()
+  })
+  return (
+    <LembarEdit judul="Ubah Hasil Analisa" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
+      <Isian label="Analisa fisik">
+        <textarea value={f.hasilPengecekan} onChange={ubah('hasilPengecekan', true)} rows={3} placeholder="LCD masih hidup..." className={`${kelasInput} resize-none`} />
+      </Isian>
+      <Isian label="Analisa mesin">
+        <textarea value={f.analisaMesin} onChange={ubah('analisaMesin', true)} rows={3} placeholder="Short di jalur VBAT..." className={`${kelasInput} resize-none`} />
+      </Isian>
       <Isian label="Lama disepakati">
         <div className="flex gap-2">
           <input value={f.estimasiPengerjaanAngka} onChange={ubah('estimasiPengerjaanAngka')} placeholder="1-2" className={`${kelasDasar} w-24 shrink-0`} />
@@ -295,27 +323,6 @@ function PopupUnit({ trx, onTutup }) {
 }
 
 // ---------- Pekerjaan (tambah / ubah / hapus satu item) ----------
-// Analisa: hasil analisa fisik & mesin (bagian sendiri di bawah Unit).
-function PopupAnalisa({ trx, onTutup }) {
-  const [f, setF] = useState({ hasilPengecekan: trx.hasilPengecekan || '', analisaMesin: trx.analisaMesin || '' })
-  const [menyimpan, jalankan] = useSimpan()
-  const ubah = (k) => (e) => setF((x) => ({ ...x, [k]: capitalizeFirst(e.target.value) }))
-  const simpan = () => jalankan(async () => {
-    await updateDoc(doc(db, 'transaksi', trx.id), { hasilPengecekan: f.hasilPengecekan, analisaMesin: f.analisaMesin })
-    onTutup()
-  })
-  return (
-    <LembarEdit judul="Ubah Analisa" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
-      <Isian label="Analisa fisik">
-        <textarea value={f.hasilPengecekan} onChange={ubah('hasilPengecekan')} rows={3} placeholder="LCD masih hidup..." className={`${kelasInput} resize-none`} />
-      </Isian>
-      <Isian label="Analisa mesin">
-        <textarea value={f.analisaMesin} onChange={ubah('analisaMesin')} rows={3} placeholder="Short di jalur VBAT..." className={`${kelasInput} resize-none`} />
-      </Isian>
-    </LembarEdit>
-  )
-}
-
 function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah }) {
   const karyawanAktif = daftarKaryawan.filter((k) => k.statusAktif)
   const [daftarKategori, setDaftarKategori] = useState(null)
@@ -626,7 +633,7 @@ export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onT
   const pekerjaan = ringkasan?.pekerjaan || []
   if (edit.jenis === 'pemilik') return <PopupPemilik trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'unit') return <PopupUnit trx={trx} onTutup={onTutup} />
-  if (edit.jenis === 'analisa') return <PopupAnalisa trx={trx} onTutup={onTutup} />
+  if (edit.jenis === 'analisa') return <PopupHasilAnalisa trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'pekerjaan') {
     const lama = edit.pekerjaanId ? pekerjaan.find((x) => x.id === edit.pekerjaanId) : null
     if (edit.pekerjaanId && !lama) return null
