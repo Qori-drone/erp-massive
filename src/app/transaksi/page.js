@@ -443,18 +443,37 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   // bergeser masuk searah swipe, dan muncul keterangan singkat mode yang aktif.
   const [kilasan, setKilasan] = useState(null)
   const refKilasan = useRef(0)
+  // Gaya geser pintasan diatur langsung di elemen (tanpa render ulang React)
+  // supaya mengikuti jari dengan mulus.
+  const gayaIsi = (tx, op, transisi = 'none') => {
+    const el = refIsi.current
+    if (!el) return
+    el.style.transition = transisi
+    el.style.transform = tx ? `translateX(${tx}px)` : ''
+    el.style.opacity = op >= 1 ? '' : String(op)
+  }
+  const refGantiMode = useRef(0)
   const gantiModeSwipe = (arah) => {
     const baru = mode === 'nama' ? 'unit' : 'nama'
-    setMode(baru)
-    refIsi.current?.animate?.(
-      [{ opacity: 0, transform: `translateX(${arah * 24}px)` }, { opacity: 1, transform: 'none' }],
-      { duration: 200, easing: 'ease-out' },
-    )
+    const lebar = refIsi.current?.clientWidth || 300
+    clearTimeout(refGantiMode.current)
+    // 1) pintasan lama meluncur keluar searah swipe
+    gayaIsi(arah * lebar * 0.6, 0, 'transform 150ms ease-in, opacity 150ms ease-in')
+    refGantiMode.current = setTimeout(() => {
+      // 2) ganti label, lalu pintasan baru masuk dari sisi seberang
+      setMode(baru)
+      requestAnimationFrame(() => {
+        gayaIsi(-arah * lebar * 0.35, 0)
+        requestAnimationFrame(() => {
+          gayaIsi(0, 1, 'transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease-out')
+        })
+      })
+    }, 150)
     setKilasan(baru === 'unit' ? '📱 Merk unit' : '👤 Nama pelanggan')
     clearTimeout(refKilasan.current)
     refKilasan.current = setTimeout(() => setKilasan(null), 1100)
   }
-  useEffect(() => () => clearTimeout(refKilasan.current), [])
+  useEffect(() => () => { clearTimeout(refKilasan.current); clearTimeout(refGantiMode.current) }, [])
 
   // Ukur tinggi semua nama & tinggi 2 baris (dibaca di callback, bukan render).
   useEffect(() => {
@@ -515,7 +534,12 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 8) return
       m.arah = Math.abs(dx) > Math.abs(dy) ? 'datar' : 'tegak'
     }
-    if (m.arah === 'datar') { m.dx = dx; return }
+    if (m.arah === 'datar') {
+      // Pintasan ikut bergeser mengikuti jari & perlahan memudar.
+      m.dx = dx
+      gayaIsi(dx * 0.85, Math.max(0.3, 1 - Math.abs(dx) / 240))
+      return
+    }
     if (!m.diseret) {
       if (!perluTarik) { refSentuh.current = null; return }
       // Saat terbuka & isinya bisa digulir, biarkan isi digulir dulu.
@@ -529,7 +553,11 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     const m = refSentuh.current
     refSentuh.current = null
     if (m?.arah === 'datar') {
-      if (Math.abs(m.dx) < 40) return
+      if (Math.abs(m.dx) < 40) {
+        // Kurang jauh: kembali ke tempat dengan lembut.
+        gayaIsi(0, 1, 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 220ms ease-out')
+        return
+      }
       refBaruDiseret.current = true
       setTimeout(() => { refBaruDiseret.current = false }, 300)
       gantiModeSwipe(m.dx > 0 ? 1 : -1)
