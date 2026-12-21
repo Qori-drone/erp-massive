@@ -415,7 +415,7 @@ const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
 // HP: panel pintasan di bawah kartu slot — label nama pelanggan atau merk unit
-// (pilihan 👤/📱 di tab pojok kiri atas panel). Tertutup = maks 2 baris; tarik ke atas
+// (swipe kiri/kanan di area pintasan untuk berganti). Tertutup = maks 2 baris; tarik ke atas
 // (atau ketuk pegangan) untuk melihat semua, tarik ke bawah untuk
 // menyembunyikan lagi. Pintasan kartu yang sedang fokus selalu diusahakan
 // terlihat.
@@ -439,6 +439,22 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     setModeMentah(m)
     try { window.localStorage.setItem(KUNCI_MODE_PINTASAN, m) } catch { /* abaikan */ }
   }
+  // Ganti nama <-> merk dengan swipe kiri/kanan di area pintasan. Pintasan
+  // bergeser masuk searah swipe, dan muncul keterangan singkat mode yang aktif.
+  const [kilasan, setKilasan] = useState(null)
+  const refKilasan = useRef(0)
+  const gantiModeSwipe = (arah) => {
+    const baru = mode === 'nama' ? 'unit' : 'nama'
+    setMode(baru)
+    refIsi.current?.animate?.(
+      [{ opacity: 0, transform: `translateX(${arah * 24}px)` }, { opacity: 1, transform: 'none' }],
+      { duration: 200, easing: 'ease-out' },
+    )
+    setKilasan(baru === 'unit' ? '📱 Merk unit' : '👤 Nama pelanggan')
+    clearTimeout(refKilasan.current)
+    refKilasan.current = setTimeout(() => setKilasan(null), 1100)
+  }
+  useEffect(() => () => clearTimeout(refKilasan.current), [])
 
   // Ukur tinggi semua nama & tinggi 2 baris (dibaca di callback, bukan render).
   useEffect(() => {
@@ -476,10 +492,12 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const tinggiMaks = () => Math.min(ukuran.penuh, Math.round(window.innerHeight * 0.6))
 
   const mulaiSentuh = (e) => {
-    if (!perluTarik) return
     const jendela = refJendela.current
     refSentuh.current = {
+      x: e.touches[0].clientX,
       y: e.touches[0].clientY,
+      arah: null, // 'datar' (ganti mode) | 'tegak' (tarik panel)
+      dx: 0,
       h: jendela.clientHeight,
       atas: jendela.scrollTop,
       bisaGulir: jendela.scrollHeight > jendela.clientHeight + 1,
@@ -491,9 +509,15 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const geserSentuh = (e) => {
     const m = refSentuh.current
     if (!m) return
+    const dx = e.touches[0].clientX - m.x
     const dy = e.touches[0].clientY - m.y
+    if (!m.arah) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 8) return
+      m.arah = Math.abs(dx) > Math.abs(dy) ? 'datar' : 'tegak'
+    }
+    if (m.arah === 'datar') { m.dx = dx; return }
     if (!m.diseret) {
-      if (Math.abs(dy) < 8) return
+      if (!perluTarik) { refSentuh.current = null; return }
       // Saat terbuka & isinya bisa digulir, biarkan isi digulir dulu.
       if (!m.diPegangan && terbuka && m.bisaGulir && ((dy > 0 && m.atas > 0) || dy < 0)) { refSentuh.current = null; return }
       if (!terbuka && dy > 0) { refSentuh.current = null; return }
@@ -504,6 +528,13 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const akhirSentuh = () => {
     const m = refSentuh.current
     refSentuh.current = null
+    if (m?.arah === 'datar') {
+      if (Math.abs(m.dx) < 40) return
+      refBaruDiseret.current = true
+      setTimeout(() => { refBaruDiseret.current = false }, 300)
+      gantiModeSwipe(m.dx > 0 ? 1 : -1)
+      return
+    }
     if (!m?.diseret) return
     refBaruDiseret.current = true
     setTimeout(() => { refBaruDiseret.current = false }, 300)
@@ -513,27 +544,14 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   }
 
   return (
-    <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2"
+    <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2 touch-pan-y"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      {/* Pilihan label pintasan (👤 nama / 📱 unit): tab kecil di pojok kiri atas
-          panel, cermin tab pegangan di kanan — tidak memakan tempat pintasan. */}
-      <div role="group" aria-label="Tampilan pintasan"
-        className="absolute z-10 left-0 -top-[22px] w-[84px] h-[23px] pr-[9px] flex items-center justify-center gap-1">
-        <svg viewBox="0 0 84 23" width="84" height="23" preserveAspectRatio="none" aria-hidden="true"
-          className="absolute inset-0 drop-shadow-[0_-2px_3px_rgba(0,0,0,0.06)]">
-          <path d="M84 22.5 Q75 22.5 75 14 L75 10 Q75 0.5 65 0.5 L0 0.5 L0 23 L84 23 Z" fill="#fff" />
-          <path d="M84 22.5 Q75 22.5 75 14 L75 10 Q75 0.5 65 0.5 L0 0.5" fill="none" stroke="#e5e7eb" strokeWidth="1" />
-        </svg>
-        {[['nama', '👤', 'Tampilkan nama pelanggan'], ['unit', '📱', 'Tampilkan merk unit']].map(([m, ikon, label]) => (
-          <button key={m} type="button" onClick={() => { if (!refBaruDiseret.current) setMode(m) }} aria-pressed={mode === m}
-            aria-label={label} title={label}
-            className={`relative w-8 h-[18px] rounded-md text-[13px] leading-none flex items-center justify-center transition ${
-              mode === m ? 'bg-gray-100 ring-1 ring-gray-200' : 'grayscale opacity-40'
-            }`}>
-            {ikon}
-          </button>
-        ))}
-      </div>
+      {/* Keterangan singkat setelah ganti mode lewat swipe. */}
+      {kilasan && (
+        <div className="absolute z-20 left-1/2 -translate-x-1/2 -top-10 px-3 py-1 rounded-full bg-gray-900/85 text-white text-[12px] whitespace-nowrap pointer-events-none shadow">
+          {kilasan}
+        </div>
+      )}
       {/* Pegangan tarik: tab yang menonjol di pojok kanan atas panel, rapat ke
           tepi kanan layar. Sisi kirinya melengkung masuk ke garis tepi panel
           (seperti tab browser); garis & bayangannya sama dengan panel. */}
