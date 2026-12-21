@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
@@ -415,15 +415,20 @@ const PEEK_SLOT = 40
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
 // HP: panel pintasan di bawah kartu slot — label nama pelanggan atau merk unit
-// (swipe kiri/kanan di area pintasan untuk berganti). Tertutup = maks 2 baris; tarik ke atas
+// (swipe kiri/kanan di area pintasan untuk berganti, seperti membalik halaman). Tertutup = maks 2 baris; tarik ke atas
 // (atau ketuk pegangan) untuk melihat semua, tarik ke bawah untuk
 // menyembunyikan lagi. Pintasan kartu yang sedang fokus selalu diusahakan
 // terlihat.
 const CELAH_PINTASAN = 6 // = gap-1.5
+const JARAK_HALAMAN_PINTASAN = 24 // jarak antar "halaman" saat swipe ganti nama/merk
 const KUNCI_MODE_PINTASAN = 'erp_pintasan_mode' // 'nama' | 'unit', diingat per HP
 const bacaModePintasan = () => {
   try { return window.localStorage.getItem(KUNCI_MODE_PINTASAN) === 'unit' ? 'unit' : 'nama' } catch { return 'nama' }
 }
+
+const kelasPintasan = (aktif) => `max-w-full min-h-8 py-1 px-2.5 rounded-lg text-[12px] leading-tight text-left break-words border transition-colors ${
+  aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
+}`
 
 function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const refJendela = useRef(null)
@@ -439,41 +444,124 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     setModeMentah(m)
     try { window.localStorage.setItem(KUNCI_MODE_PINTASAN, m) } catch { /* abaikan */ }
   }
-  // Ganti nama <-> merk dengan swipe kiri/kanan di area pintasan. Pintasan
-  // bergeser masuk searah swipe, dan muncul keterangan singkat mode yang aktif.
+  // Ganti nama <-> merk dengan swipe kiri/kanan di area pintasan, seperti
+  // membalik halaman: susunan pintasan mode lain (lapisan kedua) ikut masuk
+  // dari sisi seberang mengikuti jari, lalu meluncur ke tempatnya dengan
+  // kecepatan yang menyambung dari kecepatan jari saat dilepas. Semua gerakan
+  // diatur langsung di elemen (tanpa render ulang React) supaya mulus.
   const [kilasan, setKilasan] = useState(null)
   const refKilasan = useRef(0)
-  // Gaya geser pintasan diatur langsung di elemen (tanpa render ulang React)
-  // supaya mengikuti jari dengan mulus.
-  const gayaIsi = (tx, op, transisi = 'none') => {
-    const el = refIsi.current
-    if (!el) return
-    el.style.transition = transisi
-    el.style.transform = tx ? `translateX(${tx}px)` : ''
-    el.style.opacity = op >= 1 ? '' : String(op)
-  }
-  const refGantiMode = useRef(0)
-  const gantiModeSwipe = (arah) => {
-    const baru = mode === 'nama' ? 'unit' : 'nama'
-    const lebar = refIsi.current?.clientWidth || 300
-    clearTimeout(refGantiMode.current)
-    // 1) pintasan lama meluncur keluar searah swipe
-    gayaIsi(arah * lebar * 0.6, 0, 'transform 150ms ease-in, opacity 150ms ease-in')
-    refGantiMode.current = setTimeout(() => {
-      // 2) ganti label, lalu pintasan baru masuk dari sisi seberang
-      setMode(baru)
-      requestAnimationFrame(() => {
-        gayaIsi(-arah * lebar * 0.35, 0)
-        requestAnimationFrame(() => {
-          gayaIsi(0, 1, 'transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease-out')
-        })
-      })
-    }, 150)
-    setKilasan(baru === 'unit' ? '📱 Merk unit' : '👤 Nama pelanggan')
+  const refLain = useRef(null)     // lapisan mode lain (digeser mendatar)
+  const refLainIsi = useRef(null)  // isinya (digeser tegak supaya baris aktif sejajar)
+  const refAnimasi = useRef(null)  // animasi lepas yang sedang berjalan
+  const modeLain = mode === 'nama' ? 'unit' : 'nama'
+  const tampilkanKilasan = (m) => {
+    setKilasan(m === 'unit' ? '📱 Merk unit' : '👤 Nama pelanggan')
     clearTimeout(refKilasan.current)
     refKilasan.current = setTimeout(() => setKilasan(null), 1100)
   }
-  useEffect(() => () => { clearTimeout(refKilasan.current); clearTimeout(refGantiMode.current) }, [])
+  useEffect(() => () => {
+    clearTimeout(refKilasan.current)
+    refAnimasi.current?.anim.forEach((a) => a.cancel())
+  }, [])
+
+  // Dipanggil saat jari menyentuh panel: lapisan mode lain disiapkan di luar
+  // jendela (tidak terlihat), dan baris pintasan aktifnya diletakkan di posisi
+  // yang nanti dipakai setelah berganti — jadi saat bertukar tidak ada lompatan.
+  const siapkanGeser = () => {
+    const jendela = refJendela.current, isi = refIsi.current, lain = refLain.current, isiLain = refLainIsi.current
+    if (!jendela || !isi || !lain || !isiLain) return null
+    const W = jendela.clientWidth + JARAK_HALAMAN_PINTASAN
+    lain.style.display = 'block'
+    lain.style.top = `${jendela.scrollTop}px`
+    lain.style.height = `${jendela.clientHeight}px`
+    lain.style.transform = `translateX(${W}px)`
+    const tinggiIsi = isiLain.offsetHeight
+    const pertama = isiLain.firstElementChild
+    const duaBaru = pertama ? pertama.offsetHeight * 2 + CELAH_PINTASAN : 0
+    const tinggiNanti = tinggiIsi <= duaBaru + 1 ? tinggiIsi
+      : terbuka ? Math.min(tinggiIsi, Math.round(window.innerHeight * 0.6)) : duaBaru
+    const chip = isiLain.querySelector(`[data-pintasan-lain="${fokusLogis}"]`)
+    const atasBaru = chip
+      ? Math.max(0, Math.min(tinggiIsi - tinggiNanti, chip.offsetTop - chip.offsetHeight - CELAH_PINTASAN)) : 0
+    isiLain.style.transform = atasBaru ? `translateY(${-atasBaru}px)` : ''
+    isi.style.willChange = lain.style.willChange = 'transform, opacity'
+    return { W, atasBaru }
+  }
+  const bersihkanGeser = () => {
+    const isi = refIsi.current, lain = refLain.current, isiLain = refLainIsi.current
+    if (isi) { isi.style.transform = ''; isi.style.opacity = ''; isi.style.willChange = '' }
+    if (lain) { lain.style.display = ''; lain.style.transform = ''; lain.style.opacity = ''; lain.style.willChange = '' }
+    if (isiLain) isiLain.style.transform = ''
+  }
+  // off = jarak geser (px). Lapisan lama ikut jari; lapisan baru datang dari
+  // sisi seberang, keduanya bersilang-pudar sedikit.
+  const gayaGeser = (off, W) => {
+    const isi = refIsi.current, lain = refLain.current
+    if (!isi || !lain) return
+    const p = Math.min(1, Math.abs(off) / W)
+    isi.style.transform = `translateX(${off}px)`
+    isi.style.opacity = String(1 - 0.5 * p)
+    lain.style.transform = `translateX(${off - (off >= 0 ? 1 : -1) * W}px)`
+    lain.style.opacity = String(0.5 + 0.5 * p)
+  }
+  // Jari dilepas: lanjutkan ke halaman baru (cukup jauh, atau dikibas cepat)
+  // atau kembali. Kurva animasi dimulai dengan kecepatan jari saat dilepas.
+  const lepasGeser = (off, v, { W, atasBaru }) => {
+    const isi = refIsi.current, lain = refLain.current
+    if (!isi || !lain) { bersihkanGeser(); return }
+    const s = off >= 0 ? 1 : -1
+    const jadi = (Math.abs(off) >= 40 && v * s > -0.2) || (Math.abs(off) >= 15 && v * s >= 0.4)
+    const baru = modeLain
+    const ujung = jadi ? s * W : 0
+    const jarak = Math.abs(ujung - off)
+    const vTuju = v * (ujung >= off ? 1 : -1) // px/ms menuju tujuan
+    // Kurva cubic-bezier(x1, 1, x2, 1) dengan x1 <= x2 selalu melambat terus
+    // dari kecepatan awal 1/x1 — dipakai supaya gerakan menyambung dari
+    // kecepatan jari lalu pelan-pelan berhenti, tanpa "direm" atau "digas".
+    // Kalau jari nyaris diam saat dilepas, mulai pelan lalu melambat di akhir.
+    const durasi = Math.round(Math.max(180, Math.min(360, vTuju > 0.05 ? (2.5 * jarak) / vTuju : 300)))
+    const lereng = (Math.max(0, vTuju) * durasi) / Math.max(jarak, 1)
+    const easing = lereng >= 1.2
+      ? `cubic-bezier(${(1 / lereng).toFixed(3)}, 1, ${Math.max(1 / lereng, 0.65).toFixed(3)}, 1)`
+      : `cubic-bezier(0.3, ${(lereng * 0.3).toFixed(3)}, 0.35, 1)`
+    let anim = []
+    let sudah = false
+    const selesai = () => {
+      if (sudah) return
+      sudah = true
+      refAnimasi.current = null
+      if (jadi) flushSync(() => setMode(baru))
+      bersihkanGeser()
+      anim.forEach((a) => a.cancel())
+      if (jadi && refJendela.current) refJendela.current.scrollTop = atasBaru
+    }
+    if (jadi) tampilkanKilasan(baru)
+    if (jarak < 1 || typeof isi.animate !== 'function') { selesai(); return }
+    const opsi = { duration: durasi, easing, fill: 'forwards' }
+    const p = jadi ? 1 : 0
+    anim = [
+      isi.animate([
+        { transform: isi.style.transform || 'none', opacity: isi.style.opacity || '1' },
+        { transform: `translateX(${ujung}px)`, opacity: String(1 - 0.5 * p) },
+      ], opsi),
+      lain.animate([
+        { transform: lain.style.transform || 'none', opacity: lain.style.opacity || '1' },
+        { transform: `translateX(${ujung - s * W}px)`, opacity: String(0.5 + 0.5 * p) },
+      ], opsi),
+    ]
+    refAnimasi.current = { anim, selesai }
+    Promise.all(anim.map((a) => a.finished)).then(selesai, () => {})
+  }
+  // Kecepatan jari (px/ms) dari jejak ~100ms terakhir; 0 kalau jari sempat diam.
+  const kecepatanJari = (jejak) => {
+    if (!jejak || jejak.length < 2) return 0
+    const akhir = jejak[jejak.length - 1]
+    if (performance.now() - akhir.t > 80) return 0
+    const awal = jejak.find((j) => akhir.t - j.t <= 100) || jejak[0]
+    const dt = akhir.t - awal.t
+    return dt > 0 ? (akhir.x - awal.x) / dt : 0
+  }
 
   // Ukur tinggi semua nama & tinggi 2 baris (dibaca di callback, bukan render).
   useEffect(() => {
@@ -511,12 +599,17 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const tinggiMaks = () => Math.min(ukuran.penuh, Math.round(window.innerHeight * 0.6))
 
   const mulaiSentuh = (e) => {
+    // Animasi ganti mode sebelumnya langsung dituntaskan kalau jari menyentuh lagi.
+    refAnimasi.current?.selesai()
     const jendela = refJendela.current
     refSentuh.current = {
+      siap: siapkanGeser(),
+      off: 0,
+      slop: 0,
+      jejak: [{ t: performance.now(), x: e.touches[0].clientX }],
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
       arah: null, // 'datar' (ganti mode) | 'tegak' (tarik panel)
-      dx: 0,
       h: jendela.clientHeight,
       atas: jendela.scrollTop,
       bisaGulir: jendela.scrollHeight > jendela.clientHeight + 1,
@@ -530,14 +623,19 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
     if (!m) return
     const dx = e.touches[0].clientX - m.x
     const dy = e.touches[0].clientY - m.y
+    m.jejak.push({ t: performance.now(), x: e.touches[0].clientX })
+    if (m.jejak.length > 8) m.jejak.shift()
     if (!m.arah) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 8) return
       m.arah = Math.abs(dx) > Math.abs(dy) ? 'datar' : 'tegak'
+      // Geseran mulai dari 0 (dikurangi ambang), jadi tidak meloncat di awal.
+      if (m.arah === 'datar') m.slop = Math.sign(dx) * Math.min(Math.abs(dx), 10)
+      else bersihkanGeser()
     }
     if (m.arah === 'datar') {
-      // Pintasan ikut bergeser mengikuti jari & perlahan memudar.
-      m.dx = dx
-      gayaIsi(dx * 0.85, Math.max(0.3, 1 - Math.abs(dx) / 240))
+      if (!m.siap) return
+      m.off = Math.max(-m.siap.W, Math.min(m.siap.W, dx - m.slop))
+      gayaGeser(m.off, m.siap.W)
       return
     }
     if (!m.diseret) {
@@ -552,17 +650,13 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   const akhirSentuh = () => {
     const m = refSentuh.current
     refSentuh.current = null
-    if (m?.arah === 'datar') {
-      if (Math.abs(m.dx) < 40) {
-        // Kurang jauh: kembali ke tempat dengan lembut.
-        gayaIsi(0, 1, 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 220ms ease-out')
-        return
-      }
+    if (m?.arah === 'datar' && m.siap) {
       refBaruDiseret.current = true
       setTimeout(() => { refBaruDiseret.current = false }, 300)
-      gantiModeSwipe(m.dx > 0 ? 1 : -1)
+      lepasGeser(m.off, kecepatanJari(m.jejak), m.siap)
       return
     }
+    if (m?.siap) bersihkanGeser()
     if (!m?.diseret) return
     refBaruDiseret.current = true
     setTimeout(() => { refBaruDiseret.current = false }, 300)
@@ -600,7 +694,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
         </button>
       )}
       <div ref={refJendela}
-        className={`relative ${terbuka && seret === null ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
+        className={`relative ${terbuka && seret === null ? 'overflow-y-auto overflow-x-hidden overscroll-contain' : 'overflow-hidden'} no-scrollbar ${seret === null ? 'transition-[height] duration-200 ease-out' : ''}`}
         style={{ height: tinggiTampil, maxHeight: '60dvh' }}>
         <div ref={refIsi} className="flex flex-wrap gap-1.5">
           {daftar.map(({ trx }, i) => {
@@ -611,13 +705,21 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
               <button key={trx.id} type="button" data-pintasan={i}
                 onClick={() => { if (!refBaruDiseret.current) onPilih(i) }}
                 aria-current={aktif ? 'true' : undefined} title={`${i + 1}. ${nama} · ${unit}`}
-                className={`max-w-full min-h-8 py-1 px-2.5 rounded-lg text-[12px] leading-tight text-left break-words border transition-colors ${
-                  aktif ? 'bg-[#2563eb] border-[#2563eb] text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 active:bg-gray-100'
-                }`}>
+                className={kelasPintasan(aktif)}>
                 {mode === 'unit' ? unit : nama}
               </button>
             )
           })}
+        </div>
+        {/* Lapisan mode lain: hanya tampil selama swipe ganti nama/merk. */}
+        <div ref={refLain} aria-hidden="true" inert className="hidden absolute inset-x-0 overflow-hidden pointer-events-none">
+          <div ref={refLainIsi} className="flex flex-wrap gap-1.5">
+            {daftar.map(({ trx }, i) => (
+              <button key={trx.id} type="button" tabIndex={-1} data-pintasan-lain={i} className={kelasPintasan(i === fokusLogis)}>
+                {modeLain === 'unit' ? (trx.merk || '(tanpa merk)') : namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       <div className="h-[max(0.5rem,env(safe-area-inset-bottom))]" />
