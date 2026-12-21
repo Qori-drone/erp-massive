@@ -194,6 +194,7 @@ function PopupUnit({ trx, onTutup }) {
       riwayatKerusakan: trx.riwayatKerusakan || '',
       riwayatService: trx.riwayatService || '',
       hasilPengecekan: trx.hasilPengecekan || '',
+      analisaMesin: trx.analisaMesin || '',
       estimasiPengerjaanAngka: est.angka,
       estimasiPengerjaanSatuan: est.satuan,
       estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
@@ -218,6 +219,7 @@ function PopupUnit({ trx, onTutup }) {
       riwayatKerusakan: f.riwayatKerusakan,
       riwayatService: f.riwayatService,
       hasilPengecekan: f.hasilPengecekan,
+      analisaMesin: f.analisaMesin || '',
       estimasiPengerjaan,
       estimasiPengerjaanAngka: f.estimasiPengerjaanAngka,
       estimasiPengerjaanSatuan: f.estimasiPengerjaanSatuan,
@@ -275,10 +277,13 @@ function PopupUnit({ trx, onTutup }) {
       <Isian label="Riwayat service">
         <textarea value={f.riwayatService} onChange={ubah('riwayatService', true)} rows={2} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
       </Isian>
-      <Isian label="Hasil pengecekan">
+      <Isian label="Analisa fisik">
         <textarea value={f.hasilPengecekan} onChange={ubah('hasilPengecekan', true)} rows={2} placeholder="LCD masih hidup..." className={`${kelasInput} resize-none`} />
       </Isian>
-      <Isian label="Estimasi lama pengerjaan">
+      <Isian label="Analisa mesin">
+        <textarea value={f.analisaMesin} onChange={ubah('analisaMesin', true)} rows={2} placeholder="Short di jalur VBAT..." className={`${kelasInput} resize-none`} />
+      </Isian>
+      <Isian label="Lama disepakati">
         <div className="flex gap-2">
           <input value={f.estimasiPengerjaanAngka} onChange={ubah('estimasiPengerjaanAngka')} placeholder="1-2" className={`${kelasDasar} w-24 shrink-0`} />
           <select value={f.estimasiPengerjaanSatuan} onChange={ubah('estimasiPengerjaanSatuan')} className={kelasInput}>
@@ -286,7 +291,7 @@ function PopupUnit({ trx, onTutup }) {
           </select>
         </div>
       </Isian>
-      <Isian label="Estimasi biaya (Rp)">
+      <Isian label="Biaya disepakati (Rp)">
         <div className="flex gap-2 items-center">
           <input value={formatAngka(f.estimasiBiayaMin)} inputMode="numeric" placeholder="200.000"
             onChange={(e) => setF((x) => ({ ...x, estimasiBiayaMin: parseAngka(e.target.value) }))} className={kelasInput} />

@@ -292,9 +292,10 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
         <BarisHp label="Jenis unit">{trx.jenisUnit || '-'}</BarisHp>
         <BarisHp label="Riwayat sebelum rusak">{trx.riwayatKerusakan || '-'}</BarisHp>
         <BarisHp label="Riwayat service">{trx.riwayatService || '-'}</BarisHp>
-        <BarisHp label="Hasil pengecekan">{trx.hasilPengecekan || '-'}</BarisHp>
-        <BarisHp label="Estimasi lama">{trx.estimasiPengerjaan || '-'}</BarisHp>
-        <BarisHp label="Estimasi biaya">{formatEstimasiBiaya(trx) || '-'}</BarisHp>
+        <BarisHp label="Analisa fisik">{trx.hasilPengecekan || '-'}</BarisHp>
+        <BarisHp label="Analisa mesin">{trx.analisaMesin || '-'}</BarisHp>
+        <BarisHp label="Lama disepakati">{trx.estimasiPengerjaan || '-'}</BarisHp>
+        <BarisHp label="Biaya disepakati">{formatEstimasiBiaya(trx) || '-'}</BarisHp>
       </BagianHp>
       <BagianHp judul={`Pekerjaan${pekerjaan.length ? ` (${pekerjaan.length})` : ''}`}
         aksi={onEditBagian && ringkasan && (
@@ -1080,7 +1081,7 @@ const formKosong = {
   kodeToko: '', karyawan: '', sapaan: 'Kak', namaPelanggan: '', noHp: '',
   alamat: '', kecamatan: '', kabupaten: '', jenisUnit: 'HP Android',
   merk: '', kerusakan: '', kelengkapan: '', riwayatKerusakan: '',
-  riwayatService: '', hasilPengecekan: '',
+  riwayatService: '', hasilPengecekan: '', analisaMesin: '',
   estimasiPengerjaanAngka: '', estimasiPengerjaanSatuan: 'hari',
   estimasiBiayaMin: '', estimasiBiayaMax: '', status: 'Diterima',
   tanggalMasuk: '',
@@ -1433,7 +1434,7 @@ export default function Transaksi() {
   const FIELD_NAMA = ['namaPelanggan']
   const FIELD_TEKS_BEBAS = [
     'alamat', 'kecamatan', 'kabupaten', 'merk', 'kerusakan', 'kelengkapan',
-    'riwayatKerusakan', 'riwayatService', 'hasilPengecekan',
+    'riwayatKerusakan', 'riwayatService', 'hasilPengecekan', 'analisaMesin',
   ]
 
   const handleChange = (e) => {
@@ -1527,6 +1528,7 @@ export default function Transaksi() {
         riwayatKerusakan: form.riwayatKerusakan,
         riwayatService: form.riwayatService,
         hasilPengecekan: form.hasilPengecekan,
+        analisaMesin: form.analisaMesin || '',
         estimasiPengerjaan,
         estimasiPengerjaanAngka: form.estimasiPengerjaanAngka,
         estimasiPengerjaanSatuan: form.estimasiPengerjaanSatuan,
@@ -1602,6 +1604,7 @@ export default function Transaksi() {
       riwayatKerusakan: trx.riwayatKerusakan || '',
       riwayatService: trx.riwayatService || '',
       hasilPengecekan: trx.hasilPengecekan || '',
+      analisaMesin: trx.analisaMesin || '',
       estimasiPengerjaanAngka: estAngka,
       estimasiPengerjaanSatuan: estSatuan,
       estimasiBiayaMin: trx.estimasiBiayaMin || trx.estimasiBiaya || '',
@@ -1932,14 +1935,15 @@ export default function Transaksi() {
                       </div>
                     )}
                     <div className="md:hidden text-xs text-gray-400 -mt-1.5">👤 Diinput oleh {trx.karyawan || '-'}</div>
-                    {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan ||
+                    {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan || trx.analisaMesin ||
                       trx.estimasiPengerjaan || formatEstimasiBiaya(trx)) && (
                       <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
                         {trx.riwayatKerusakan && <p>⚡ {trx.riwayatKerusakan}</p>}
                         {trx.riwayatService && <p>🔩 {trx.riwayatService}</p>}
-                        {trx.hasilPengecekan && <p>🔍 {trx.hasilPengecekan}</p>}
-                        {trx.estimasiPengerjaan && <p>⏱ {trx.estimasiPengerjaan}</p>}
-                        {formatEstimasiBiaya(trx) && <p>💰 Est: {formatEstimasiBiaya(trx)}</p>}
+                        {trx.hasilPengecekan && <p>🔍 Analisa fisik: {trx.hasilPengecekan}</p>}
+                        {trx.analisaMesin && <p>⚙️ Analisa mesin: {trx.analisaMesin}</p>}
+                        {trx.estimasiPengerjaan && <p>⏱ Lama disepakati: {trx.estimasiPengerjaan}</p>}
+                        {formatEstimasiBiaya(trx) && <p>💰 Biaya disepakati: {formatEstimasiBiaya(trx)}</p>}
                       </div>
                     )}
                     {ringkasan?.pekerjaan?.length > 0 && (
@@ -2165,7 +2169,7 @@ export default function Transaksi() {
                 value={form.kelengkapan} onChange={handleChange}
                 className="border rounded px-2 py-1.5 w-full text-sm" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Riwayat Sebelum Rusak</label>
                 <textarea name="riwayatKerusakan" placeholder="Habis jatuh, kena air..."
@@ -2179,15 +2183,21 @@ export default function Transaksi() {
                   rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
               </div>
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Hasil Pengecekan</label>
+                <label className="text-xs text-gray-500 mb-1 block">Analisa Fisik</label>
                 <textarea name="hasilPengecekan" placeholder="LCD masih hidup..."
                   value={form.hasilPengecekan} onChange={handleChange}
+                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Analisa Mesin</label>
+                <textarea name="analisaMesin" placeholder="Short di jalur VBAT..."
+                  value={form.analisaMesin} onChange={handleChange}
                   rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
               </div>
             </div>
             <div className="flex flex-wrap gap-4">
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Est. Pengerjaan</label>
+                <label className="text-xs text-gray-500 mb-1 block">Lama Disepakati</label>
                 <div className="flex gap-1">
                   <input name="estimasiPengerjaanAngka" type="text" placeholder="1-2"
                     value={form.estimasiPengerjaanAngka} onChange={handleChange}
@@ -2199,7 +2209,7 @@ export default function Transaksi() {
                 </div>
               </div>
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Est. Biaya (Rp)</label>
+                <label className="text-xs text-gray-500 mb-1 block">Biaya Disepakati (Rp)</label>
                 <div className="flex gap-1 items-center">
                   <input type="text" inputMode="numeric" placeholder="200.000"
                     value={formatAngka(form.estimasiBiayaMin)}

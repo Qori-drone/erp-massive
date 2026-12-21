@@ -1432,14 +1432,15 @@ function TransaksiLayoutInner() {
             )}
           </div>
 
-          {(transaksi.riwayatKerusakan || transaksi.riwayatService || transaksi.hasilPengecekan) && (
+          {(transaksi.riwayatKerusakan || transaksi.riwayatService || transaksi.hasilPengecekan || transaksi.analisaMesin) && (
             <div className="bg-blue-50 rounded-xl p-4 text-xs flex flex-col gap-1">
               <p className="font-semibold text-gray-500 uppercase tracking-wide mb-1">Riwayat</p>
               {transaksi.riwayatKerusakan && <p>⚡ {transaksi.riwayatKerusakan}</p>}
               {transaksi.riwayatService && <p>🔩 {transaksi.riwayatService}</p>}
-              {transaksi.hasilPengecekan && <p>🔍 {transaksi.hasilPengecekan}</p>}
-              {transaksi.estimasiPengerjaan && <p>⏱ {transaksi.estimasiPengerjaan}</p>}
-              {formatEstimasiBiaya(transaksi) && <p>💰 Est: {formatEstimasiBiaya(transaksi)}</p>}
+              {transaksi.hasilPengecekan && <p>🔍 Analisa fisik: {transaksi.hasilPengecekan}</p>}
+              {transaksi.analisaMesin && <p>⚙️ Analisa mesin: {transaksi.analisaMesin}</p>}
+              {transaksi.estimasiPengerjaan && <p>⏱ Lama disepakati: {transaksi.estimasiPengerjaan}</p>}
+              {formatEstimasiBiaya(transaksi) && <p>💰 Biaya disepakati: {formatEstimasiBiaya(transaksi)}</p>}
             </div>
           )}
 
