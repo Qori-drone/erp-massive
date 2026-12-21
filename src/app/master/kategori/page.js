@@ -14,7 +14,7 @@ import {
 
 const jenisUnitList = [
   'HP Android', 'HP iPhone', 'Tablet',
-  'Laptop Biasa', 'Macbook', 'Komputer', 'Lain-lain'
+  'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain'
 ]
 
 const kategoriList = ['Interface', 'Mesin', 'Software', 'Lain-lain']
