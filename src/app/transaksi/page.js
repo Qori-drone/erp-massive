@@ -529,8 +529,8 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
           </svg>
           {/* Tanda pegangan: dua garis horizontal. */}
           <span aria-hidden="true" className="relative flex flex-col gap-[3px]">
-            <span className="block w-5 h-[2px] rounded-full bg-current" />
-            <span className="block w-5 h-[2px] rounded-full bg-current" />
+            <span className="block w-5 h-px rounded-full bg-current" />
+            <span className="block w-5 h-px rounded-full bg-current" />
           </span>
         </button>
       )}
