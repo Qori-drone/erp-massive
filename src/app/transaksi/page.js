@@ -292,10 +292,12 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
         <BarisHp label="Jenis unit">{trx.jenisUnit || '-'}</BarisHp>
         <BarisHp label="Riwayat sebelum rusak">{trx.riwayatKerusakan || '-'}</BarisHp>
         <BarisHp label="Riwayat service">{trx.riwayatService || '-'}</BarisHp>
-        <BarisHp label="Analisa fisik">{trx.hasilPengecekan || '-'}</BarisHp>
-        <BarisHp label="Analisa mesin">{trx.analisaMesin || '-'}</BarisHp>
         <BarisHp label="Lama disepakati">{trx.estimasiPengerjaan || '-'}</BarisHp>
         <BarisHp label="Biaya disepakati">{formatEstimasiBiaya(trx) || '-'}</BarisHp>
+      </BagianHp>
+      <BagianHp judul="Analisa" aksi={pensil('analisa', 'Ubah analisa')}>
+        <BarisHp label="Analisa fisik">{trx.hasilPengecekan || '-'}</BarisHp>
+        <BarisHp label="Analisa mesin">{trx.analisaMesin || '-'}</BarisHp>
       </BagianHp>
       <BagianHp judul={`Pekerjaan${pekerjaan.length ? ` (${pekerjaan.length})` : ''}`}
         aksi={onEditBagian && ringkasan && (
