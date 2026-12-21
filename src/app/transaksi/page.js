@@ -527,10 +527,11 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
             <path d="M0 22.5 Q9 22.5 9 14 L9 10 Q9 0.5 19 0.5 L74 0.5 L74 23 L0 23 Z" fill="#fff" />
             <path d="M0 22.5 Q9 22.5 9 14 L9 10 Q9 0.5 19 0.5 L74 0.5" fill="none" stroke="#e5e7eb" strokeWidth="1" />
           </svg>
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"
-            className={`relative -mt-0.5 w-4 h-4 transition-transform duration-200 ${terbuka ? 'rotate-180' : ''}`}>
-            <path d="M5 12.5l5-5 5 5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          {/* Tanda pegangan: dua garis horizontal. */}
+          <span aria-hidden="true" className="relative flex flex-col gap-[3px]">
+            <span className="block w-5 h-[2px] rounded-full bg-current" />
+            <span className="block w-5 h-[2px] rounded-full bg-current" />
+          </span>
         </button>
       )}
       <div className="flex gap-2 items-start">
