@@ -513,13 +513,13 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
   return (
     <div className="relative shrink-0 bg-white border-t border-gray-200 shadow-[0_-2px_8px_rgba(0,0,0,0.05)] px-3 pt-2"
       onTouchStart={mulaiSentuh} onTouchMove={geserSentuh} onTouchEnd={akhirSentuh} onTouchCancel={akhirSentuh}>
-      {/* Pegangan tarik: tab kecil yang menonjol di tengah atas panel, di luar
+      {/* Pegangan tarik: tab kecil yang menonjol di pojok kanan atas panel, di luar
           area pintasan supaya tidak salah pencet. Bagian bawahnya menutupi garis
           tepi panel sehingga menyatu dengan panel. */}
       {perluTarik && (
         <button type="button" onClick={() => { if (!refBaruDiseret.current) setTerbuka((t) => !t) }} aria-expanded={terbuka}
           aria-label={terbuka ? 'Sembunyikan pintasan lain' : 'Tampilkan semua pintasan'}
-          className="absolute z-10 left-1/2 -translate-x-1/2 -top-[25px] w-16 h-[26px] bg-white border border-b-0 border-gray-200 rounded-t-xl shadow-[0_-2px_6px_rgba(0,0,0,0.06)] flex items-center justify-center touch-none">
+          className="absolute z-10 right-3 -top-[25px] w-16 h-[26px] bg-white border border-b-0 border-gray-200 rounded-t-xl shadow-[0_-2px_6px_rgba(0,0,0,0.06)] flex items-center justify-center touch-none">
           <span className="w-8 h-1 rounded-full bg-gray-300" />
         </button>
       )}
