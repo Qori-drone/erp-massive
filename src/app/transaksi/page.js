@@ -1603,9 +1603,10 @@ export default function Transaksi() {
       kabupaten: trx.kabupaten || '',
       jenisUnit: trx.jenisUnit || 'HP Android',
       merk: trx.merk || '',
-      kerusakan: trx.kerusakan || '',
+      // Cerita sebelum rusak = keluhan + riwayat sebelum rusak (data lama digabung).
+      kerusakan: gabungCeritaRusak(trx),
       kelengkapan: trx.kelengkapan || '',
-      riwayatKerusakan: trx.riwayatKerusakan || '',
+      riwayatKerusakan: '',
       riwayatService: trx.riwayatService || '',
       hasilPengecekan: trx.hasilPengecekan || '',
       analisaMesin: trx.analisaMesin || '',
@@ -2061,6 +2062,7 @@ export default function Transaksi() {
               </p>
               <button onClick={batalForm} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
             </div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1">Transaksi</p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Diinput oleh</label>
@@ -2096,6 +2098,7 @@ export default function Transaksi() {
                   className={`border rounded px-2 py-1.5 w-full text-sm ${editingTrxId ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`} />
               </div>
             </div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Pemilik</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Nama Pelanggan</label>
@@ -2146,84 +2149,79 @@ export default function Transaksi() {
                 onChange={(e) => handleLokal(e.target.checked)} className="w-3.5 h-3.5" />
               <label htmlFor="lokal" className="text-xs text-gray-600">Lokal Mranggen, Demak</label>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            {/* Unit, Keluhan, Hasil Analisa — susunan sama dengan rincian HP. */}
+            <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Unit</p>
+            <div className="grid grid-cols-1 gap-3 md:gap-2 md:grid-cols-3">
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Merk / Tipe</label>
+                <input name="merk" type="text" placeholder="Samsung A52"
+                  value={form.merk} onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm" />
+              </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Jenis Unit</label>
-                <select name="jenisUnit" value={form.jenisUnit}
-                  onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
+                <select name="jenisUnit" value={form.jenisUnit} onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
                   {jenisUnitList.map((j) => <option key={j} value={j}>{j}</option>)}
                 </select>
               </div>
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Merk / Tipe</label>
-                <input name="merk" type="text" placeholder="Samsung A52"
-                  value={form.merk} onChange={handleChange}
-                  className="border rounded px-2 py-1.5 w-full text-sm" />
+                <label className="text-xs text-gray-500 mb-1 block">Kelengkapan</label>
+                <input name="kelengkapan" type="text" placeholder="Unit, charger, tas, casing..."
+                  value={form.kelengkapan} onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm" />
               </div>
+            </div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Keluhan</p>
+            <div className="grid grid-cols-1 gap-3 md:gap-2 md:grid-cols-2">
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Keluhan</label>
-                <input name="kerusakan" type="text" placeholder="LCD pecah"
+                <label className="text-xs text-gray-500 mb-1 block">Cerita Sebelum Rusak</label>
+                <textarea name="kerusakan" placeholder="LCD pecah setelah jatuh dari motor..."
                   value={form.kerusakan} onChange={handleChange}
-                  className="border rounded px-2 py-1.5 w-full text-sm" />
-              </div>
-            </div>
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">Kelengkapan</label>
-              <input name="kelengkapan" type="text" placeholder="Unit, charger, tas, casing..."
-                value={form.kelengkapan} onChange={handleChange}
-                className="border rounded px-2 py-1.5 w-full text-sm" />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Riwayat Sebelum Rusak</label>
-                <textarea name="riwayatKerusakan" placeholder="Habis jatuh, kena air..."
-                  value={form.riwayatKerusakan} onChange={handleChange}
-                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
+                  rows={3} className="border rounded px-2 py-1.5 w-full text-sm resize-none block" />
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Riwayat Service</label>
                 <textarea name="riwayatService" placeholder="Pernah service sebelumnya..."
                   value={form.riwayatService} onChange={handleChange}
-                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
+                  rows={3} className="border rounded px-2 py-1.5 w-full text-sm resize-none block" />
               </div>
+            </div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Hasil Analisa</p>
+            <div className="grid grid-cols-1 gap-3 md:gap-2 md:grid-cols-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Analisa Fisik</label>
                 <textarea name="hasilPengecekan" placeholder="LCD masih hidup..."
                   value={form.hasilPengecekan} onChange={handleChange}
-                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
+                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none block" />
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Analisa Mesin</label>
                 <textarea name="analisaMesin" placeholder="Short di jalur VBAT..."
                   value={form.analisaMesin} onChange={handleChange}
-                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none" />
+                  rows={2} className="border rounded px-2 py-1.5 w-full text-sm resize-none block" />
               </div>
-            </div>
-            <div className="flex flex-wrap gap-4">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Lama Disepakati</label>
-                <div className="flex gap-1">
+                <div className="flex gap-2">
                   <input name="estimasiPengerjaanAngka" type="text" placeholder="1-2"
                     value={form.estimasiPengerjaanAngka} onChange={handleChange}
-                    className="border rounded px-2 py-1.5 w-14 shrink-0 text-sm" />
+                    className="border rounded px-2 py-1.5 w-24 shrink-0 text-sm" />
                   <select name="estimasiPengerjaanSatuan" value={form.estimasiPengerjaanSatuan}
-                    onChange={handleChange} className="border rounded px-1 py-1.5 text-sm shrink-0 w-24">
+                    onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
                     {SATUAN_PENGERJAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </div>
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Biaya Disepakati (Rp)</label>
-                <div className="flex gap-1 items-center">
+                <div className="flex gap-2 items-center">
                   <input type="text" inputMode="numeric" placeholder="200.000"
                     value={formatAngka(form.estimasiBiayaMin)}
                     onChange={(e) => setForm((f) => ({ ...f, estimasiBiayaMin: parseAngka(e.target.value) }))}
-                    className="border rounded px-2 py-1.5 w-32 text-sm" />
+                    className="border rounded px-2 py-1.5 w-full text-sm min-w-0" />
                   <span className="text-gray-400 text-xs shrink-0">-</span>
                   <input type="text" inputMode="numeric" placeholder="300.000"
                     value={formatAngka(form.estimasiBiayaMax)}
                     onChange={(e) => setForm((f) => ({ ...f, estimasiBiayaMax: parseAngka(e.target.value) }))}
-                    className="border rounded px-2 py-1.5 w-32 text-sm" />
+                    className="border rounded px-2 py-1.5 w-full text-sm min-w-0" />
                 </div>
               </div>
             </div>
