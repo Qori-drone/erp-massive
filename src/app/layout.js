@@ -51,7 +51,6 @@ const pathTerlarangManajemen = [
 // Tombol "+" (Transaksi Baru) di kanan bar atas — khusus tampilan HP di halaman
 // /transaksi. Mengirim event ke halaman Transaksi supaya popup form dibuka.
 const EVENT_TRANSAKSI_BARU = 'erp:transaksi-baru'
-const EVENT_CARI = 'erp:cari'
 // id elemen di bawah judul bar atas HP — halaman (mis. Transaksi) bisa menaruh
 // dropdown kecil di sini lewat React portal.
 const SLOT_SUBJUDUL_HP = 'slot-subjudul-hp'
@@ -59,14 +58,6 @@ function TombolTambahHp({ pathname }) {
   if (pathname !== '/transaksi') return null
   return (
     <div className="md:hidden shrink-0 ml-auto flex items-center">
-      {/* Lup: buka kolom cari (muncul menutupi bar atas) */}
-      <button onClick={() => window.dispatchEvent(new Event(EVENT_CARI))}
-        aria-label="Cari transaksi" title="Cari"
-        className="w-10 h-10 flex items-center justify-center rounded-lg text-white active:bg-white/20">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-[22px] h-[22px]" aria-hidden="true">
-          <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
-        </svg>
-      </button>
       <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
         aria-label="Transaksi Baru" title="Transaksi Baru"
         className="w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-white/20">
@@ -81,9 +72,31 @@ function TombolTambahHp({ pathname }) {
 // halamannya sudah dibuat responsif.
 const HALAMAN_SIAP_HP = ['/login', '/transaksi']
 // Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
-// versi HP (dropdown "Sudah Diambil" -> Garansi Berjalan / Garansi Habis).
+// versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
 // Di desktop menu ini tetap ada.
 const MENU_DISEMBUNYIKAN_HP = ['/garansi-berjalan', '/garansi-habis']
+const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
+
+// HP: judul halaman di bar atas sekaligus dropdown untuk pindah halaman
+// (isi menunya sama dengan laci).
+function JudulPilihHp({ menu, aktif }) {
+  const router = useRouter()
+  const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
+  return (
+    <span className="relative inline-flex items-center min-w-0 max-w-full">
+      <select value={aktif?.href || ''} onChange={(e) => { if (e.target.value) router.push(e.target.value) }}
+        aria-label="Pindah halaman"
+        className="appearance-none [field-sizing:content] min-w-0 max-w-full bg-transparent pr-5 text-white font-bold text-[16px] tracking-tight outline-none truncate">
+        {!aktif && <option value="">MASSIVE</option>}
+        {daftar.map((m) => <option key={m.href} value={m.href} className="text-gray-800 font-normal">{labelMenuHp(m)}</option>)}
+      </select>
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"
+        className="pointer-events-none absolute right-0 w-4 h-4 text-white">
+        <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  )
+}
 const LEBAR_LAYOUT_HP = 360
 
 function NavbarToko({ user, onLogout, pathname }) {
@@ -140,9 +153,7 @@ function NavbarToko({ user, onLogout, pathname }) {
           ☰
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
-          <span className="text-white font-bold text-[16px] tracking-tight truncate">
-            {menuAktif ? (menuAktif.labelHp || menuAktif.label) : 'MASSIVE'}
-          </span>
+          <JudulPilihHp menu={navItems} aktif={menuAktif} />
           {/* Tempat halaman menaruh dropdown kecil di bawah judul (lihat SLOT_SUBJUDUL_HP) */}
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
         </div>
@@ -396,9 +407,7 @@ function AppLayout({ children }) {
           ☰
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
-          <span className="text-white font-bold text-[16px] tracking-tight truncate">
-            {menuAktif ? (menuAktif.href === '/transaksi' ? 'Transaksi Service' : menuAktif.label) : 'MASSIVE'}
-          </span>
+          <JudulPilihHp menu={menuUntukRole} aktif={menuAktif} />
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
         </div>
         <TombolTambahHp pathname={pathname} />

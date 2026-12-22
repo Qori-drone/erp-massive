@@ -1432,8 +1432,7 @@ export default function Transaksi() {
   const [form, setForm] = useState(() => ({ ...formKosong, tanggalMasuk: tanggalLokal() }))
   const [tokoDefault, setTokoDefault] = useState('')
   const [showForm, setShowForm] = useState(false)
-  // Di HP tombol "+" dan lup ada di bar atas (layout) — keduanya mengirim event.
-  const [cariHpTerbuka, setCariHpTerbuka] = useState(false)
+  // Di HP tombol "+" ada di bar atas (layout) — mengirim event 'erp:transaksi-baru'.
   // Pop up rincian HP: { id, filter } — diikat ke filter saat dibuka, supaya
   // kalau kartunya keluar dari daftar (mis. ditandai Selesai) lalu muncul lagi
   // di filter lain, pop up-nya tidak ikut terbuka sendiri.
@@ -1485,15 +1484,9 @@ export default function Transaksi() {
   }
   useEffect(() => {
     const buka = () => setShowForm(true)
-    const bukaCari = () => {
-      if (refInputArsip.current) { refInputArsip.current.focus(); return }
-      setCariHpTerbuka(true)
-    }
     window.addEventListener('erp:transaksi-baru', buka)
-    window.addEventListener('erp:cari', bukaCari)
     return () => {
       window.removeEventListener('erp:transaksi-baru', buka)
-      window.removeEventListener('erp:cari', bukaCari)
     }
   }, [])
   const [isLokal, setIsLokal] = useState(false)
@@ -1643,6 +1636,9 @@ export default function Transaksi() {
   // yang cocok). Dihitung ulang tiap kali daftar transaksi berubah (ganti
   // tombol aktif, ada data baru/status berubah lewat listener utama di atas).
   useEffect(() => {
+    // HP tidak menampilkan angka ini (jumlah per kelompok dihitung dari data
+    // yang sudah dimuat), jadi tidak perlu membaca hitungan dari server.
+    if (isHp) return
     const muatJumlah = async () => {
       try {
         // PENTING: hitungan tombol wajib ikut filter toko yang sama dengan
@@ -1675,7 +1671,7 @@ export default function Transaksi() {
       }
     }
     muatJumlah()
-  }, [daftarTransaksi, filterToko])
+  }, [daftarTransaksi, filterToko, isHp])
 
   const hitungRingkasan = (pekerjaan) => ({
     jumlah: pekerjaan.length,
@@ -2632,78 +2628,14 @@ export default function Transaksi() {
 
       {/* HP: dropdown status (dan toko untuk owner) tampil kecil di bawah judul
           bar atas — dikirim lewat portal ke slot di layout. */}
-      {slotSubjudul && createPortal(
+      {slotSubjudul && !isRoleToko && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          <span className="font-medium text-blue-100 whitespace-nowrap" aria-label="Jumlah transaksi aktif">
-            Aktif · {['Aktif', ...STATUS_BLM_DIAMBIL].every((k) => jumlahPerTombol[k] != null)
-              ? ['Aktif', ...STATUS_BLM_DIAMBIL].reduce((n, k) => n + jumlahPerTombol[k], 0) : '…'}
-          </span>
-          {!isRoleToko && (
-            <>
-              <span className="text-blue-200">·</span>
-              <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
-                opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...daftarToko.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />
-            </>
-          )}
+          <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
+            opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...daftarToko.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />
         </div>,
         slotSubjudul,
       )}
 
-      {/* HP: pencarian berupa popup — dibuka lewat lup di bar atas. Hasilnya
-          (dari kategori yang sedang dipilih) tampil di dalam popup; ketuk salah
-          satu untuk membuka Edit Eksekusi. */}
-      {cariHpTerbuka && (() => {
-        const tutupCari = () => { setSearchQuery(''); setCariHpTerbuka(false) }
-        const hasilCari = modeDiambil ? daftarDiambilHp : kelompokAktifHp ? kelompokAktifHp.flatMap((k) => k.isi) : filtered
-        return (
-          <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-start px-3 pt-[calc(var(--tinggi-atas,52px)_+_8px)]"
-            onClick={tutupCari}>
-            <div className="w-full bg-white rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[75vh]"
-              onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center gap-2 pl-3 pr-1 py-1.5 border-b">
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true">
-                  <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
-                </svg>
-                <input type="text" inputMode="search" enterKeyHint="search" autoFocus
-                  value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama, no HP, kode, merk..." aria-label="Cari transaksi"
-                  className="flex-1 min-w-0 h-10 outline-none text-gray-800 bg-transparent" />
-                <button onClick={tutupCari} aria-label="Tutup pencarian"
-                  className="shrink-0 w-10 h-10 flex items-center justify-center text-gray-400 text-lg">
-                  ✕
-                </button>
-              </div>
-              <div className="overflow-y-auto">
-                {!searchQuery.trim() ? (
-                  <p className="px-4 py-6 text-sm text-gray-400 text-center">Ketik nama, no HP, kode service, merk, atau kerusakan.</p>
-                ) : hasilCari.length === 0 ? (
-                  <p className="px-4 py-6 text-sm text-gray-400 text-center">Tidak ada transaksi yang cocok.</p>
-                ) : hasilCari.map((trx) => (
-                  <button key={trx.id} onClick={() => {
-                    window.location.href = modeDiambil ? `/transaksi/${trx.id}?src=warm&from=garansi-berjalan` : `/transaksi/${trx.id}`
-                  }}
-                    className="w-full text-left px-4 py-2.5 border-b last:border-b-0 active:bg-gray-50">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
-                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
-                        {trx.status}
-                      </span>
-                    </div>
-                    <div className="text-xs text-gray-500 font-semibold">{trx.kodeService}</div>
-                    <div className="text-xs text-gray-600 truncate">
-                      <span className="font-medium text-gray-700">{trx.merk}</span> • {trx.kerusakan}
-                    </div>
-                  </button>
-                ))}
-              </div>
-              <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50 border-t">
-                Mencari di: <span className="font-semibold text-gray-500">{modeDiambil ? 'Garansi berjalan' : labelFilterHp(filterStatus)}</span>
-                {searchQuery.trim() && hasilCari.length > 0 && <> · {hasilCari.length} hasil</>}
-              </div>
-            </div>
-          </div>
-        )
-      })()}
 
       {/* Bagian atas (judul, cari, filter). Di HP dikunci di atas (sticky) supaya
           tetap terlihat saat daftar kartu digulir. Desktop: tetap seperti biasa. */}
