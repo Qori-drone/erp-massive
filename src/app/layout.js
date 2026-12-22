@@ -83,10 +83,16 @@ function JudulPilihHp({ menu, aktif }) {
   const router = useRouter()
   const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
   return (
-    <span className="relative inline-flex items-center min-w-0 max-w-full">
-      <select value={aktif?.href || ''} onChange={(e) => { if (e.target.value) router.push(e.target.value) }}
+    // Efek tombol dipasang di pembungkus (bukan di select — Chrome menghitung
+    // lebar select dari teksnya saja, padding membuat judul terpotong):
+    // mengecil + latar terang saat ditekan, latar tipis selama daftar halaman
+    // terbuka (fokus) — supaya jelas popup muncul dari judul. -mx-2 + px-2
+    // menjaga posisi teks tetap sejajar.
+    <span className="relative inline-flex items-center min-w-0 max-w-[calc(100%+1rem)] -mx-2 px-2 py-1 rounded-lg transition-[scale,background-color] duration-150 ease-out has-[select:focus]:bg-white/15 has-[select:active]:bg-white/25 has-[select:active]:scale-95">
+      <select value={aktif?.href || ''}
+        onChange={(e) => { e.target.blur(); if (e.target.value) router.push(e.target.value) }}
         aria-label="Pindah halaman"
-        className="appearance-none [field-sizing:content] min-w-0 max-w-full bg-transparent text-white font-bold text-[16px] tracking-tight outline-none truncate">
+        className="appearance-none [field-sizing:content] min-w-0 max-w-full bg-transparent text-white font-bold text-[16px] tracking-tight outline-none truncate [-webkit-tap-highlight-color:transparent]">
         {!aktif && <option value="">MASSIVE</option>}
         {daftar.map((m) => <option key={m.href} value={m.href} className="text-gray-800 font-normal">{labelMenuHp(m)}</option>)}
       </select>
