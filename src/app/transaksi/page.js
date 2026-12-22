@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
@@ -205,7 +205,7 @@ function TombolIkonHp({ jenis, label, onClick, kecil }) {
 // Isi kartu transaksi khusus HP — ringkasan (tertutup) atau rincian (setelah
 // kartu diketuk). Susunan bagian: Transaksi, Pemilik, Unit, Pekerjaan,
 // Payment, Pengambilan.
-function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
+function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false }) {
   const pensil = (jenis, label) => onEditBagian && (
     <TombolIkonHp jenis="pensil" label={label} onClick={() => onEditBagian(jenis)} />
   )
@@ -249,11 +249,17 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
             <span className="text-sm font-semibold text-gray-800">{trx.merk || '-'}</span>
             {pillStatus}
           </div>
-          {trx.kerusakan && <div className="text-xs text-gray-600 mt-0.5 line-clamp-2">{trx.kerusakan}</div>}
-          {trx.kelengkapan && <div className="text-xs text-gray-500 mt-0.5">🎒 {trx.kelengkapan}</div>}
+          {trx.kerusakan && <div className={`text-xs text-gray-600 mt-0.5 ${ringkas ? 'line-clamp-1' : 'line-clamp-2'}`}>{trx.kerusakan}</div>}
         </div>
+        {/* Kelengkapan, pekerjaan, payment: dilipat (tinggi 0) di kartu slot
+            yang tidak sedang fokus. Animasi buka/tutupnya diatur SlotHp lewat
+            style.height. -mt-2 menetralkan gap flex saat terlipat. */}
+        <div data-lipat="" aria-hidden={ringkas || undefined}
+          className={`-mt-2 overflow-hidden ${ringkas ? 'h-0' : ''}`}>
+        <div>
+        {trx.kelengkapan && <div className="text-xs text-gray-500 mt-0.5">🎒 {trx.kelengkapan}</div>}
         {/* Pekerjaan */}
-        <div className="border-t border-gray-200 pt-2 text-xs flex flex-col gap-0.5">
+        <div className="mt-2 border-t border-gray-200 pt-2 text-xs flex flex-col gap-0.5">
           {!ringkasan ? (
             <span className="text-gray-400">Memuat pekerjaan…</span>
           ) : pekerjaan.length === 0 ? (
@@ -280,13 +286,15 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
           )}
         </div>
         {/* Payment + Pengambilan */}
-        <div className="border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
+        <div className="mt-2 border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
           <span className="text-gray-600">💰 Dibayar {totalBayar > 0
             ? <b className="text-gray-900">{formatRp(totalBayar)}</b>
             : <span className="text-gray-400">–</span>}</span>
           <span className={sudahDiambil ? 'text-green-700 font-medium' : 'text-gray-500'}>
             {sudahDiambil ? `✅ Diambil ${tglIndo(trx.tanggalDiambil)}` : '📦 Belum diambil'}
           </span>
+        </div>
+        </div>
         </div>
       </div>
     )
@@ -442,6 +450,8 @@ const PEEK_SLOT = 40
 // Jarak kartu fokus dari atas area gulir: kartu ditaruh di TENGAH area (kartu
 // sebelum & sesudahnya mengintip sama besar); kartu yang tinggi minimal
 // PEEK_SLOT dari atas supaya isinya tidak terpotong.
+// Lama animasi kartu membuka/menutup (ms).
+const DURASI_LIPAT_SLOT = 220
 const jarakFokusSlot = (el, k) => Math.max(PEEK_SLOT, Math.round((el.clientHeight - k.offsetHeight) / 2))
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
@@ -853,6 +863,15 @@ const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n
 
 function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian }) {
   const [fokusMentah, setFokus] = useState(0)
+  // Kartu yang sedang terbuka penuh (yang lain ringkas). Beda dengan `fokus`:
+  // ini baru berpindah setelah guliran berhenti, supaya tinggi kartu tidak
+  // berubah selagi jari menggeser.
+  // { kunci, g }: kunci = isi daftar saat ditetapkan, supaya kalau daftar
+  // berganti (ganti kategori dsb.) tidak ada kartu lain yang ikut terbuka.
+  const [buka, setBuka] = useState({ kunci: '', g: -1 })
+  const refAnimasi = useRef(false)
+  const refBuka = useRef(null) // { el, kunci } kartu yang terakhir dibuka
+  const refKunci = useRef('')
   // Kategori terpilih. Kalau belum dipilih atau kategorinya kosong, pakai
   // kategori pertama yang ada isinya.
   const [grupPilihMentah, setGrupPilih] = useState(null)
@@ -964,9 +983,17 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     terapkanGaya()
     ukurFokus()
   }
+  // Guliran berhenti: kartu yang ada di tengah dibuka penuh.
+  const tetapkanFokusBuka = () => {
+    const el = refGulir.current
+    if (!el || refDisentuh.current || refAnimasi.current) return
+    const g = Math.round(indeksPecahan(el, posisiIstirahat(el)))
+    const kunci = refKunci.current
+    setBuka((b) => (b.kunci === kunci && b.g === g ? b : { kunci, g }))
+  }
   const jadwalkanPusatkan = () => {
     clearTimeout(refDiam.current)
-    refDiam.current = setTimeout(pusatkanUlang, 180)
+    refDiam.current = setTimeout(() => { pusatkanUlang(); tetapkanFokusBuka() }, 180)
   }
 
   const saatGulir = () => {
@@ -980,12 +1007,16 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   // kartu yang sama kalau masih ada; kalau tidak, kembali ke kartu pertama.
   // Selalu mulai di salinan tengah.
   const kunciDaftar = daftar.map((d) => d.trx.id).join('|')
+  useEffect(() => { refKunci.current = kunciDaftar }, [kunciDaftar])
   useEffect(() => {
     const ids = kunciDaftar ? kunciDaftar.split('|') : []
     const s = jumlahSalinanSlot(ids.length)
     refKartu.current.length = ids.length * s
     const i = Math.max(0, ids.indexOf(refFokusId.current))
-    const raf = requestAnimationFrame(() => { aturSnap(); keKartu(Math.floor(s / 2) * ids.length + i, false); terapkanGaya(); ukurFokus() })
+    const raf = requestAnimationFrame(() => {
+      const g = Math.floor(s / 2) * ids.length + i
+      aturSnap(); keKartu(g, false); terapkanGaya(); ukurFokus(); setBuka({ kunci: kunciDaftar, g })
+    })
     return () => cancelAnimationFrame(raf)
   }, [kunciDaftar, keKartu, ukurFokus, terapkanGaya, aturSnap])
 
@@ -996,6 +1027,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     // Tinggi kartu berubah -> titik tengahnya ikut bergeser: perbarui titik
     // snap, lalu (kalau jari tidak sedang menyentuh) rapatkan lagi ke kartu fokus.
     const ro = new ResizeObserver(() => {
+      if (refAnimasi.current) return
       aturSnap()
       if (!refDisentuh.current) {
         const posisi = posisiIstirahat(el)
@@ -1010,6 +1042,53 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   }, [kunciDaftar, terapkanGaya, aturSnap])
 
   useEffect(() => { refFokusId.current = tampilan[fokus]?.trx.id ?? null })
+
+  // Kartu terbuka berganti: kartu lama menutup, kartu baru membuka. Tinggi
+  // lipatan dianimasikan langsung di sini (bukan transisi CSS) supaya di tiap
+  // frame tinggi kartu dan posisi gulir diubah bersamaan — kartu yang terbuka
+  // tetap persis di tengah tanpa loncat. Snap CSS dimatikan selama animasi.
+  useLayoutEffect(() => {
+    const el = refGulir.current
+    const k = buka.kunci === kunciDaftar ? refKartu.current[buka.g] : null
+    if (!el || !k) return
+    const lama = refBuka.current
+    const kLama = lama && lama.kunci === buka.kunci && lama.el !== k && lama.el.isConnected ? lama.el : null
+    refBuka.current = { el: k, kunci: buka.kunci }
+    const lBaru = k.querySelector('[data-lipat]')
+    const lLama = kLama?.querySelector('[data-lipat]')
+    const hBaru = lBaru ? lBaru.scrollHeight : 0
+    const hLama = lLama ? lLama.scrollHeight : 0
+    let raf = 0
+    const mulai = performance.now()
+    const tengahkan = () => { el.scrollTop = k.offsetTop - jarakFokusSlot(el, k) }
+    const pasang = (t) => {
+      const e = 1 - Math.pow(1 - t, 3)
+      if (lBaru) lBaru.style.height = `${hBaru * e}px`
+      if (lLama) lLama.style.height = `${hLama * (1 - e)}px`
+    }
+    const selesai = () => {
+      cancelAnimationFrame(raf)
+      if (!refAnimasi.current) return
+      refAnimasi.current = false
+      if (lBaru) lBaru.style.height = ''
+      if (lLama) lLama.style.height = ''
+      aturSnap()
+      if (!refDisentuh.current) tengahkan()
+      el.style.scrollSnapType = ''
+      terapkanGaya()
+    }
+    const langkah = () => {
+      const t = Math.min(1, (performance.now() - mulai) / DURASI_LIPAT_SLOT)
+      if (refDisentuh.current || t >= 1) { selesai(); return }
+      pasang(t); tengahkan(); terapkanGaya()
+      raf = requestAnimationFrame(langkah)
+    }
+    refAnimasi.current = true
+    el.style.scrollSnapType = 'none'
+    pasang(0); tengahkan(); terapkanGaya()
+    raf = requestAnimationFrame(langkah)
+    return selesai
+  }, [buka, kunciDaftar, aturSnap, terapkanGaya])
 
   // Pintasan nama: lompat ke salinan kartu i yang paling dekat dari posisi
   // sekarang (supaya gulirannya pendek).
@@ -1079,7 +1158,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
                   )}
                   <div data-skala="" className="relative bg-white rounded-xl shadow-md overflow-hidden will-change-transform">
                     <div className={g === fokus ? '' : 'pointer-events-none'}>
-                      <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} />
+                      <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} ringkas={!(buka.kunci === kunciDaftar && g === buka.g)} />
                     </div>
                     <div data-redup="" className="absolute inset-0 bg-slate-700 pointer-events-none" style={GAYA_AWAL_REDUP_SLOT} />
                   </div>
