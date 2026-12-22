@@ -35,6 +35,14 @@ body {
   }
 }
 
+/* Popup edit HP (LembarEdit): isian 15px supaya seimbang dengan teks rincian.
+   Zoom halaman HP sudah dikunci, jadi tidak perlu 16px anti-zoom di sini. */
+@media (max-width: 767px) {
+  .lembar-edit input, .lembar-edit select, .lembar-edit textarea {
+    font-size: 15px !important;
+  }
+}
+
 /* Baris menu yang bisa digeser ke samping di HP tanpa menampilkan scrollbar. */
 .no-scrollbar {
   scrollbar-width: none;

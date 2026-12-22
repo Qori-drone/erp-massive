@@ -2057,7 +2057,7 @@ export default function Transaksi() {
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
           onClick={batalForm}>
-        <div className="bg-white shadow-xl rounded-t-xl sm:rounded-lg p-4 sm:mb-4 w-full max-w-3xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
+        <div className="bg-white max-md:text-gray-900 shadow-xl rounded-t-xl sm:rounded-lg p-4 sm:mb-4 w-full max-w-3xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}>
           <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center -mb-1">

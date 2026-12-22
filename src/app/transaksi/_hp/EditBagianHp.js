@@ -36,14 +36,16 @@ const STATUS_WARNA = {
   'Klaim Garansi': 'bg-purple-200 text-purple-800',
 }
 const capitalizeFirst = (str) => str.charAt(0).toUpperCase() + str.slice(1)
-const kelasDasar = 'border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white disabled:bg-gray-100 disabled:text-gray-400 min-w-0'
+// Kotak isian popup edit HP: tulisan gelap 15px (tidak ikut warna mode gelap),
+// ramping, garis tipis, cincin biru saat diketuk.
+const kelasDasar = 'border border-gray-300 rounded-lg px-3 py-2 leading-5 text-[15px] text-gray-900 placeholder:text-gray-400 bg-white min-w-0 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-500'
 const kelasInput = `${kelasDasar} w-full`
 
 // ---------- Kerangka popup ----------
 function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSimpan = 'bg-blue-600', menyimpan, children, bawahKiri }) {
   return (
     <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-end" onClick={menyimpan ? undefined : onTutup}>
-      <div className="w-full max-h-[92dvh] bg-white rounded-t-2xl shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+      <div className="lembar-edit w-full max-h-[92dvh] bg-white text-gray-900 rounded-t-2xl shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="shrink-0 flex items-center justify-between px-4 pt-3 pb-2 border-b border-gray-100">
           <h3 className="font-bold text-[15px] text-gray-900">{judul}</h3>
           <button onClick={onTutup} disabled={menyimpan} aria-label="Tutup"
@@ -71,7 +73,7 @@ function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSim
 function Isian({ label, catatan, children }) {
   return (
     <label className="block">
-      <span className="text-xs text-gray-500 mb-1 block">{label}{catatan && <span className="text-gray-400"> {catatan}</span>}</span>
+      <span className="text-[13px] text-gray-500 mb-1 block">{label}{catatan && <span className="text-gray-400"> {catatan}</span>}</span>
       {children}
     </label>
   )
@@ -118,12 +120,17 @@ function PopupPemilik({ trx, onTutup }) {
 
   return (
     <LembarEdit judul="Ubah Pemilik" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
-      <Isian label="Nama pelanggan" catatan="(tidak bisa diubah)">
-        <div className="flex gap-2">
-          <select value={f.sapaan} onChange={ubah('sapaan')} className={`${kelasDasar} w-24 shrink-0`}>
+      <Isian label="Nama pelanggan">
+        <div className="flex items-center gap-2.5">
+          <select value={f.sapaan} onChange={ubah('sapaan')} aria-label="Sapaan" className={`${kelasDasar} w-[5.5rem] shrink-0`}>
             {SAPAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-          <input value={trx.namaPelanggan || ''} disabled className={kelasInput} />
+          <span className="flex-1 min-w-0 text-[15px] font-semibold text-gray-900 break-words">{trx.namaPelanggan || '-'}</span>
+          <span className="shrink-0 text-gray-300" title="Nama tidak bisa diubah" aria-label="Nama tidak bisa diubah">
+            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+          </span>
         </div>
       </Isian>
       <Isian label="No WA">
@@ -132,25 +139,27 @@ function PopupPemilik({ trx, onTutup }) {
       <Isian label="Alamat">
         <input value={f.alamat} onChange={ubah('alamat', true)} placeholder="Nama jalan, RT/RW, dsb" className={kelasInput} />
       </Isian>
+      <button type="button" aria-pressed={isLokal}
+        onClick={() => {
+          const lokal = !isLokal
+          setIsLokal(lokal)
+          setF((x) => lokal ? { ...x, kecamatan: 'Mranggen', kabupaten: 'Demak' } : { ...x, kecamatan: '', kabupaten: '' })
+        }}
+        className={`self-start inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[14px] font-medium transition-colors ${
+          isLokal ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-white border-gray-300 text-gray-700'
+        }`}>
+        <span aria-hidden="true">{isLokal ? '✓' : '📍'}</span> Lokal Mranggen, Demak
+      </button>
       <div className="grid grid-cols-2 gap-2">
         <Isian label="Kecamatan">
           <input value={f.kecamatan} onChange={ubah('kecamatan', true)} readOnly={isLokal}
-            className={`${kelasInput} ${isLokal ? 'bg-gray-100' : ''}`} />
+            className={`${kelasInput} ${isLokal ? '!bg-gray-50 !text-gray-700' : ''}`} />
         </Isian>
         <Isian label="Kabupaten">
           <input value={f.kabupaten} onChange={ubah('kabupaten', true)} readOnly={isLokal}
-            className={`${kelasInput} ${isLokal ? 'bg-gray-100' : ''}`} />
+            className={`${kelasInput} ${isLokal ? '!bg-gray-50 !text-gray-700' : ''}`} />
         </Isian>
       </div>
-      <label className="flex items-center gap-2 text-sm text-gray-600">
-        <input type="checkbox" checked={isLokal} className="w-4 h-4"
-          onChange={(e) => {
-            const lokal = e.target.checked
-            setIsLokal(lokal)
-            setF((x) => lokal ? { ...x, kecamatan: 'Mranggen', kabupaten: 'Demak' } : { ...x, kecamatan: '', kabupaten: '' })
-          }} />
-        Lokal Mranggen, Demak
-      </label>
     </LembarEdit>
   )
 }
