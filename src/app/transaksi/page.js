@@ -72,6 +72,23 @@ const LABEL_KELOMPOK_AKTIF = ['Diterima', 'Masih Proses / Klaim Garansi', 'Pendi
 const WARNA_KELOMPOK_AKTIF = ['#3b82f6', '#f59e0b', '#f97316']
 // Label filter status versi HP, mis. 'Selesai (Blm Diambil)' -> 'Selesai blm diambil'.
 const labelFilterHp = (s) => s.replace(' (Blm Diambil)', ' blm diambil')
+// HP: Selesai/Batal blm diambil ikut tampil di mode Aktif sebagai tombol kelompok.
+const STATUS_BLM_DIAMBIL = ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)']
+const STATUS_AKTIF_HP = [...STATUS_AKTIF_DEFAULT, ...STATUS_BLM_DIAMBIL]
+// Judul kelompok HP untuk sebuah status (dipakai di pemberitahuan "pindah ke …").
+const judulKelompokHp = (s) =>
+  ['Diterima', 'Masih Proses', 'Klaim Garansi'].includes(s) ? 'Masih Proses'
+    : s === 'Pending (User)' ? 'Pending User'
+    : s === 'Pending (Mitra)' ? 'Pending Mitra'
+    : labelFilterHp(s || '')
+// Lebar layar HP (sama dengan breakpoint md Tailwind), dibaca reaktif.
+const MQ_HP = '(max-width: 767px)'
+const langgananLebarHp = (cb) => {
+  const m = window.matchMedia(MQ_HP)
+  m.addEventListener('change', cb)
+  return () => m.removeEventListener('change', cb)
+}
+const cekLebarHp = () => window.matchMedia(MQ_HP).matches
 
 // Status arsip ini datanya bisa banyak sekali menumpuk dari bulan ke bulan,
 // jadi wajib pilih bulan & tahun dulu supaya tidak berat/kebanjiran data.
@@ -991,12 +1008,14 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
             return (
               <button key={gi} disabled={t.jumlah === 0} onClick={() => setGrupPilih(gi)} aria-pressed={aktif}
                 title={t.judul} aria-label={`${t.judul} (${t.jumlah})`}
-                className={`flex-1 min-w-0 h-9 px-1 rounded-lg flex items-center justify-center gap-1.5 text-[13px] whitespace-nowrap border transition-colors disabled:opacity-40 ${
-                  aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
+                className={`flex-1 min-w-0 h-12 px-0.5 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
+                  aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
                 }`}>
-                <span aria-hidden="true">{t.ikon}</span>
-                <span>{t.label}</span>
-                <span className={`text-xs ${aktif ? 'text-gray-500' : 'text-gray-400'}`}>{t.jumlah}</span>
+                <span className="flex items-center gap-1 text-[13px] leading-none">
+                  <span aria-hidden="true">{t.ikon}</span>
+                  <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>
+                </span>
+                <span className={`text-[11px] leading-none ${aktif ? 'font-semibold' : ''}`}>{t.label}</span>
               </button>
             )
           })}
@@ -1278,6 +1297,8 @@ export default function Transaksi() {
   }, [])
   const [isLokal, setIsLokal] = useState(false)
   const [filterStatus, setFilterStatus] = useState('Aktif')
+  // HP: mode Aktif ikut memuat Selesai/Batal blm diambil (tombol kelompok sendiri).
+  const isHp = useSyncExternalStore(langgananLebarHp, cekLebarHp, () => false)
   const [filterToko, setFilterToko] = useState('Semua')
   // filterBulan bisa dikosongkan (string kosong '') untuk menampilkan
   // data satu tahun penuh, bukan cuma satu bulan.
@@ -1348,7 +1369,7 @@ export default function Transaksi() {
   // sebelumnya (urutTanggalMasuk / .sort() di bawah).
   useEffect(() => {
     const queryTransaksi = filterStatus === 'Aktif'
-      ? query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_DEFAULT))
+      ? query(collection(db, 'transaksi'), where('status', 'in', isHp ? STATUS_AKTIF_HP : STATUS_AKTIF_DEFAULT))
       : query(collection(db, 'transaksi'), where('status', '==', filterStatus))
 
     const unsubTransaksi = onSnapshot(queryTransaksi, (snapshot) => {
@@ -1356,7 +1377,7 @@ export default function Transaksi() {
     })
 
     return () => unsubTransaksi()
-  }, [filterStatus])
+  }, [filterStatus, isHp])
 
   // Jumlah unit per tombol (Aktif / Selesai (Blm Diambil) / Batal (Blm
   // Diambil)) — pakai count aggregation query (getCountFromServer), BUKAN
@@ -1894,6 +1915,14 @@ export default function Transaksi() {
         { ikon: '🔧', label: 'Proses', judul: 'Masih Proses', isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
         { ikon: '👤', label: 'User', judul: 'Pending User', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
         { ikon: '🤝', label: 'Mitra', judul: 'Pending Mitra', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
+        ...STATUS_BLM_DIAMBIL.map((st) => ({
+          ikon: st === 'Selesai (Blm Diambil)' ? '✅' : '❌',
+          label: st === 'Selesai (Blm Diambil)' ? 'Selesai' : 'Batal',
+          judul: labelFilterHp(st),
+          // Urutan sama seperti tab Selesai/Batal blm diambil sebelumnya: terbaru di atas.
+          isi: daftarTransaksi.filter((t) => t.status === st && cocokDasar(t))
+            .sort((a, b) => (b.tanggalMasuk || '').localeCompare(a.tanggalMasuk || '')),
+        })),
       ]
     : null
   const daftarSlotHp = kelompokAktifHp
@@ -1910,12 +1939,14 @@ export default function Transaksi() {
   // berubah), beri tahu ke mana pindahnya.
   const tutupRincianHp = () => {
     const t = trxRincianHp
+    const statusAwal = rincianHp?.statusAwal
     setRincianHp(null)
     setRincianLangsung(null)
-    if (t && !trxRincianDiDaftar) {
+    // Keluar dari daftar tab ini, atau pindah ke kelompok lain (mis. Proses -> Selesai).
+    if (t && (!trxRincianDiDaftar || judulKelompokHp(t.status) !== judulKelompokHp(statusAwal))) {
       const nama = (t.namaPelanggan || '').trim()
       setToastHp({
-        pesan: `${nama ? `${nama}: t` : 'T'}ransaksi pindah ke ${labelFilterHp(t.status || '')}`,
+        pesan: `${nama ? `${nama}: t` : 'T'}ransaksi pindah ke ${judulKelompokHp(t.status)}`,
         kunci: Date.now(),
       })
     }
@@ -2304,10 +2335,10 @@ export default function Transaksi() {
           bar atas — dikirim lewat portal ke slot di layout. */}
       {slotSubjudul && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          <PilihanHp value={filterStatus} onChange={setFilterStatus} ariaLabel="Filter status"
-            opsi={['Aktif', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].map((s) => ({
-              value: s, label: `${labelFilterHp(s)} · ${jumlahPerTombol[s] ?? '…'}`,
-            }))} />
+          <span className="font-medium text-blue-100 whitespace-nowrap" aria-label="Jumlah transaksi aktif">
+            Aktif · {['Aktif', ...STATUS_BLM_DIAMBIL].every((k) => jumlahPerTombol[k] != null)
+              ? ['Aktif', ...STATUS_BLM_DIAMBIL].reduce((n, k) => n + jumlahPerTombol[k], 0) : '…'}
+          </span>
           {!isRoleToko && (
             <>
               <span className="text-blue-200">·</span>
@@ -2324,7 +2355,7 @@ export default function Transaksi() {
           satu untuk membuka Edit Eksekusi. */}
       {cariHpTerbuka && (() => {
         const tutupCari = () => { setSearchQuery(''); setCariHpTerbuka(false) }
-        const hasilCari = filterStatus === 'Aktif' ? kelompokAktif.flat() : filtered
+        const hasilCari = kelompokAktifHp ? kelompokAktifHp.flatMap((k) => k.isi) : filtered
         return (
           <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-start px-3 pt-[calc(var(--tinggi-atas,52px)_+_8px)]"
             onClick={tutupCari}>
@@ -2440,7 +2471,7 @@ export default function Transaksi() {
 
       {/* HP: kartu model mesin slot + pop up rincian */}
       <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp} ringkasanPekerjaan={ringkasanPekerjaan}
-        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus })} />
+        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus, statusAwal: trx.status })} />
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp} ringkasan={ringkasanPekerjaan[trxRincianHp.id]}
           onTutup={tutupRincianHp}
