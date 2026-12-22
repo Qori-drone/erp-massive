@@ -445,14 +445,25 @@ const formatLamaHari = (totalHari) => {
 
 const GAYA_AWAL_KARTU_SLOT = { opacity: 0 }
 // Jarak minimum (px) kartu fokus dari atas area gulir — dipakai kalau kartunya
-// terlalu tinggi untuk ditaruh di tengah.
+// terlalu tinggi sehingga kartu sebelumnya tidak muat ditampilkan utuh.
 const PEEK_SLOT = 40
-// Jarak kartu fokus dari atas area gulir: kartu ditaruh di TENGAH area (kartu
-// sebelum & sesudahnya mengintip sama besar); kartu yang tinggi minimal
-// PEEK_SLOT dari atas supaya isinya tidak terpotong.
+// Sisa jarak (px) di atas kartu sebelumnya, supaya bayangan kartu yang lebih
+// atas lagi tidak ikut mengintip.
+const JARAK_ATAS_SLOT = 4
 // Lama animasi kartu membuka/menutup (ms).
-const DURASI_LIPAT_SLOT = 220
-const jarakFokusSlot = (el, k) => Math.max(PEEK_SLOT, Math.round((el.clientHeight - k.offsetHeight) / 2))
+const DURASI_LIPAT_SLOT = 240
+// Jarak kartu fokus dari atas area gulir: kartu fokus dinaikkan sampai tepat
+// di bawah kartu sebelumnya, jadi kartu sebelumnya tampil UTUH di paling atas
+// dan kartu yang lebih atas lagi tidak terlihat sama sekali (tidak ada kartu
+// terpotong yang tidak jelas punya siapa). Kalau kartu fokus terlalu tinggi
+// untuk itu, kartu fokus tetap diutamakan tampil utuh (minimal PEEK_SLOT).
+const jarakFokusSlot = (el, k) => {
+  let sebelum = k.previousElementSibling
+  while (sebelum && !sebelum.hasAttribute('data-slot-id')) sebelum = sebelum.previousElementSibling
+  if (!sebelum) return Math.min(k.offsetTop, 8)
+  const ruang = el.clientHeight - k.offsetHeight
+  return Math.max(0, Math.min(sebelum.offsetHeight + JARAK_ATAS_SLOT, Math.max(PEEK_SLOT, ruang)))
+}
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
 // HP: panel pintasan di bawah kartu slot — label nama pelanggan atau merk unit
@@ -897,9 +908,8 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   const fokus = Math.max(0, Math.min(fokusMentah, tampilan.length - 1))
   const fokusLogis = n ? fokus % n : 0
 
-  // Posisi gulir saat kartu i sedang fokus: kartu di tengah area gulir (lihat
-  // jarakFokusSlot). Sama dengan titik snap CSS: scroll-padding-top PEEK_SLOT +
-  // scroll-margin-top per kartu (diatur aturSnap) + snap-start.
+  // Posisi gulir saat kartu i sedang fokus (lihat jarakFokusSlot). Sama dengan
+  // titik snap CSS: scroll-margin-top per kartu (diatur aturSnap) + snap-start.
   const posisiIstirahat = (el) => {
     const maks = el.scrollHeight - el.clientHeight
     return refKartu.current.map((k) => (k ? Math.max(0, Math.min(maks, k.offsetTop - jarakFokusSlot(el, k))) : 0))
@@ -911,7 +921,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     if (!el) return
     refKartu.current.forEach((k) => {
       if (!k) return
-      const m = `${jarakFokusSlot(el, k) - PEEK_SLOT}px`
+      const m = `${jarakFokusSlot(el, k)}px`
       if (k.style.scrollMarginTop !== m) k.style.scrollMarginTop = m
     })
   }, [])
@@ -1062,7 +1072,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     const mulai = performance.now()
     const tengahkan = () => { el.scrollTop = k.offsetTop - jarakFokusSlot(el, k) }
     const pasang = (t) => {
-      const e = 1 - Math.pow(1 - t, 3)
+      const e = (1 - Math.cos(Math.PI * t)) / 2 // pelan–cepat–pelan
       if (lBaru) lBaru.style.height = `${hBaru * e}px`
       if (lLama) lLama.style.height = `${hLama * (1 - e)}px`
     }
@@ -1138,10 +1148,8 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
             onTouchStart={() => { refDisentuh.current = true }}
             onTouchEnd={() => { refDisentuh.current = false; jadwalkanPusatkan() }}
             onTouchCancel={() => { refDisentuh.current = false; jadwalkanPusatkan() }}
-            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3"
-            style={{ scrollPaddingTop: PEEK_SLOT }}>
-            {/* Satu kartu saja (tidak diputar): beri ruang di atas supaya kartu itu juga bisa di tengah. */}
-            <div className={salinan === 1 ? 'h-[50dvh]' : 'h-2'} aria-hidden="true" />
+            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3">
+            <div className="h-2" aria-hidden="true" />
             {tampilan.map(({ trx, g, salin }) => {
               // Gaya opacity/transform diatur langsung oleh terapkanGaya() saat
               // digulir; nilai awal di sini tidak berubah antar-render.
