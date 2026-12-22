@@ -72,6 +72,9 @@ const LABEL_KELOMPOK_AKTIF = ['Diterima', 'Masih Proses / Klaim Garansi', 'Pendi
 const WARNA_KELOMPOK_AKTIF = ['#3b82f6', '#f59e0b', '#f97316']
 // Label filter status versi HP, mis. 'Selesai (Blm Diambil)' -> 'Selesai blm diambil'.
 const labelFilterHp = (s) => s.replace(' (Blm Diambil)', ' blm diambil')
+// Sisa hari garansi dari hari ini (WIB) sampai tanggal 'YYYY-MM-DD' (0 = habis hari ini).
+const sisaHariGaransi = (tgl) =>
+  Math.round((Date.parse(`${tgl}T00:00:00Z`) - Date.parse(`${tanggalWIB()}T00:00:00Z`)) / 86400000)
 // HP: Selesai/Batal blm diambil ikut tampil di mode Aktif sebagai tombol kelompok.
 const STATUS_BLM_DIAMBIL = ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)']
 const STATUS_AKTIF_HP = [...STATUS_AKTIF_DEFAULT, ...STATUS_BLM_DIAMBIL]
@@ -217,6 +220,10 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
   const totalBayar = pembayaran.reduce((s, p) => s + p.nominal, 0)
   const sudahDiambil = !!trx.tanggalDiambil
   const garansi = garansiTerlama(pekerjaan)
+  // Sudah diambil & masih garansi (mode "Sudah Diambil" di HP): pojok kanan
+  // kartu menampilkan sisa garansi, bukan lama di toko.
+  const sisaGaransi = ['Selesai', 'Batal'].includes(trx.status) && trx.garansiHinggaTanggal
+    ? sisaHariGaransi(trx.garansiHinggaTanggal) : null
   const pillStatus = (
     <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
       {trx.status}
@@ -234,7 +241,12 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
         <div>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 text-[15px] font-semibold text-gray-800">{nama}</div>
-            {hari !== null && (
+            {sisaGaransi !== null ? (
+              <span className={`shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                sisaGaransi <= 3 ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
+                🛡️ {sisaGaransi <= 0 ? 'Habis hari ini' : `${sisaGaransi} hari lagi`}
+              </span>
+            ) : hari !== null && (
               <span title={formatLamaHari(hari)}
                 className={`shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>
                 ⏳ {formatLamaHariSingkat(hari)}
@@ -871,7 +883,7 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
 // Daftar pendek diulang lebih banyak supaya swipe cepat pun tidak mentok.
 const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n) + 1)
 
-function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian }) {
+function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onFokusTrx }) {
   const [fokusMentah, setFokus] = useState(0)
   // Kartu yang sedang terbuka penuh (yang lain ringkas). Beda dengan `fokus`:
   // ini baru berpindah setelah guliran berhenti, supaya tinggi kartu tidak
@@ -882,6 +894,15 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   const refAnimasi = useRef(false)
   const refBuka = useRef(null) // { el, kunci } kartu yang terakhir dibuka
   const refKunci = useRef('')
+  // Dikabari id kartu fokus + tetangganya (mis. untuk memuat pekerjaan arsip
+  // hanya saat dibutuhkan).
+  const refOnFokus = useRef(onFokusTrx)
+  useEffect(() => { refOnFokus.current = onFokusTrx })
+  const kabariFokus = (ids, i) => {
+    if (!refOnFokus.current || !ids.length) return
+    const m = ids.length
+    refOnFokus.current([...new Set([ids[i % m], ids[(i + 1) % m], ids[(i - 1 + m) % m]])])
+  }
   // Kategori terpilih. Kalau belum dipilih atau kategorinya kosong, pakai
   // kategori pertama yang ada isinya.
   const [grupPilihMentah, setGrupPilih] = useState(null)
@@ -999,6 +1020,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     const g = Math.round(indeksPecahan(el, posisiIstirahat(el)))
     const kunci = refKunci.current
     setBuka((b) => (b.kunci === kunci && b.g === g ? b : { kunci, g }))
+    kabariFokus(daftar.map((d) => d.trx.id), g)
   }
   const jadwalkanPusatkan = () => {
     clearTimeout(refDiam.current)
@@ -1025,6 +1047,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     const raf = requestAnimationFrame(() => {
       const g = Math.floor(s / 2) * ids.length + i
       aturSnap(); keKartu(g, false); terapkanGaya(); ukurFokus(); setBuka({ kunci: kunciDaftar, g })
+      kabariFokus(ids, i)
     })
     return () => cancelAnimationFrame(raf)
   }, [kunciDaftar, keKartu, ukurFokus, terapkanGaya, aturSnap])
@@ -1184,7 +1207,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
 }
 
 // HP: pop up rincian satu kartu (dibuka dengan mengetuk kartu yang sedang fokus).
-function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian }) {
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, hrefDetail }) {
   return (
     <div className="md:hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-3 py-6"
       onClick={onTutup}>
@@ -1197,6 +1220,14 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian }) {
           </button>
         </div>
         <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditBagian={onEditBagian} />
+        {hrefDetail && (
+          <div className="px-4 pb-4">
+            <a href={hrefDetail}
+              className="flex h-10 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-gray-700 active:bg-gray-50">
+              🛠️ Buka detail (klaim garansi / buka lagi)
+            </a>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -1365,15 +1396,16 @@ export default function Transaksi() {
   // daftar tab ini, pop up rincian tetap terbuka dengan status terbaru.
   const [rincianLangsung, setRincianLangsung] = useState(null) // { id, trx }
   const idRincianHp = rincianHp?.id
+  const rincianWarm = rincianHp?.sumber === 'warm'
   useEffect(() => {
     if (!idRincianHp) return
-    const unsub = onSnapshot(doc(db, 'transaksi', idRincianHp), (snap) => {
+    const unsub = onSnapshot(doc(rincianWarm ? dbWarm : db, 'transaksi', idRincianHp), (snap) => {
       if (snap.exists()) setRincianLangsung({ id: idRincianHp, trx: { id: snap.id, ...snap.data() } })
       // Dokumen hilang dari Hot (unit diambil -> pindah ke arsip): tutup rincian.
       else { setRincianLangsung(null); setRincianHp(null) }
     })
     return () => unsub()
-  }, [idRincianHp])
+  }, [idRincianHp, rincianWarm])
   // HP: pemberitahuan singkat di bawah layar (mis. "… pindah ke Selesai blm diambil").
   const [toastHp, setToastHp] = useState(null) // { pesan, kunci }
   useEffect(() => {
@@ -1416,6 +1448,20 @@ export default function Transaksi() {
   const [filterStatus, setFilterStatus] = useState('Aktif')
   // HP: mode Aktif ikut memuat Selesai/Batal blm diambil (tombol kelompok sendiri).
   const isHp = useSyncExternalStore(langgananLebarHp, cekLebarHp, () => false)
+  // HP: dropdown di judul — "Aktif" (data Hot) atau "Sudah Diambil" (arsip
+  // Warm yang garansinya masih berjalan, sama dengan halaman Garansi Berjalan).
+  const [modeHp, setModeHp] = useState('Aktif')
+  const modeDiambil = isHp && filterStatus === 'Aktif' && modeHp === 'Sudah Diambil'
+  const [daftarDiambil, setDaftarDiambil] = useState(null) // null = belum pernah dimuat
+  const [ringkasanWarm, setRingkasanWarm] = useState({})
+  const refMuatWarm = useRef(new Set())
+  // Hanya transaksi yang garansinya belum habis yang dibaca (bukan seluruh
+  // arsip) — filter rentang satu kolom, tidak butuh index tambahan.
+  useEffect(() => {
+    if (!modeDiambil) return
+    const q = query(collection(dbWarm, 'transaksi'), where('garansiHinggaTanggal', '>=', tanggalWIB()))
+    return onSnapshot(q, (snap) => setDaftarDiambil(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+  }, [modeDiambil])
   const [filterToko, setFilterToko] = useState('Semua')
   // filterBulan bisa dikosongkan (string kosong '') untuk menampilkan
   // data satu tahun penuh, bukan cuma satu bulan.
@@ -1545,6 +1591,20 @@ export default function Transaksi() {
     adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
     pekerjaan,
   })
+
+  // Pekerjaan transaksi arsip dimuat saat kartunya (atau tetangganya) fokus saja.
+  const muatRingkasanWarm = (ids) => {
+    ids.forEach((id) => {
+      if (refMuatWarm.current.has(id)) return
+      refMuatWarm.current.add(id)
+      getDocs(collection(dbWarm, 'transaksi', id, 'pekerjaan'))
+        .then((snap) => {
+          const r = hitungRingkasan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+          setRingkasanWarm((prev) => ({ ...prev, [id]: r }))
+        })
+        .catch(() => refMuatWarm.current.delete(id))
+    })
+  }
 
   // Ambil data pekerjaan per-transaksi HANYA untuk yang benar-benar sedang
   // ditampilkan — bukan collectionGroup atas semua pekerjaan lagi (itu yang
@@ -2042,13 +2102,21 @@ export default function Transaksi() {
         })),
       ]
     : null
-  const daftarSlotHp = kelompokAktifHp
-    ? kelompokAktifHp.flatMap((k, gi) => k.isi.map((trx) => ({ trx, grup: gi })))
-    : filtered.map((trx) => ({ trx, grup: null }))
-  const tombolKelompokHp = kelompokAktifHp
+  // Mode "Sudah Diambil": urut garansi yang paling cepat habis di atas
+  // (sama dengan halaman Garansi Berjalan), tanpa tombol kelompok.
+  const daftarDiambilHp = (daftarDiambil || [])
+    .filter((t) => t.garansiHinggaTanggal >= tanggalWIB() && cocokDasar(t))
+    .sort((a, b) => (a.garansiHinggaTanggal || '').localeCompare(b.garansiHinggaTanggal || ''))
+  const daftarSlotHp = modeDiambil
+    ? daftarDiambilHp.map((trx) => ({ trx, grup: null }))
+    : kelompokAktifHp
+      ? kelompokAktifHp.flatMap((k, gi) => k.isi.map((trx) => ({ trx, grup: gi })))
+      : filtered.map((trx) => ({ trx, grup: null }))
+  const tombolKelompokHp = !modeDiambil && kelompokAktifHp
     ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
-  const trxRincianDiDaftar = rincianHp ? daftarTransaksi.find((t) => t.id === rincianHp.id) : null
+  const trxRincianDiDaftar = rincianHp
+    ? (rincianWarm ? (daftarDiambil || []) : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
     ? (rincianLangsung?.id === rincianHp.id ? rincianLangsung.trx : trxRincianDiDaftar) || null
     : null
@@ -2060,7 +2128,8 @@ export default function Transaksi() {
     setRincianHp(null)
     setRincianLangsung(null)
     // Keluar dari daftar tab ini, atau pindah ke kelompok lain (mis. Proses -> Selesai).
-    if (t && (!trxRincianDiDaftar || judulKelompokHp(t.status) !== judulKelompokHp(statusAwal))) {
+    // (Arsip "Sudah Diambil" hanya dibaca, jadi tidak ada pemberitahuan.)
+    if (t && !rincianWarm && (!trxRincianDiDaftar || judulKelompokHp(t.status) !== judulKelompokHp(statusAwal))) {
       const nama = (t.namaPelanggan || '').trim()
       setToastHp({
         pesan: `${nama ? `${nama}: t` : 'T'}ransaksi pindah ke ${judulKelompokHp(t.status)}`,
@@ -2452,10 +2521,12 @@ export default function Transaksi() {
           bar atas — dikirim lewat portal ke slot di layout. */}
       {slotSubjudul && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          <span className="font-medium text-blue-100 whitespace-nowrap" aria-label="Jumlah transaksi aktif">
-            Aktif · {['Aktif', ...STATUS_BLM_DIAMBIL].every((k) => jumlahPerTombol[k] != null)
-              ? ['Aktif', ...STATUS_BLM_DIAMBIL].reduce((n, k) => n + jumlahPerTombol[k], 0) : '…'}
-          </span>
+          <PilihanHp value={modeHp} onChange={setModeHp} ariaLabel="Mode transaksi"
+            opsi={[
+              { value: 'Aktif', label: `Aktif · ${['Aktif', ...STATUS_BLM_DIAMBIL].every((k) => jumlahPerTombol[k] != null)
+                ? ['Aktif', ...STATUS_BLM_DIAMBIL].reduce((n, k) => n + jumlahPerTombol[k], 0) : '…'}` },
+              { value: 'Sudah Diambil', label: `Sudah Diambil${daftarDiambil ? ` · ${daftarDiambilHp.length}` : ''}` },
+            ]} />
           {!isRoleToko && (
             <>
               <span className="text-blue-200">·</span>
@@ -2472,7 +2543,7 @@ export default function Transaksi() {
           satu untuk membuka Edit Eksekusi. */}
       {cariHpTerbuka && (() => {
         const tutupCari = () => { setSearchQuery(''); setCariHpTerbuka(false) }
-        const hasilCari = kelompokAktifHp ? kelompokAktifHp.flatMap((k) => k.isi) : filtered
+        const hasilCari = modeDiambil ? daftarDiambilHp : kelompokAktifHp ? kelompokAktifHp.flatMap((k) => k.isi) : filtered
         return (
           <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-start px-3 pt-[calc(var(--tinggi-atas,52px)_+_8px)]"
             onClick={tutupCari}>
@@ -2497,7 +2568,9 @@ export default function Transaksi() {
                 ) : hasilCari.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-gray-400 text-center">Tidak ada transaksi yang cocok.</p>
                 ) : hasilCari.map((trx) => (
-                  <button key={trx.id} onClick={() => { window.location.href = `/transaksi/${trx.id}` }}
+                  <button key={trx.id} onClick={() => {
+                    window.location.href = modeDiambil ? `/transaksi/${trx.id}?src=warm&from=garansi-berjalan` : `/transaksi/${trx.id}`
+                  }}
                     className="w-full text-left px-4 py-2.5 border-b last:border-b-0 active:bg-gray-50">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-bold text-sm">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
@@ -2513,7 +2586,7 @@ export default function Transaksi() {
                 ))}
               </div>
               <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50 border-t">
-                Mencari di: <span className="font-semibold text-gray-500">{labelFilterHp(filterStatus)}</span>
+                Mencari di: <span className="font-semibold text-gray-500">{modeDiambil ? 'Sudah Diambil' : labelFilterHp(filterStatus)}</span>
                 {searchQuery.trim() && hasilCari.length > 0 && <> · {hasilCari.length} hasil</>}
               </div>
             </div>
@@ -2587,12 +2660,17 @@ export default function Transaksi() {
       </div>
 
       {/* HP: kartu model mesin slot + pop up rincian */}
-      <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp} ringkasanPekerjaan={ringkasanPekerjaan}
-        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus, statusAwal: trx.status })} />
+      <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp}
+        ringkasanPekerjaan={modeDiambil ? ringkasanWarm : ringkasanPekerjaan}
+        onFokusTrx={modeDiambil ? muatRingkasanWarm : undefined}
+        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus, statusAwal: trx.status, sumber: modeDiambil ? 'warm' : 'hot' })} />
       {trxRincianHp && (
-        <PopupRincianHp trx={trxRincianHp} ringkasan={ringkasanPekerjaan[trxRincianHp.id]}
+        <PopupRincianHp trx={trxRincianHp}
+          ringkasan={(rincianWarm ? ringkasanWarm : ringkasanPekerjaan)[trxRincianHp.id]}
           onTutup={tutupRincianHp}
-          onEditBagian={(jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })} />
+          // Arsip (sudah diambil) hanya dibaca di sini; ubah/buka lagi lewat halaman detail.
+          onEditBagian={rincianWarm ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
+          hrefDetail={rincianWarm ? `/transaksi/${trxRincianHp.id}?src=warm&from=garansi-berjalan` : undefined} />
       )}
       {toastHp && (
         <div key={toastHp.kunci} role="status"
