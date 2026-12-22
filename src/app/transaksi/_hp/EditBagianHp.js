@@ -241,10 +241,9 @@ function PopupUnit({ trx, onTutup }) {
           {JENIS_UNIT_LIST.map((j) => <option key={j} value={j}>{j}</option>)}
         </select>
       </Isian>
-      <Isian label="Kelengkapan" atas div>
-        <div className="mt-1">
-          <PilihKelengkapan jenisUnit={f.jenisUnit} value={f.kelengkapan} onChange={(v) => setF((x) => ({ ...x, kelengkapan: v }))} />
-        </div>
+      <Isian label="Kelengkapan" div>
+        <PilihKelengkapan jenisUnit={f.jenisUnit} value={f.kelengkapan} kelasPemicu={kelasInput}
+          onChange={(v) => setF((x) => ({ ...x, kelengkapan: v }))} />
       </Isian>
       {/* Status: selebar popup, grid 2 kolom dengan tombol sama besar. */}
       <Isian label="Status unit" atas div>
