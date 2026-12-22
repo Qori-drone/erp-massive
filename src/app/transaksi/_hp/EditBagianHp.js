@@ -15,6 +15,7 @@ import {
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
+import { rapikanNoHp } from '@/lib/nomorWA'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
@@ -108,9 +109,9 @@ function PopupPemilik({ trx, onTutup }) {
   const ubah = (k, kapital) => (e) => setF((x) => ({ ...x, [k]: kapital ? capitalizeFirst(e.target.value) : e.target.value }))
 
   const simpan = () => jalankan(async () => {
-    if (!f.noHp.trim()) { alert('No WA wajib diisi.'); return }
+    // No WA boleh kosong (pelanggan tanpa nomor) -> disimpan sebagai "-".
     await updateDoc(doc(db, 'transaksi', trx.id), {
-      sapaan: f.sapaan, noHp: f.noHp, alamat: f.alamat, kecamatan: f.kecamatan, kabupaten: f.kabupaten,
+      sapaan: f.sapaan, noHp: rapikanNoHp(f.noHp), alamat: f.alamat, kecamatan: f.kecamatan, kabupaten: f.kabupaten,
     })
     onTutup()
   })
@@ -126,7 +127,7 @@ function PopupPemilik({ trx, onTutup }) {
         </div>
       </Isian>
       <Isian label="No WA">
-        <input value={f.noHp} onChange={ubah('noHp')} inputMode="tel" placeholder="08xx" className={kelasInput} />
+        <input value={f.noHp} onChange={ubah('noHp')} inputMode="tel" placeholder="08xx (boleh kosong)" className={kelasInput} />
       </Isian>
       <Isian label="Alamat">
         <input value={f.alamat} onChange={ubah('alamat', true)} placeholder="Nama jalan, RT/RW, dsb" className={kelasInput} />

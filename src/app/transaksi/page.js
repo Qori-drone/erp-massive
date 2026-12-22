@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, Fragment, useSyncExternalStor
 import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
+import { nomorWA, adaNomorHp, rapikanNoHp } from '@/lib/nomorWA'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
@@ -283,7 +284,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian }) {
       <BagianHp judul="Pemilik" aksi={pensil('pemilik', 'Ubah pemilik')}>
         <BarisHp label="Nama"><b className="text-gray-900">{nama}</b></BarisHp>
         <BarisHp label="Alamat">{alamat || '-'}</BarisHp>
-        <BarisHp label="No HP">{trx.noHp ? <a href={`tel:${trx.noHp}`} className="text-blue-600">{trx.noHp}</a> : '-'}</BarisHp>
+        <BarisHp label="No HP">{adaNomorHp(trx.noHp) ? <a href={`tel:${trx.noHp}`} className="text-blue-600">{trx.noHp}</a> : (trx.noHp || '-')}</BarisHp>
       </BagianHp>
       <BagianHp judul="Unit" aksi={pensil('unit', 'Ubah unit & status')}>
         <BarisHp label="Merk / tipe"><b className="text-gray-900">{trx.merk || '-'}</b></BarisHp>
@@ -1493,7 +1494,9 @@ export default function Transaksi() {
   }
 
   const tambahTransaksi = async () => {
-    if (!form.namaPelanggan || !form.noHp || !form.merk) return
+    // No WA boleh kosong (pelanggan tanpa nomor) -> disimpan sebagai "-".
+    if (!form.namaPelanggan?.trim() || !form.merk?.trim()) { alert('Nama pelanggan dan Merk / Tipe wajib diisi.'); return }
+    const noHpSimpan = rapikanNoHp(form.noHp)
 
     // Jaga-jaga: kalau karyawan belum sempat terisi otomatis (misalnya form
     // langsung disimpan sebelum efek auto-pilih selesai jalan), hitung ulang
@@ -1521,7 +1524,7 @@ export default function Transaksi() {
         karyawan: karyawanTerpilih,
         sapaan: form.sapaan,
         namaPelanggan: namaPelangganAsli,
-        noHp: form.noHp,
+        noHp: noHpSimpan,
         alamat: form.alamat,
         kecamatan: form.kecamatan,
         kabupaten: form.kabupaten,
@@ -1564,6 +1567,7 @@ export default function Transaksi() {
 
       await setDoc(doc(db, 'transaksi', idDokumen), {
         ...form,
+        noHp: noHpSimpan,
         karyawan: karyawanTerpilih,
         kodeService,
         tanggalMasuk,
@@ -1632,7 +1636,7 @@ export default function Transaksi() {
   }
 
   const buatPesan = async (trx, tipe) => {
-    const noHp = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
+    const noHp = nomorWA(trx.noHp)
     const snap = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
     const pekerjaan = snap.docs.map((d) => d.data())
     const totalBiaya = pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0)
@@ -2117,7 +2121,7 @@ export default function Transaksi() {
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">No WA</label>
-                <input name="noHp" type="text" inputMode="tel" placeholder="08xx"
+                <input name="noHp" type="text" inputMode="tel" placeholder="08xx (boleh kosong)"
                   value={form.noHp} onChange={handleChange}
                   className="border rounded px-2 py-1.5 w-full text-sm" />
               </div>

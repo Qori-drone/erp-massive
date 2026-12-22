@@ -1,4 +1,5 @@
 import { tanggalWIB, formatTanggalID } from '@/lib/tanggal'
+import { nomorWA } from '@/lib/nomorWA'
 // Dipulihkan dari bundle JS yang sudah live di erp.massiveindonesia.com (situs
 // production belum sempat terdampak oleh masalah penimpaan file yang terjadi
 // di sesi ini), karena versi lokal sempat tertimpa & tidak pernah ter-commit
@@ -214,7 +215,7 @@ export function bangunHtmlNota(trx, pekerjaan, toko) {
 }
 
 export function siapkanPesanNotaWA(trx, toko) {
-  const noHpPelanggan = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
+  const noHpPelanggan = nomorWA(trx.noHp)
   const baris = [
     `Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},😊`,
     '',

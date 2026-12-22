@@ -7,6 +7,7 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
 import { tanggalWIB, bulanWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
+import { nomorWA } from '@/lib/nomorWA'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
@@ -161,7 +162,7 @@ function WAModal({ judul, pesan, noHp, onTutup }) {
         onClick={(e) => e.stopPropagation()}>
         <div className="p-4">
           <div className="flex justify-between items-center mb-1.5">
-            <label className="text-xs text-gray-500 block">Pesan WA ({noHp})</label>
+            <label className="text-xs text-gray-500 block">Pesan WA ({noHp || 'tanpa nomor — pilih kontak di WhatsApp'})</label>
             <button onClick={onTutup} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
           </div>
           <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm whitespace-pre-wrap font-mono leading-relaxed">
@@ -336,7 +337,7 @@ function NotaModal({ trx, pekerjaan, toko, onTutup }) {
           <div className="p-4 flex flex-col gap-5 overflow-y-auto flex-1">
             <div className="flex flex-col gap-1.5">
               <div className="flex justify-between items-center">
-                <label className="text-xs text-gray-500 block">Pesan WA ({noHpPelanggan})</label>
+                <label className="text-xs text-gray-500 block">Pesan WA ({noHpPelanggan || 'tanpa nomor — pilih kontak di WhatsApp'})</label>
                 <button onClick={onTutup} className="text-gray-400 hover:text-gray-600 text-xl leading-none">×</button>
               </div>
               <div className="bg-green-50 border border-green-200 rounded p-2 text-xs text-gray-800 whitespace-pre-wrap leading-relaxed">
@@ -857,7 +858,7 @@ function TransaksiLayoutInner() {
 
   const buatPesan = async (trx, tipe) => {
     let pesan = '', judul = ''
-    const noHp = trx.noHp.startsWith('0') ? '62' + trx.noHp.slice(1) : trx.noHp
+    const noHp = nomorWA(trx.noHp)
     if (tipe === 'nota_tinggal') {
       judul = 'Nota Tinggal'
       const baris = [`Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,

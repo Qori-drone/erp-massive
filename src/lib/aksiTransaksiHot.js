@@ -11,6 +11,7 @@
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
+import { nomorWA } from '@/lib/nomorWA'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
 } from '@/lib/keuanganHarian'
@@ -317,8 +318,7 @@ export async function ulangStatusHot({ trx }) {
 export const STATUS_NOTA_TINGGAL = ['Diterima', 'Masih Proses', 'Pending (Mitra)', 'Pending (User)', 'Klaim Garansi']
 
 export function buatPesanNotaTinggal(trx) {
-  const noHpMentah = trx.noHp || ''
-  const noHp = noHpMentah.startsWith('0') ? '62' + noHpMentah.slice(1) : noHpMentah
+  const noHp = nomorWA(trx.noHp)
   const baris = [`Halo ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)},`, ``,
     `Terima kasih sudah mempercayakan perangkat Kakak kepada kami.`, ``,
     `Detail service:`, `- No. Service : ${trx.kodeService}`,
