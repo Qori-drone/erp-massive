@@ -515,69 +515,80 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
     onTutup()
   })
 
+  const diskon = Number(p.diskon) || 0
+  const lunas = sisaBayar <= 0 && kelebihanBayar <= 0
+  // Isian rupiah: awalan "Rp" di dalam kotak.
+  const isianRp = (nilai, ubah, label) => (
+    <div className="relative min-w-0">
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-gray-400 pointer-events-none">Rp</span>
+      <input value={formatAngka(nilai)} onChange={(e) => ubah(parseAngka(e.target.value))} aria-label={label}
+        inputMode="numeric" placeholder="0" className={`${kelasInput} !pl-9`} />
+    </div>
+  )
+
   return (
     <LembarEdit judul="Ubah Payment" onTutup={onTutup} onSimpan={simpan} warnaSimpan="bg-green-600" menyimpan={menyimpan}>
-      <div className="flex justify-between text-sm">
-        <span className="text-gray-500">Total biaya pekerjaan</span>
-        <span className="font-semibold">{formatRp(totalBiaya)}</span>
+      {/* Ringkasan biaya: biaya akhir besar, rinciannya kecil di bawah. */}
+      <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[13px] font-semibold text-blue-800">Biaya akhir</span>
+          <span className="text-[20px] font-bold text-blue-800 leading-tight">{formatRp(biayaAkhir)}</span>
+        </div>
+        <div className="mt-1 flex flex-col gap-0.5 text-[12px] text-blue-900/70">
+          <div className="flex justify-between gap-2"><span>Total pekerjaan</span><span>{formatRp(totalBiaya)}</span></div>
+          {diskon > 0 && (
+            <div className="flex justify-between gap-2">
+              <span className="truncate">Diskon{p.alasanDiskon ? ` · ${p.alasanDiskon}` : ''}</span>
+              <span className="shrink-0">− {formatRp(diskon)}</span>
+            </div>
+          )}
+        </div>
+        {!adaDiskon && (
+          <button type="button" onClick={() => setAdaDiskon(true)}
+            className="mt-1.5 text-[13px] font-medium text-blue-600">+ Tambah diskon / voucher</button>
+        )}
       </div>
-      {adaDiskon ? (
-        <>
-          <Isian label="Diskon / voucher">
-            <input value={formatAngka(p.diskon)} onChange={(e) => setP((x) => ({ ...x, diskon: parseAngka(e.target.value) }))}
-              inputMode="numeric" placeholder="0" className={kelasInput} />
-          </Isian>
-          <Isian label="Alasan diskon">
+      {adaDiskon && (
+        <div className="rounded-lg border border-gray-200 p-2.5 flex flex-col gap-2">
+          <span className="text-[12px] font-semibold text-gray-500">Diskon / voucher</span>
+          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+            {isianRp(p.diskon, (v) => setP((x) => ({ ...x, diskon: v })), 'Nominal diskon')}
             <input value={p.alasanDiskon} onChange={(e) => setP((x) => ({ ...x, alasanDiskon: e.target.value }))}
-              placeholder="Voucher promo" className={kelasInput} />
-          </Isian>
-        </>
-      ) : (
-        <button type="button" onClick={() => setAdaDiskon(true)}
-          className="self-start -mt-1 text-[13px] font-medium text-blue-600 py-0.5">+ Tambah diskon / voucher</button>
+              placeholder="Voucher promo" aria-label="Alasan diskon" className={kelasInput} />
+          </div>
+        </div>
       )}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex justify-between items-center">
-        <span className="text-sm font-semibold text-blue-800">Biaya akhir</span>
-        <span className="font-bold text-blue-800">{formatRp(biayaAkhir)}</span>
-      </div>
       {p.slot.slice(0, jumlahSlot).map((s, i) => (
         <div key={i} className="rounded-lg border border-gray-200 p-2.5 flex flex-col gap-2">
-          <span className="text-xs font-semibold text-gray-500">Payment {i + 1}</span>
-          <div className="grid grid-cols-2 gap-2">
-            <Isian label="Nominal" atas>
-              <input value={formatAngka(s.nominal)} onChange={(e) => ubahSlot(i, 'nominal', parseAngka(e.target.value))}
-                inputMode="numeric" placeholder="0" className={kelasInput} />
-            </Isian>
-            <Isian label="Via" atas>
-              <select value={s.via} onChange={(e) => ubahSlot(i, 'via', e.target.value)} className={kelasInput}>
-                <option value="">-- Pilih --</option>
-                {VIA_BAYAR.map((v) => <option key={v} value={v}>{v}</option>)}
-                {s.via && !VIA_BAYAR.includes(s.via) && <option value={s.via}>{s.via}</option>}
-              </select>
-            </Isian>
+          <span className="text-[12px] font-semibold text-gray-500">Payment {i + 1}</span>
+          <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
+            {isianRp(s.nominal, (v) => ubahSlot(i, 'nominal', v), `Nominal payment ${i + 1}`)}
+            <select value={s.via} onChange={(e) => ubahSlot(i, 'via', e.target.value)} aria-label={`Via payment ${i + 1}`}
+              className={`${kelasInput} ${s.via ? '' : '!text-gray-400'}`}>
+              <option value="">Via…</option>
+              {VIA_BAYAR.map((v) => <option key={v} value={v}>{v}</option>)}
+              {s.via && !VIA_BAYAR.includes(s.via) && <option value={s.via}>{s.via}</option>}
+            </select>
           </div>
-          <Isian label="Tgl bayar" atas>
+          <Isian label="Tgl bayar">
             <input type="date" value={s.tanggal} onChange={(e) => ubahSlot(i, 'tanggal', e.target.value)} className={kelasInput} />
           </Isian>
         </div>
       ))}
       {jumlahSlot < p.slot.length && (
         <button type="button" onClick={() => setJumlahSlot((n) => Math.min(p.slot.length, n + 1))}
-          className="h-10 rounded-lg border border-dashed border-gray-300 text-[14px] font-medium text-blue-600 active:bg-blue-50">
+          className="shrink-0 h-9 rounded-lg border border-dashed border-gray-300 text-[13px] font-medium text-blue-600 active:bg-blue-50">
           + Tambah payment {jumlahSlot + 1}
         </button>
       )}
-      <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex flex-col gap-1">
-        <div className="flex justify-between">
-          <span className="text-gray-500">Total dibayar</span>
-          <span className="font-medium">{formatRp(totalBayar)}</span>
-        </div>
-        <div className="flex justify-between border-t border-gray-200 pt-1 font-bold">
-          <span>{kelebihanBayar > 0 ? 'Lebih bayar' : 'Sisa'}</span>
-          <span className={sisaBayar <= 0 ? 'text-green-600' : 'text-red-500'}>
-            {kelebihanBayar > 0 ? formatRp(kelebihanBayar) : sisaBayar === 0 ? 'LUNAS' : formatRp(sisaBayar)}
-          </span>
-        </div>
+      {/* Status pembayaran dalam satu baris berwarna. */}
+      <div className={`shrink-0 rounded-lg px-3 py-2.5 flex items-center justify-between gap-2 text-[14px] ${
+        lunas ? 'bg-green-50 text-green-700' : kelebihanBayar > 0 ? 'bg-yellow-50 text-yellow-800' : 'bg-red-50 text-red-600'
+      }`}>
+        <span>Dibayar <b>{formatRp(totalBayar)}</b></span>
+        <span className="font-bold">
+          {kelebihanBayar > 0 ? `Lebih ${formatRp(kelebihanBayar)}` : lunas ? '✓ LUNAS' : `Sisa ${formatRp(sisaBayar)}`}
+        </span>
       </div>
       {kelebihanBayar > 0 && (
         <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-3 flex flex-col gap-2">
