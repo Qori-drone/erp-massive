@@ -9,6 +9,8 @@ import PilihKelengkapan from '@/components/PilihKelengkapan'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
+import { dbWarm } from '@/lib/firebase-warm'
+import NotaModal from '@/components/NotaModal'
 import {
   collection,
   onSnapshot,
@@ -1222,6 +1224,27 @@ export default function Transaksi() {
   const [rincianHp, setRincianHp] = useState(null)
   // Popup edit per bagian di rincian HP: { jenis, trxId, pekerjaanId? }
   const [editBagianHp, setEditBagianHp] = useState(null)
+  // HP: Nota Selesai yang langsung muncul setelah unit ditandai diambil.
+  const [notaHp, setNotaHp] = useState(null)
+  const bukaNotaSelesaiHp = async (trxId) => {
+    try {
+      // Data diambil dari Warm (arsip) — sama dengan tombol Nota Selesai di desktop.
+      const snap = await getDoc(doc(dbWarm, 'transaksi', trxId))
+      if (!snap.exists()) return
+      const trxFinal = { id: snap.id, ...snap.data() }
+      const [snapPek, snapToko] = await Promise.all([
+        getDocs(collection(dbWarm, 'transaksi', trxId, 'pekerjaan')),
+        getDocs(query(collection(db, 'toko'), where('kode', '==', trxFinal.kodeToko || ''))),
+      ])
+      setNotaHp({
+        trx: trxFinal,
+        pekerjaan: snapPek.docs.map((d) => ({ id: d.id, ...d.data() })),
+        toko: snapToko.empty ? {} : snapToko.docs[0].data(),
+      })
+    } catch (e) {
+      alert('Unit sudah ditandai diambil, tapi nota gagal dibuat otomatis. Buka dari Warm/arsip untuk mengirim nota.')
+    }
+  }
   useEffect(() => {
     const buka = () => setShowForm(true)
     const bukaCari = () => setCariHpTerbuka(true)
@@ -2386,11 +2409,16 @@ export default function Transaksi() {
           onTutup={() => setRincianHp(null)}
           onEditBagian={(jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })} />
       )}
+      {notaHp && (
+        <NotaModal trx={notaHp.trx} pekerjaan={notaHp.pekerjaan} toko={notaHp.toko}
+          judulHp="✅ Unit diambil — nota siap dikirim" onTutup={() => setNotaHp(null)} />
+      )}
       {trxEditBagianHp && (
         <EditBagianHp key={`${editBagianHp.jenis}-${editBagianHp.trxId}-${editBagianHp.pekerjaanId || ''}`}
           edit={editBagianHp} trx={trxEditBagianHp} ringkasan={ringkasanPekerjaan[trxEditBagianHp.id]}
           daftarKaryawan={daftarKaryawan}
           onTutup={() => setEditBagianHp(null)}
+          onNotaSelesai={bukaNotaSelesaiHp}
           onPekerjaanBerubah={() => muatUlangPekerjaanHp(trxEditBagianHp.id)} />
       )}
 

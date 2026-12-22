@@ -592,7 +592,7 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
 }
 
 // ---------- Pengambilan ----------
-function PopupPengambilan({ trx, pekerjaan, onTutup }) {
+function PopupPengambilan({ trx, pekerjaan, onTutup, onNotaSelesai }) {
   const [menyimpan, jalankan] = useSimpan()
   const bisaDiambil = ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].includes(trx.status)
   const totalBiaya = pekerjaan.reduce((s, x) => s + (x.biayaDeal || 0), 0)
@@ -603,6 +603,8 @@ function PopupPengambilan({ trx, pekerjaan, onTutup }) {
     const hasil = await ubahStatusHot({ trx, statusBaru })
     if (!hasil.ok) { alert(hasil.pesan); return }
     onTutup()
+    // Selesai & diambil: nota langsung dibuat & siap dikirim ke pelanggan.
+    if (statusBaru === 'Selesai') onNotaSelesai?.(trx.id)
   })
 
   if (!bisaDiambil) {
@@ -636,6 +638,7 @@ function PopupPengambilan({ trx, pekerjaan, onTutup }) {
       <p className="text-sm text-gray-600 leading-relaxed">
         Unit akan ditandai diambil <b>hari ini</b> dengan status akhir <b>{trx.status === 'Batal (Blm Diambil)' ? 'Batal' : 'Selesai'}</b>.
         Transaksi dipindah ke arsip, tercatat di Margin Toko, dan hilang dari daftar Transaksi Service.
+        {trx.status !== 'Batal (Blm Diambil)' && <> Setelah itu <b>nota langsung muncul</b>, siap dikirim ke pelanggan.</>}
       </p>
     </LembarEdit>
   )
@@ -671,7 +674,7 @@ function PopupWA({ trx, onTutup }) {
 
 // ---------- Pemilih popup ----------
 // edit = { jenis: 'pemilik' | 'unit' | 'pekerjaan' | 'pembayaran' | 'pengambilan' | 'wa', pekerjaanId? }
-export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah }) {
+export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah, onNotaSelesai }) {
   const pekerjaan = ringkasan?.pekerjaan || []
   if (edit.jenis === 'pemilik') return <PopupPemilik trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'unit') return <PopupUnit trx={trx} onTutup={onTutup} />
@@ -684,7 +687,7 @@ export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onT
       onTutup={onTutup} onBerubah={onPekerjaanBerubah} />
   }
   if (edit.jenis === 'pembayaran') return <PopupPembayaran trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
-  if (edit.jenis === 'pengambilan') return <PopupPengambilan trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
+  if (edit.jenis === 'pengambilan') return <PopupPengambilan trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} onNotaSelesai={onNotaSelesai} />
   if (edit.jenis === 'wa') return <PopupWA trx={trx} onTutup={onTutup} />
   return null
 }
