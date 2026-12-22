@@ -883,7 +883,32 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
 // Daftar pendek diulang lebih banyak supaya swipe cepat pun tidak mentok.
 const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n) + 1)
 
-function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBukaRincian, onFokusTrx }) {
+// HP: baris tombol kategori di atas kartu (Proses/Pending/Blm diambil, atau
+// Garansi Berjalan/Habis). jumlah null = tanpa angka.
+function BarisTombolKelompokHp({ tombol, pilih, onPilih }) {
+  return (
+    <div className="shrink-0 flex gap-1 px-3 pt-2.5 pb-1">
+      {tombol.map((t, gi) => {
+        const aktif = pilih === gi
+        return (
+          <button key={gi} disabled={t.jumlah === 0} onClick={() => onPilih(gi)} aria-pressed={aktif}
+            title={t.judul} aria-label={t.jumlah == null ? t.judul : `${t.judul} (${t.jumlah})`}
+            className={`flex-1 min-w-0 h-12 px-0 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
+              aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
+            }`}>
+            <span className="flex items-center gap-1 text-[13px] leading-none">
+              <span aria-hidden="true">{t.ikon}</span>
+              {t.jumlah != null && <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>}
+            </span>
+            <span className={`text-[11px] leading-none tracking-tight ${aktif ? 'font-medium' : ''}`}>{t.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function SlotHp({ daftar: daftarSemua, tombolKelompok, atas = null, ringkasanPekerjaan, onBukaRincian, onFokusTrx }) {
   const [fokusMentah, setFokus] = useState(0)
   // Kartu yang sedang terbuka penuh (yang lain ringkas). Beda dengan `fokus`:
   // ini baru berpindah setelah guliran berhenti, supaya tinggi kartu tidak
@@ -1142,26 +1167,9 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
   return (
     <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
       style={{ top: 'var(--tinggi-atas, 52px)' }}>
-      {tombolKelompok && (
-        <div className="shrink-0 flex gap-1 px-3 pt-2.5 pb-1">
-          {tombolKelompok.map((t, gi) => {
-            const aktif = grupPilih === gi
-            return (
-              <button key={gi} disabled={t.jumlah === 0} onClick={() => setGrupPilih(gi)} aria-pressed={aktif}
-                title={t.judul} aria-label={`${t.judul} (${t.jumlah})`}
-                className={`flex-1 min-w-0 h-12 px-0 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
-                  aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
-                }`}>
-                <span className="flex items-center gap-1 text-[13px] leading-none">
-                  <span aria-hidden="true">{t.ikon}</span>
-                  <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>
-                </span>
-                <span className={`text-[11px] leading-none tracking-tight ${aktif ? 'font-medium' : ''}`}>{t.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {tombolKelompok
+        ? <BarisTombolKelompokHp tombol={tombolKelompok} pilih={grupPilih} onPilih={setGrupPilih} />
+        : atas}
       <div className="relative flex-1 min-h-0">
         {n === 0 ? (
           <div className="h-full flex items-center justify-center text-sm text-gray-400">Belum ada transaksi.</div>
@@ -1436,7 +1444,10 @@ export default function Transaksi() {
   }
   useEffect(() => {
     const buka = () => setShowForm(true)
-    const bukaCari = () => setCariHpTerbuka(true)
+    const bukaCari = () => {
+      if (refInputArsip.current) { refInputArsip.current.focus(); return }
+      setCariHpTerbuka(true)
+    }
     window.addEventListener('erp:transaksi-baru', buka)
     window.addEventListener('erp:cari', bukaCari)
     return () => {
@@ -1455,6 +1466,24 @@ export default function Transaksi() {
   const [daftarDiambil, setDaftarDiambil] = useState(null) // null = belum pernah dimuat
   const [ringkasanWarm, setRingkasanWarm] = useState({})
   const refMuatWarm = useRef(new Set())
+  // Penyaring di mode Sudah Diambil: 0 = Garansi Berjalan (kartu), 1 = Garansi
+  // Habis (kolom pencarian saja).
+  const [filterDiambil, setFilterDiambil] = useState(0)
+  const [cariArsip, setCariArsip] = useState('')
+  // Arsip Warm lengkap untuk pencarian Garansi Habis — dibaca SEKALI, baru saat
+  // pertama kali mengetik di kolom pencariannya (null = belum dimuat).
+  const [arsipWarm, setArsipWarm] = useState(null)
+  const [arsipGagal, setArsipGagal] = useState(false)
+  const refMuatArsip = useRef(false)
+  const refInputArsip = useRef(null)
+  const muatArsip = () => {
+    if (refMuatArsip.current) return
+    refMuatArsip.current = true
+    setArsipGagal(false)
+    getDocs(collection(dbWarm, 'transaksi'))
+      .then((snap) => setArsipWarm(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+      .catch(() => { refMuatArsip.current = false; setArsipGagal(true) })
+  }
   // Hanya transaksi yang garansinya belum habis yang dibaca (bukan seluruh
   // arsip) — filter rentang satu kolom, tidak butuh index tambahan.
   useEffect(() => {
@@ -2107,6 +2136,20 @@ export default function Transaksi() {
   const daftarDiambilHp = (daftarDiambil || [])
     .filter((t) => t.garansiHinggaTanggal >= tanggalWIB() && cocokDasar(t))
     .sort((a, b) => (a.garansiHinggaTanggal || '').localeCompare(b.garansiHinggaTanggal || ''))
+  const tombolDiambilHp = [
+    { ikon: '🛡️', label: 'Garansi Berjalan', judul: 'Garansi berjalan', jumlah: daftarDiambil ? daftarDiambilHp.length : null },
+    { ikon: '⌛', label: 'Garansi Habis', judul: 'Garansi habis', jumlah: null },
+  ]
+  const modeArsipHabis = modeDiambil && filterDiambil === 1
+  const qArsip = cariArsip.trim().toLowerCase()
+  const hasilArsip = arsipWarm && qArsip.length >= 2
+    ? arsipWarm
+      .filter((t) => (!t.garansiHinggaTanggal || t.garansiHinggaTanggal < tanggalWIB())
+        && (filterToko === 'Semua' || t.kodeToko === filterToko)
+        && [t.namaPelanggan, t.noHp, t.kodeService, t.merk, t.kerusakan].some((v) => v?.toLowerCase().includes(qArsip)))
+      .sort((a, b) => (b.tanggalDiambil || b.tanggalMasuk || '').localeCompare(a.tanggalDiambil || a.tanggalMasuk || ''))
+    : []
+  const BATAS_HASIL_ARSIP = 50
   const daftarSlotHp = modeDiambil
     ? daftarDiambilHp.map((trx) => ({ trx, grup: null }))
     : kelompokAktifHp
@@ -2116,7 +2159,7 @@ export default function Transaksi() {
     ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
   const trxRincianDiDaftar = rincianHp
-    ? (rincianWarm ? (daftarDiambil || []) : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
+    ? (rincianWarm ? [...(daftarDiambil || []), ...(arsipWarm || [])] : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
     ? (rincianLangsung?.id === rincianHp.id ? rincianLangsung.trx : trxRincianDiDaftar) || null
     : null
@@ -2586,7 +2629,7 @@ export default function Transaksi() {
                 ))}
               </div>
               <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50 border-t">
-                Mencari di: <span className="font-semibold text-gray-500">{modeDiambil ? 'Sudah Diambil' : labelFilterHp(filterStatus)}</span>
+                Mencari di: <span className="font-semibold text-gray-500">{modeDiambil ? 'Garansi berjalan' : labelFilterHp(filterStatus)}</span>
                 {searchQuery.trim() && hasilCari.length > 0 && <> · {hasilCari.length} hasil</>}
               </div>
             </div>
@@ -2660,17 +2703,82 @@ export default function Transaksi() {
       </div>
 
       {/* HP: kartu model mesin slot + pop up rincian */}
+      {modeArsipHabis ? (
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
+          style={{ top: 'var(--tinggi-atas, 52px)' }}>
+          <BarisTombolKelompokHp tombol={tombolDiambilHp} pilih={filterDiambil} onPilih={setFilterDiambil} />
+          <div className="shrink-0 px-3 pt-1.5 pb-2">
+            <div className="flex items-center gap-2 h-11 pl-3 pr-1 bg-white rounded-xl border border-gray-200 focus-within:border-blue-400">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true">
+                <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
+              </svg>
+              <input ref={refInputArsip} type="text" inputMode="search" enterKeyHint="search" value={cariArsip}
+                onChange={(e) => { setCariArsip(e.target.value); if (e.target.value.trim().length >= 2) muatArsip() }}
+                placeholder="Cari nama, no HP, kode, merk..." aria-label="Cari garansi habis"
+                className="flex-1 min-w-0 h-10 outline-none text-gray-800 bg-transparent" />
+              {cariArsip && (
+                <button type="button" onClick={() => { setCariArsip(''); refInputArsip.current?.focus() }} aria-label="Hapus pencarian"
+                  className="shrink-0 w-9 h-9 flex items-center justify-center text-gray-400">✕</button>
+              )}
+            </div>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-4">
+            {qArsip.length < 2 ? (
+              <p className="px-2 py-8 text-sm text-gray-400 text-center">Ketik minimal 2 huruf untuk mencari transaksi yang garansinya sudah habis.</p>
+            ) : arsipGagal ? (
+              <p className="px-2 py-8 text-sm text-red-500 text-center">Gagal memuat arsip. Coba ketik ulang.</p>
+            ) : !arsipWarm ? (
+              <p className="px-2 py-8 text-sm text-gray-400 text-center">Memuat arsip…</p>
+            ) : hasilArsip.length === 0 ? (
+              <p className="px-2 py-8 text-sm text-gray-400 text-center">Tidak ada transaksi yang cocok.</p>
+            ) : (
+              <>
+                <div className="bg-white rounded-xl shadow-sm overflow-hidden divide-y">
+                  {hasilArsip.slice(0, BATAS_HASIL_ARSIP).map((t) => (
+                    <button key={t.id} type="button"
+                      onClick={() => {
+                        muatRingkasanWarm([t.id])
+                        setRincianHp({ id: t.id, filter: filterStatus, statusAwal: t.status, sumber: 'warm', dari: 'garansi-habis' })
+                      }}
+                      className="w-full text-left px-4 py-2.5 active:bg-gray-50">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sm text-gray-900 truncate">{namaDenganSapaan(t.sapaan, t.namaPelanggan)}</span>
+                        <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[t.status] || 'bg-gray-100 text-gray-600'}`}>{t.status}</span>
+                      </div>
+                      <div className="text-xs text-gray-600 truncate">
+                        <span className="font-medium text-gray-700">{t.merk || '-'}</span>{t.kerusakan ? ` • ${t.kerusakan}` : ''}
+                      </div>
+                      <div className="text-[11px] leading-snug text-gray-400">
+                        {t.kodeService}
+                        {t.tanggalDiambil ? ` · Diambil ${tglIndo(t.tanggalDiambil)}` : ''}
+                        {t.garansiHinggaTanggal ? ` · Garansi habis ${tglIndo(t.garansiHinggaTanggal)}` : ' · Tanpa garansi'}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <p className="px-2 pt-2 text-xs text-gray-400 text-center">
+                  {hasilArsip.length > BATAS_HASIL_ARSIP
+                    ? `Menampilkan ${BATAS_HASIL_ARSIP} dari ${hasilArsip.length} hasil — perjelas pencarian.`
+                    : `${hasilArsip.length} hasil`}
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
       <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp}
+        atas={modeDiambil ? <BarisTombolKelompokHp tombol={tombolDiambilHp} pilih={filterDiambil} onPilih={setFilterDiambil} /> : null}
         ringkasanPekerjaan={modeDiambil ? ringkasanWarm : ringkasanPekerjaan}
         onFokusTrx={modeDiambil ? muatRingkasanWarm : undefined}
         onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus, statusAwal: trx.status, sumber: modeDiambil ? 'warm' : 'hot' })} />
+      )}
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp}
           ringkasan={(rincianWarm ? ringkasanWarm : ringkasanPekerjaan)[trxRincianHp.id]}
           onTutup={tutupRincianHp}
           // Arsip (sudah diambil) hanya dibaca di sini; ubah/buka lagi lewat halaman detail.
           onEditBagian={rincianWarm ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
-          hrefDetail={rincianWarm ? `/transaksi/${trxRincianHp.id}?src=warm&from=garansi-berjalan` : undefined} />
+          hrefDetail={rincianWarm ? `/transaksi/${trxRincianHp.id}?src=warm&from=${rincianHp.dari || 'garansi-berjalan'}` : undefined} />
       )}
       {toastHp && (
         <div key={toastHp.kunci} role="status"
