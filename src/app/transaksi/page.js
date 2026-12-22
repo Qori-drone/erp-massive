@@ -1224,6 +1224,27 @@ export default function Transaksi() {
   const [rincianHp, setRincianHp] = useState(null)
   // Popup edit per bagian di rincian HP: { jenis, trxId, pekerjaanId? }
   const [editBagianHp, setEditBagianHp] = useState(null)
+  // Selama rincian HP terbuka, dokumennya dipantau langsung — supaya kalau
+  // statusnya berubah (mis. jadi Selesai blm diambil) dan kartunya keluar dari
+  // daftar tab ini, pop up rincian tetap terbuka dengan status terbaru.
+  const [rincianLangsung, setRincianLangsung] = useState(null) // { id, trx }
+  const idRincianHp = rincianHp?.id
+  useEffect(() => {
+    if (!idRincianHp) return
+    const unsub = onSnapshot(doc(db, 'transaksi', idRincianHp), (snap) => {
+      if (snap.exists()) setRincianLangsung({ id: idRincianHp, trx: { id: snap.id, ...snap.data() } })
+      // Dokumen hilang dari Hot (unit diambil -> pindah ke arsip): tutup rincian.
+      else { setRincianLangsung(null); setRincianHp(null) }
+    })
+    return () => unsub()
+  }, [idRincianHp])
+  // HP: pemberitahuan singkat di bawah layar (mis. "… pindah ke Selesai blm diambil").
+  const [toastHp, setToastHp] = useState(null) // { pesan, kunci }
+  useEffect(() => {
+    if (!toastHp) return
+    const t = setTimeout(() => setToastHp(null), 3500)
+    return () => clearTimeout(t)
+  }, [toastHp])
   // HP: Nota Selesai yang langsung muncul setelah unit ditandai diambil.
   const [notaHp, setNotaHp] = useState(null)
   const bukaNotaSelesaiHp = async (trxId) => {
@@ -1881,8 +1902,24 @@ export default function Transaksi() {
   const tombolKelompokHp = kelompokAktifHp
     ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
+  const trxRincianDiDaftar = rincianHp ? daftarTransaksi.find((t) => t.id === rincianHp.id) : null
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
-    ? daftarTransaksi.find((t) => t.id === rincianHp.id) : null
+    ? (rincianLangsung?.id === rincianHp.id ? rincianLangsung.trx : trxRincianDiDaftar) || null
+    : null
+  // Tutup rincian; kalau transaksinya sudah keluar dari tab ini (statusnya
+  // berubah), beri tahu ke mana pindahnya.
+  const tutupRincianHp = () => {
+    const t = trxRincianHp
+    setRincianHp(null)
+    setRincianLangsung(null)
+    if (t && !trxRincianDiDaftar) {
+      const nama = (t.namaPelanggan || '').trim()
+      setToastHp({
+        pesan: `${nama ? `${nama}: t` : 'T'}ransaksi pindah ke ${labelFilterHp(t.status || '')}`,
+        kunci: Date.now(),
+      })
+    }
+  }
   const trxEditBagianHp = editBagianHp && trxRincianHp?.id === editBagianHp.trxId ? trxRincianHp : null
 
   const renderKartu = (trx) => {
@@ -2406,8 +2443,14 @@ export default function Transaksi() {
         onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus })} />
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp} ringkasan={ringkasanPekerjaan[trxRincianHp.id]}
-          onTutup={() => setRincianHp(null)}
+          onTutup={tutupRincianHp}
           onEditBagian={(jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })} />
+      )}
+      {toastHp && (
+        <div key={toastHp.kunci} role="status"
+          className="md:hidden fixed left-1/2 -translate-x-1/2 bottom-6 z-[80] max-w-[calc(100%-2rem)] w-max px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-[13px] font-medium shadow-lg text-center leading-snug">
+          {toastHp.pesan}
+        </div>
       )}
       {notaHp && (
         <NotaModal trx={notaHp.trx} pekerjaan={notaHp.pekerjaan} toko={notaHp.toko}
