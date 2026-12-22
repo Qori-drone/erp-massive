@@ -66,8 +66,27 @@ export function srcGambar(item) {
 }
 
 // Mengambil gambar utuh resolusi asli sebagai Blob (untuk disalin).
+// Pertama dicoba lewat API route (biasanya sudah ada di cache browser karena
+// gambarnya sedang tampil di kartu, jadi cepat); kalau gagal, lewat Apps Script.
+const cacheBlob = new Map()
+
 export async function ambilBlobGambar(item) {
+  const kunci = item.driveFileId || item.id
+  if (cacheBlob.has(kunci)) return cacheBlob.get(kunci)
+  const blob = await ambilBlobGambarBaru(item)
+  cacheBlob.set(kunci, blob)
+  return blob
+}
+
+async function ambilBlobGambarBaru(item) {
   if (item.driveFileId) {
+    try {
+      const res = await fetch(`/api/bahan-iklan/${item.driveFileId}`)
+      const tipe = res.headers.get('content-type') || ''
+      if (res.ok && tipe.startsWith('image/')) return await res.blob()
+    } catch {
+      // lanjut lewat Apps Script
+    }
     const { base64, mimeType } = await panggilAppsScript({ aksi: 'ambil', fileId: item.driveFileId })
     const biner = atob(base64)
     const bytes = new Uint8Array(biner.length)

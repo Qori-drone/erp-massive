@@ -135,15 +135,30 @@ export default function BahanIklanFB() {
     }
   }
 
+  // clipboard.write harus dipanggil langsung saat tombol diklik, selagi halaman
+  // masih fokus. Gambar yang masih diambil diberikan sebagai Promise, jadi
+  // browser menunggu gambarnya siap tanpa kehilangan izin salin.
   async function salinGambar(item) {
+    const pngPromise = ambilBlobGambar(item).then(jadikanPng)
     try {
-      const png = await jadikanPng(await ambilBlobGambar(item))
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-      setMenyalinGambar(item.id)
-      setTimeout(() => setMenyalinGambar(null), 1500)
-    } catch (e) {
-      alert('Gagal menyalin gambar: ' + e.message)
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })])
+    } catch {
+      // Cadangan untuk browser yang belum mendukung Promise di ClipboardItem:
+      // tunggu gambarnya siap, kembalikan fokus ke halaman, lalu coba lagi.
+      try {
+        const png = await pngPromise
+        window.focus()
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+      } catch (e) {
+        const pesan = /focus/i.test(e?.message || '')
+          ? 'klik di halaman ini dulu, lalu tekan Salin Gambar lagi'
+          : e?.message || 'browser menolak menyalin gambar'
+        alert('Gagal menyalin gambar: ' + pesan)
+        return
+      }
     }
+    setMenyalinGambar(item.id)
+    setTimeout(() => setMenyalinGambar(null), 1500)
   }
 
   async function handleHapus(item) {
