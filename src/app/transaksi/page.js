@@ -22,6 +22,7 @@ import {
   setDoc,
   getDoc,
   getCountFromServer,
+  limit,
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 import { catatDeltaMargin } from '@/lib/keuanganHarian'
@@ -72,6 +73,21 @@ const LABEL_KELOMPOK_AKTIF = ['Diterima', 'Masih Proses / Klaim Garansi', 'Pendi
 const WARNA_KELOMPOK_AKTIF = ['#3b82f6', '#f59e0b', '#f97316']
 // Label filter status versi HP, mis. 'Selesai (Blm Diambil)' -> 'Selesai blm diambil'.
 const labelFilterHp = (s) => s.replace(' (Blm Diambil)', ' blm diambil')
+// Pencarian arsip Garansi Habis: kueri "awalan" per kolom (Firestore tidak
+// bisa mencari teks di tengah). Data lama ditulis dengan huruf besar/kecil
+// beragam, jadi dicoba beberapa variasi: apa adanya, kecil semua, besar semua,
+// huruf awal besar, dan Tiap Kata Besar.
+const variasiHurufCari = (kata) => {
+  const kecil = kata.toLowerCase()
+  return [...new Set([
+    kata, kecil, kata.toUpperCase(),
+    kecil.charAt(0).toUpperCase() + kecil.slice(1),
+    kecil.replace(/(^|\s)\S/g, (h) => h.toUpperCase()),
+  ])]
+}
+const BATAS_PER_KUERI_ARSIP = 30
+const kueriAwalan = (kolom, awal) => query(collection(dbWarm, 'transaksi'),
+  where(kolom, '>=', awal), where(kolom, '<', `${awal}\uf8ff`), limit(BATAS_PER_KUERI_ARSIP))
 // Sisa hari garansi dari hari ini (WIB) sampai tanggal 'YYYY-MM-DD' (0 = habis hari ini).
 const sisaHariGaransi = (tgl) =>
   Math.round((Date.parse(`${tgl}T00:00:00Z`) - Date.parse(`${tanggalWIB()}T00:00:00Z`)) / 86400000)
@@ -1470,19 +1486,43 @@ export default function Transaksi() {
   // Habis (kolom pencarian saja).
   const [filterDiambil, setFilterDiambil] = useState(0)
   const [cariArsip, setCariArsip] = useState('')
-  // Arsip Warm lengkap untuk pencarian Garansi Habis — dibaca SEKALI, baru saat
-  // pertama kali mengetik di kolom pencariannya (null = belum dimuat).
-  const [arsipWarm, setArsipWarm] = useState(null)
-  const [arsipGagal, setArsipGagal] = useState(false)
-  const refMuatArsip = useRef(false)
+  // Pencarian Garansi Habis baru dijalankan saat Enter (bukan tiap ketikan),
+  // dan hanya membaca dokumen yang cocok — bukan seluruh arsip.
+  const [hasilCariArsip, setHasilCariArsip] = useState(null) // null = belum mencari
+  const [statusCariArsip, setStatusCariArsip] = useState('') // '' | 'memuat' | 'gagal'
+  const [kataCariArsip, setKataCariArsip] = useState('')
+  const refNoCariArsip = useRef(0)
   const refInputArsip = useRef(null)
-  const muatArsip = () => {
-    if (refMuatArsip.current) return
-    refMuatArsip.current = true
-    setArsipGagal(false)
-    getDocs(collection(dbWarm, 'transaksi'))
-      .then((snap) => setArsipWarm(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
-      .catch(() => { refMuatArsip.current = false; setArsipGagal(true) })
+  const cariArsipSekarang = async () => {
+    const kata = cariArsip.trim()
+    if (kata.length < 2) return
+    refInputArsip.current?.blur()
+    const no = ++refNoCariArsip.current
+    setStatusCariArsip('memuat')
+    setKataCariArsip(kata)
+    try {
+      const kueri = []
+      variasiHurufCari(kata).forEach((v) => {
+        kueri.push(kueriAwalan('namaPelanggan', v), kueriAwalan('merk', v))
+      })
+      // No HP: hanya kalau yang diketik angka (boleh spasi/strip), coba 08… dan 628….
+      const angka = kata.replace(/[\s-]/g, '')
+      if (/^\+?\d{4,}$/.test(angka)) {
+        const d = angka.replace(/^\+/, '')
+        kueri.push(kueriAwalan('noHp', d))
+        if (d.startsWith('62')) kueri.push(kueriAwalan('noHp', `0${d.slice(2)}`))
+        else if (d.startsWith('0')) kueri.push(kueriAwalan('noHp', `62${d.slice(1)}`))
+      }
+      if (/^qt-/i.test(kata)) kueri.push(kueriAwalan('kodeService', kata.toUpperCase()))
+      const hasil = await Promise.all(kueri.map((q) => getDocs(q)))
+      if (no !== refNoCariArsip.current) return
+      const peta = new Map()
+      hasil.forEach((snap) => snap.docs.forEach((d) => peta.set(d.id, { id: d.id, ...d.data() })))
+      setHasilCariArsip([...peta.values()])
+      setStatusCariArsip('')
+    } catch {
+      if (no === refNoCariArsip.current) setStatusCariArsip('gagal')
+    }
   }
   // Hanya transaksi yang garansinya belum habis yang dibaca (bukan seluruh
   // arsip) — filter rentang satu kolom, tidak butuh index tambahan.
@@ -2141,14 +2181,10 @@ export default function Transaksi() {
     { ikon: '⌛', label: 'Garansi Habis', judul: 'Garansi habis', jumlah: null },
   ]
   const modeArsipHabis = modeDiambil && filterDiambil === 1
-  const qArsip = cariArsip.trim().toLowerCase()
-  const hasilArsip = arsipWarm && qArsip.length >= 2
-    ? arsipWarm
-      .filter((t) => (!t.garansiHinggaTanggal || t.garansiHinggaTanggal < tanggalWIB())
-        && (filterToko === 'Semua' || t.kodeToko === filterToko)
-        && [t.namaPelanggan, t.noHp, t.kodeService, t.merk, t.kerusakan].some((v) => v?.toLowerCase().includes(qArsip)))
-      .sort((a, b) => (b.tanggalDiambil || b.tanggalMasuk || '').localeCompare(a.tanggalDiambil || a.tanggalMasuk || ''))
-    : []
+  const hasilArsip = (hasilCariArsip || [])
+    .filter((t) => (!t.garansiHinggaTanggal || t.garansiHinggaTanggal < tanggalWIB())
+      && (filterToko === 'Semua' || t.kodeToko === filterToko))
+    .sort((a, b) => (b.tanggalDiambil || b.tanggalMasuk || '').localeCompare(a.tanggalDiambil || a.tanggalMasuk || ''))
   const BATAS_HASIL_ARSIP = 50
   const daftarSlotHp = modeDiambil
     ? daftarDiambilHp.map((trx) => ({ trx, grup: null }))
@@ -2159,7 +2195,7 @@ export default function Transaksi() {
     ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
   const trxRincianDiDaftar = rincianHp
-    ? (rincianWarm ? [...(daftarDiambil || []), ...(arsipWarm || [])] : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
+    ? (rincianWarm ? [...(daftarDiambil || []), ...(hasilCariArsip || [])] : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
     ? (rincianLangsung?.id === rincianHp.id ? rincianLangsung.trx : trxRincianDiDaftar) || null
     : null
@@ -2707,30 +2743,35 @@ export default function Transaksi() {
         <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
           style={{ top: 'var(--tinggi-atas, 52px)' }}>
           <BarisTombolKelompokHp tombol={tombolDiambilHp} pilih={filterDiambil} onPilih={setFilterDiambil} />
-          <div className="shrink-0 px-3 pt-1.5 pb-2">
+          <form className="shrink-0 px-3 pt-1.5 pb-2" onSubmit={(e) => { e.preventDefault(); cariArsipSekarang() }}>
             <div className="flex items-center gap-2 h-11 pl-3 pr-1 bg-white rounded-xl border border-gray-200 focus-within:border-blue-400">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true">
                 <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
               </svg>
               <input ref={refInputArsip} type="text" inputMode="search" enterKeyHint="search" value={cariArsip}
-                onChange={(e) => { setCariArsip(e.target.value); if (e.target.value.trim().length >= 2) muatArsip() }}
+                onChange={(e) => setCariArsip(e.target.value)}
                 placeholder="Cari nama, no HP, kode, merk..." aria-label="Cari garansi habis"
                 className="flex-1 min-w-0 h-10 outline-none text-gray-800 bg-transparent" />
               {cariArsip && (
                 <button type="button" onClick={() => { setCariArsip(''); refInputArsip.current?.focus() }} aria-label="Hapus pencarian"
                   className="shrink-0 w-9 h-9 flex items-center justify-center text-gray-400">✕</button>
               )}
+              <button type="submit" disabled={cariArsip.trim().length < 2}
+                className="shrink-0 h-9 px-3 rounded-lg bg-blue-600 text-white text-[13px] font-medium disabled:bg-gray-200 disabled:text-gray-400">
+                Cari
+              </button>
             </div>
-          </div>
+            <p className="px-1 pt-1 text-[11px] text-gray-400">Cocokkan awal nama, merk, atau no HP. Tekan Enter / Cari.</p>
+          </form>
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-4">
-            {qArsip.length < 2 ? (
-              <p className="px-2 py-8 text-sm text-gray-400 text-center">Ketik minimal 2 huruf untuk mencari transaksi yang garansinya sudah habis.</p>
-            ) : arsipGagal ? (
-              <p className="px-2 py-8 text-sm text-red-500 text-center">Gagal memuat arsip. Coba ketik ulang.</p>
-            ) : !arsipWarm ? (
-              <p className="px-2 py-8 text-sm text-gray-400 text-center">Memuat arsip…</p>
+            {statusCariArsip === 'memuat' ? (
+              <p className="px-2 py-8 text-sm text-gray-400 text-center">Mencari “{kataCariArsip}”…</p>
+            ) : statusCariArsip === 'gagal' ? (
+              <p className="px-2 py-8 text-sm text-red-500 text-center">Gagal mencari. Coba tekan Cari lagi.</p>
+            ) : hasilCariArsip === null ? (
+              <p className="px-2 py-8 text-sm text-gray-400 text-center">Ketik nama, merk, atau no HP, lalu tekan Enter untuk mencari transaksi yang garansinya sudah habis.</p>
             ) : hasilArsip.length === 0 ? (
-              <p className="px-2 py-8 text-sm text-gray-400 text-center">Tidak ada transaksi yang cocok.</p>
+              <p className="px-2 py-8 text-sm text-gray-400 text-center">Tidak ada transaksi yang cocok dengan “{kataCariArsip}”.</p>
             ) : (
               <>
                 <div className="bg-white rounded-xl shadow-sm overflow-hidden divide-y">
@@ -2758,8 +2799,8 @@ export default function Transaksi() {
                 </div>
                 <p className="px-2 pt-2 text-xs text-gray-400 text-center">
                   {hasilArsip.length > BATAS_HASIL_ARSIP
-                    ? `Menampilkan ${BATAS_HASIL_ARSIP} dari ${hasilArsip.length} hasil — perjelas pencarian.`
-                    : `${hasilArsip.length} hasil`}
+                    ? `Menampilkan ${BATAS_HASIL_ARSIP} dari ${hasilArsip.length} hasil untuk “${kataCariArsip}” — perjelas pencarian.`
+                    : `${hasilArsip.length} hasil untuk “${kataCariArsip}”`}
                 </p>
               </>
             )}
