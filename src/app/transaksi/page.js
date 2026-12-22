@@ -1002,20 +1002,20 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, ringkasanPekerjaan, onBuk
     <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
       style={{ top: 'var(--tinggi-atas, 52px)' }}>
       {tombolKelompok && (
-        <div className="shrink-0 flex gap-1.5 px-3 pt-2.5 pb-1">
+        <div className="shrink-0 flex gap-1 px-3 pt-2.5 pb-1">
           {tombolKelompok.map((t, gi) => {
             const aktif = grupPilih === gi
             return (
               <button key={gi} disabled={t.jumlah === 0} onClick={() => setGrupPilih(gi)} aria-pressed={aktif}
                 title={t.judul} aria-label={`${t.judul} (${t.jumlah})`}
-                className={`flex-1 min-w-0 h-12 px-0.5 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
+                className={`flex-1 min-w-0 h-12 px-0 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
                   aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
                 }`}>
                 <span className="flex items-center gap-1 text-[13px] leading-none">
                   <span aria-hidden="true">{t.ikon}</span>
                   <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>
                 </span>
-                <span className={`text-[11px] leading-none ${aktif ? 'font-semibold' : ''}`}>{t.label}</span>
+                <span className={`text-[11px] leading-none tracking-tight ${aktif ? 'font-medium' : ''}`}>{t.label}</span>
               </button>
             )
           })}
@@ -1913,11 +1913,11 @@ export default function Transaksi() {
   const kelompokAktifHp = filterStatus === 'Aktif'
     ? [
         { ikon: '🔧', label: 'Proses', judul: 'Masih Proses', isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
-        { ikon: '👤', label: 'User', judul: 'Pending User', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
-        { ikon: '🤝', label: 'Mitra', judul: 'Pending Mitra', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
+        { ikon: '👤', label: 'Pending', judul: 'Pending User', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
+        { ikon: '🤝', label: 'Pending', judul: 'Pending Mitra', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
         ...STATUS_BLM_DIAMBIL.map((st) => ({
           ikon: st === 'Selesai (Blm Diambil)' ? '✅' : '❌',
-          label: st === 'Selesai (Blm Diambil)' ? 'Selesai' : 'Batal',
+          label: 'Blm diambil',
           judul: labelFilterHp(st),
           // Urutan sama seperti tab Selesai/Batal blm diambil sebelumnya: terbaru di atas.
           isi: daftarTransaksi.filter((t) => t.status === st && cocokDasar(t))
