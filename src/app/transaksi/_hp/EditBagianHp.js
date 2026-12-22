@@ -494,6 +494,11 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
 // ---------- Payment ----------
 function PopupPembayaran({ trx, pekerjaan, onTutup }) {
   const [p, setP] = useState(() => migrasiPembayaran(trx))
+  // Payment 2 & 3 baru tampil setelah ditekan "+ Tambah payment" (atau kalau sudah berisi).
+  const [jumlahSlot, setJumlahSlot] = useState(() => {
+    const terisi = p.slot.map((s, i) => ((Number(s.nominal) || 0) > 0 || s.via || s.tanggal ? i + 1 : 0))
+    return Math.max(1, ...terisi)
+  })
   const [menyimpan, jalankan] = useSimpan()
   const totalBiaya = pekerjaan.reduce((s, x) => s + (x.biayaDeal || 0), 0)
   const { totalBayar, biayaAkhir, sisaBayar, kelebihanBayar } = hitungPembayaran(p, totalBiaya)
@@ -526,7 +531,7 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
         <span className="text-sm font-semibold text-blue-800">Biaya akhir</span>
         <span className="font-bold text-blue-800">{formatRp(biayaAkhir)}</span>
       </div>
-      {p.slot.map((s, i) => (
+      {p.slot.slice(0, jumlahSlot).map((s, i) => (
         <div key={i} className="rounded-lg border border-gray-200 p-2.5 flex flex-col gap-2">
           <span className="text-xs font-semibold text-gray-500">Payment {i + 1}</span>
           <div className="grid grid-cols-2 gap-2">
@@ -547,6 +552,12 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
           </Isian>
         </div>
       ))}
+      {jumlahSlot < p.slot.length && (
+        <button type="button" onClick={() => setJumlahSlot((n) => Math.min(p.slot.length, n + 1))}
+          className="h-10 rounded-lg border border-dashed border-gray-300 text-[14px] font-medium text-blue-600 active:bg-blue-50">
+          + Tambah payment {jumlahSlot + 1}
+        </button>
+      )}
       <div className="bg-gray-50 rounded-lg px-3 py-2 text-sm flex flex-col gap-1">
         <div className="flex justify-between">
           <span className="text-gray-500">Total dibayar</span>
