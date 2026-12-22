@@ -814,6 +814,42 @@ function TransaksiLayoutInner() {
 
   const statusBisaUlang = ['Selesai', 'Batal', 'Selesai (Blm Diambil)', 'Batal (Blm Diambil)']
 
+  // Kebalikan pindahKeWarm: salin transaksi + pekerjaannya dari Warm ke Hot
+  // (status "Masih Proses"), pastikan tersalin, baru hapus dari Warm. Margin
+  // Toko yang dulu dicatat saat diambil dibalik pakai modal dari pekerjaan di
+  // Warm (bukan Hot — di Hot pekerjaannya belum ada).
+  const bukaLagiDariWarm = async () => {
+    const snapPekerjaan = await getDocs(collection(dbWarm, 'transaksi', id, 'pekerjaan'))
+    const dataHot = { ...transaksi, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '', garansiHinggaTanggal: '' }
+    delete dataHot.id
+
+    await setDoc(doc(db, 'transaksi', id), dataHot)
+    const cekHot = await getDoc(doc(db, 'transaksi', id))
+    if (!cekHot.exists()) throw new Error('Transaksi gagal tersalin ke data aktif (Hot).')
+    for (const p of snapPekerjaan.docs) {
+      await setDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id), p.data())
+    }
+    for (const p of snapPekerjaan.docs) {
+      await deleteDoc(doc(dbWarm, 'transaksi', id, 'pekerjaan', p.id))
+    }
+    await deleteDoc(doc(dbWarm, 'transaksi', id))
+
+    if ((transaksi.status === 'Selesai' || transaksi.status === 'Batal') && transaksi.tanggalDiambil) {
+      let modalTF = 0, modalCash = 0
+      snapPekerjaan.docs.forEach((p) => {
+        const d = p.data()
+        modalTF += Number(d.modalTF) || 0
+        modalCash += Number(d.modalCash) || 0
+      })
+      await catatDeltaMargin(transaksi.kodeToko, transaksi.tanggalDiambil, {
+        masukCash: -(Number(transaksi.bayarCash) || 0),
+        masukTF: -(Number(transaksi.nominalTF) || 0),
+        modalTF: -modalTF,
+        modalCash: -modalCash,
+      })
+    }
+  }
+
   const handleUlangStatus = async () => {
     if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diubah statusnya di sini.'); return }
     if (!transaksi) return
@@ -821,6 +857,21 @@ function TransaksiLayoutInner() {
     // jadi "Masih Proses" — dipakai kalau customer batal cancel, atau minta
     // revisi/tambah pekerjaan setelah unit ditandai selesai/batal.
     if (!statusBisaUlang.includes(transaksi.status)) return
+
+    // Data dari arsip Warm (mis. dibuka dari Garansi Berjalan / Garansi Habis):
+    // pindahkan balik ke Hot supaya muncul lagi di daftar Transaksi Aktif.
+    // Sebelumnya status cuma diubah di Warm, jadi transaksinya "nyangkut":
+    // hilang dari halaman garansi tapi tidak muncul di Aktif.
+    if (src === 'warm') {
+      if (!confirm('Buka lagi transaksi ini?\n\nTransaksi akan kembali ke daftar Transaksi Aktif dengan status "Masih Proses".')) return
+      try {
+        await bukaLagiDariWarm()
+        router.replace(`/transaksi/${id}`)
+      } catch (e) {
+        alert('Gagal membuka lagi transaksi: ' + e.message + '\n\nData TIDAK diubah, silakan coba lagi.')
+      }
+      return
+    }
 
     // Kalau sebelumnya sempat tercatat sebagai Margin Toko (status 'Selesai'
     // atau 'Batal' dengan tanggalDiambil), balikkan dulu deltanya sebelum
