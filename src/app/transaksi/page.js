@@ -251,14 +251,13 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
           </div>
           {trx.kerusakan && <div className={`text-xs text-gray-600 mt-0.5 ${ringkas ? 'line-clamp-1' : 'line-clamp-2'}`}>{trx.kerusakan}</div>}
         </div>
-        {/* Kelengkapan, pekerjaan, payment: dilipat (tinggi 0) di kartu slot
+        {/* Pekerjaan & payment: dilipat (tinggi 0) di kartu slot
             yang tidak sedang fokus. Animasi buka/tutupnya diatur SlotHp lewat
             style.height. -mt-2 menetralkan gap flex saat terlipat. */}
         <div data-lipat="" aria-hidden={ringkas || undefined}
           className={`-mt-2 overflow-hidden ${ringkas ? 'h-0' : ''}`}>
         <div>
-        {trx.kelengkapan && <div className="text-xs text-gray-500 mt-0.5">🎒 {trx.kelengkapan}</div>}
-        {/* Pekerjaan */}
+        {/* Pekerjaan (kelengkapan tidak ditampilkan di kartu — ada di rincian) */}
         <div className="mt-2 border-t border-gray-200 pt-2 text-xs flex flex-col gap-0.5">
           {!ringkasan ? (
             <span className="text-gray-400">Memuat pekerjaan…</span>
