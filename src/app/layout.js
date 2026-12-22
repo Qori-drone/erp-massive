@@ -78,7 +78,7 @@ const MENU_DISEMBUNYIKAN_HP = ['/garansi-berjalan', '/garansi-habis']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 // HP: judul halaman di bar atas sekaligus dropdown untuk pindah halaman
-// (isi menunya sama dengan laci).
+// (isi menunya sama dengan laci). Sengaja tanpa ikon panah — cukup ketuk judul.
 function JudulPilihHp({ menu, aktif }) {
   const router = useRouter()
   const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
@@ -86,14 +86,10 @@ function JudulPilihHp({ menu, aktif }) {
     <span className="relative inline-flex items-center min-w-0 max-w-full">
       <select value={aktif?.href || ''} onChange={(e) => { if (e.target.value) router.push(e.target.value) }}
         aria-label="Pindah halaman"
-        className="appearance-none [field-sizing:content] min-w-0 max-w-full bg-transparent pr-5 text-white font-bold text-[16px] tracking-tight outline-none truncate">
+        className="appearance-none [field-sizing:content] min-w-0 max-w-full bg-transparent text-white font-bold text-[16px] tracking-tight outline-none truncate">
         {!aktif && <option value="">MASSIVE</option>}
         {daftar.map((m) => <option key={m.href} value={m.href} className="text-gray-800 font-normal">{labelMenuHp(m)}</option>)}
       </select>
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"
-        className="pointer-events-none absolute right-0 w-4 h-4 text-white">
-        <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
     </span>
   )
 }
