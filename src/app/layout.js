@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import './globals.css'
@@ -75,28 +75,76 @@ const HALAMAN_SIAP_HP = ['/login', '/transaksi']
 // versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
 // Di desktop menu ini tetap ada.
 const MENU_DISEMBUNYIKAN_HP = ['/garansi-berjalan', '/garansi-habis']
+// Laci (menu samping) HP lebih ringkas lagi: Kas Opname & Setoran & Modal
+// dibuka lewat judul halaman (dropdown), tidak perlu ada di laci.
+const MENU_DISEMBUNYIKAN_LACI_HP = [...MENU_DISEMBUNYIKAN_HP, '/kas', '/setoran']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
-// HP: judul halaman di bar atas sekaligus dropdown untuk pindah halaman
-// (isi menunya sama dengan laci). Sengaja tanpa ikon panah — cukup ketuk judul.
+// HP: judul halaman di bar atas sekaligus tombol untuk pindah halaman (isi
+// menunya sama dengan laci). Menu buatan sendiri (bukan <select> bawaan HP)
+// supaya muncul halus tepat di bawah judul — jelas asalnya dari mana.
+const DURASI_MENU_JUDUL = 160
 function JudulPilihHp({ menu, aktif }) {
   const router = useRouter()
   const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
+  // tampil = sedang dipasang di layar; buka = keadaan animasi (masuk/keluar).
+  const [tampil, setTampil] = useState(false)
+  const [buka, setBuka] = useState(false)
+  const refTutup = useRef(0)
+  const bukaMenu = () => {
+    clearTimeout(refTutup.current)
+    setTampil(true)
+    requestAnimationFrame(() => requestAnimationFrame(() => setBuka(true)))
+  }
+  const tutupMenu = () => {
+    setBuka(false)
+    clearTimeout(refTutup.current)
+    refTutup.current = setTimeout(() => setTampil(false), DURASI_MENU_JUDUL)
+  }
+  useEffect(() => () => clearTimeout(refTutup.current), [])
+  useEffect(() => {
+    if (!tampil) return
+    const tombol = (e) => { if (e.key === 'Escape') tutupMenu() }
+    window.addEventListener('keydown', tombol)
+    return () => window.removeEventListener('keydown', tombol)
+  }, [tampil])
+  const pilih = (href) => {
+    tutupMenu()
+    if (href !== aktif?.href) router.push(href)
+  }
   return (
-    // Efek tombol dipasang di pembungkus (bukan di select — Chrome menghitung
-    // lebar select dari teksnya saja, padding membuat judul terpotong):
-    // mengecil + latar terang saat ditekan, latar tipis selama daftar halaman
-    // terbuka (fokus) — supaya jelas popup muncul dari judul. -mx-2 + px-2
-    // menjaga posisi teks tetap sejajar.
-    <span className="relative inline-flex items-center min-w-0 max-w-[calc(100%+1rem)] -mx-2 px-2 py-1 rounded-lg transition-[scale,background-color] duration-150 ease-out has-[select:focus]:bg-white/15 has-[select:active]:bg-white/25 has-[select:active]:scale-95">
-      <select value={aktif?.href || ''}
-        onChange={(e) => { e.target.blur(); if (e.target.value) router.push(e.target.value) }}
-        aria-label="Pindah halaman"
-        className="appearance-none [field-sizing:content] min-w-0 max-w-full bg-transparent text-white font-bold text-[16px] tracking-tight outline-none truncate [-webkit-tap-highlight-color:transparent]">
-        {!aktif && <option value="">MASSIVE</option>}
-        {daftar.map((m) => <option key={m.href} value={m.href} className="text-gray-800 font-normal">{labelMenuHp(m)}</option>)}
-      </select>
-    </span>
+    <>
+      {/* Efek tombol: kapsul lembut yang muncul/hilang beranimasi — sedikit
+          mengecil saat ditekan, latar tipis selama menu terbuka. -mx-3 + px-3
+          menjaga posisi teks tetap sejajar. */}
+      <button type="button" onClick={() => (tampil && buka ? tutupMenu() : bukaMenu())}
+        aria-haspopup="menu" aria-expanded={buka} aria-label="Pindah halaman"
+        className={`min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-1 rounded-full text-left text-white font-bold text-[16px] tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20 ${
+          buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
+        {aktif ? labelMenuHp(aktif) : 'MASSIVE'}
+      </button>
+      {tampil && (
+        <>
+          <div className="md:hidden fixed inset-0 z-[70]" aria-hidden="true" onClick={tutupMenu} />
+          <div role="menu" aria-label="Pindah halaman"
+            style={{ transitionDuration: `${DURASI_MENU_JUDUL}ms` }}
+            className={`md:hidden fixed left-2 top-[48px] z-[71] min-w-[210px] max-w-[calc(100vw-1rem)] max-h-[70vh] overflow-y-auto overscroll-contain py-1.5 rounded-xl bg-white shadow-[0_10px_30px_rgba(15,23,42,0.22),0_2px_6px_rgba(15,23,42,0.12)] origin-top-left transition-[opacity,scale,translate] ease-out ${
+              buka ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 -translate-y-1'}`}>
+            {daftar.map((m) => {
+              const dipilih = m.href === aktif?.href
+              return (
+                <button key={m.href} type="button" role="menuitem" onClick={() => pilih(m.href)}
+                  className={`w-full flex items-center justify-between gap-3 px-4 h-11 text-left text-[15px] active:bg-gray-100 ${
+                    dipilih ? 'font-semibold text-blue-700' : 'text-gray-800'}`}>
+                  <span className="truncate">{labelMenuHp(m)}</span>
+                  {dipilih && <span aria-hidden="true" className="shrink-0 text-blue-600">✓</span>}
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </>
   )
 }
 const LEBAR_LAYOUT_HP = 360
@@ -179,7 +227,7 @@ function NavbarToko({ user, onLogout, pathname }) {
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-              {navItems.filter((item) => !MENU_DISEMBUNYIKAN_HP.includes(item.href)).map((item) => {
+              {navItems.filter((item) => !MENU_DISEMBUNYIKAN_LACI_HP.includes(item.href)).map((item) => {
                 const aktif = item === menuAktif
                 return (
                   <Link key={item.href} href={item.href} className="rounded-md px-3 py-2.5 text-sm font-medium" style={{
@@ -419,7 +467,7 @@ function AppLayout({ children }) {
           onClick={(e) => { if (e.target.closest('a')) setMenuHpTerbuka(false) }}>
           <div className="absolute inset-0 bg-black/50" onClick={() => setMenuHpTerbuka(false)} />
           <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname}
-            menu={menuUntukRole.filter((item) => !MENU_DISEMBUNYIKAN_HP.includes(item.href))}
+            menu={menuUntukRole.filter((item) => !MENU_DISEMBUNYIKAN_LACI_HP.includes(item.href))}
             expanded={true} setExpanded={(buka) => { if (!buka) setMenuHpTerbuka(false) }} />
         </div>
       )}
