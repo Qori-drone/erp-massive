@@ -38,7 +38,7 @@ const STATUS_WARNA = {
 const capitalizeFirst = (str) => str.charAt(0).toUpperCase() + str.slice(1)
 // Kotak isian popup edit HP: tulisan gelap 15px (tidak ikut warna mode gelap),
 // ramping, garis tipis, cincin biru saat diketuk.
-const kelasDasar = 'border border-gray-300 rounded-lg px-3 py-2 leading-5 text-[15px] text-gray-900 placeholder:text-gray-400 bg-white min-w-0 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-500'
+const kelasDasar = 'border border-gray-300 rounded-lg px-3 py-1.5 leading-5 text-[15px] text-gray-900 placeholder:text-gray-400 bg-white min-w-0 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-500'
 const kelasInput = `${kelasDasar} w-full`
 
 // ---------- Kerangka popup ----------
@@ -51,16 +51,16 @@ function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSim
           <button onClick={onTutup} disabled={menyimpan} aria-label="Tutup"
             className="w-9 h-9 -mr-2 flex items-center justify-center text-gray-400 text-lg">✕</button>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 flex flex-col gap-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 flex flex-col gap-2.5">
           {children}
         </div>
         {onSimpan && (
-          <div className="shrink-0 flex gap-2 px-4 pt-2 pb-4 border-t border-gray-100">
+          <div className="shrink-0 flex gap-2 px-4 pt-2 pb-3 border-t border-gray-100">
             {bawahKiri}
             <button onClick={onTutup} disabled={menyimpan}
-              className="flex-1 h-11 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">Batal</button>
+              className="flex-1 h-10 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">Batal</button>
             <button onClick={onSimpan} disabled={menyimpan}
-              className={`flex-1 h-11 rounded-lg text-white text-sm font-semibold disabled:opacity-60 ${warnaSimpan}`}>
+              className={`flex-1 h-10 rounded-lg text-white text-sm font-semibold disabled:opacity-60 ${warnaSimpan}`}>
               {menyimpan ? 'Menyimpan…' : labelSimpan}
             </button>
           </div>
@@ -70,12 +70,26 @@ function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSim
   )
 }
 
-function Isian({ label, catatan, children }) {
+// Satu isian. Default: label di kiri, isian di kanan (hemat tempat, sama dengan
+// gaya rincian). atas: label kecil di atas (untuk isian berdampingan).
+// div: pakai <div> bila isinya berupa tombol (label tidak boleh membungkus tombol).
+function Isian({ label, catatan, atas, div, children }) {
+  const Tag = div ? 'div' : 'label'
+  if (atas) {
+    return (
+      <Tag className="block min-w-0">
+        <span className="text-[12px] text-gray-500 mb-0.5 block">{label}{catatan && <span className="text-gray-400"> {catatan}</span>}</span>
+        {children}
+      </Tag>
+    )
+  }
   return (
-    <label className="block">
-      <span className="text-[13px] text-gray-500 mb-1 block">{label}{catatan && <span className="text-gray-400"> {catatan}</span>}</span>
-      {children}
-    </label>
+    <Tag className="grid grid-cols-[6.25rem_minmax(0,1fr)] gap-x-2 items-start">
+      <span className="text-[13px] text-gray-500 leading-tight pt-[9px]">
+        {label}{catatan && <span className="block text-[11px] text-gray-400">{catatan}</span>}
+      </span>
+      <div className="min-w-0">{children}</div>
+    </Tag>
   )
 }
 
@@ -120,7 +134,7 @@ function PopupPemilik({ trx, onTutup }) {
 
   return (
     <LembarEdit judul="Ubah Pemilik" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
-      <Isian label="Nama pelanggan">
+      <Isian label="Nama">
         <div className="flex items-center gap-2.5">
           <select value={f.sapaan} onChange={ubah('sapaan')} aria-label="Sapaan" className={`${kelasDasar} w-[5.5rem] shrink-0`}>
             {SAPAAN_LIST.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -139,27 +153,25 @@ function PopupPemilik({ trx, onTutup }) {
       <Isian label="Alamat">
         <input value={f.alamat} onChange={ubah('alamat', true)} placeholder="Nama jalan, RT/RW, dsb" className={kelasInput} />
       </Isian>
-      <button type="button" aria-pressed={isLokal}
-        onClick={() => {
-          const lokal = !isLokal
-          setIsLokal(lokal)
-          setF((x) => lokal ? { ...x, kecamatan: 'Mranggen', kabupaten: 'Demak' } : { ...x, kecamatan: '', kabupaten: '' })
-        }}
-        className={`self-start inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[14px] font-medium transition-colors ${
-          isLokal ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-white border-gray-300 text-gray-700'
-        }`}>
-        <span aria-hidden="true">{isLokal ? '✓' : '📍'}</span> Lokal Mranggen, Demak
-      </button>
-      <div className="grid grid-cols-2 gap-2">
-        <Isian label="Kecamatan">
-          <input value={f.kecamatan} onChange={ubah('kecamatan', true)} readOnly={isLokal}
+      <Isian label="Kec / Kab" div>
+        <div className="grid grid-cols-2 gap-2">
+          <input value={f.kecamatan} onChange={ubah('kecamatan', true)} readOnly={isLokal} placeholder="Kecamatan" aria-label="Kecamatan"
             className={`${kelasInput} ${isLokal ? '!bg-gray-50 !text-gray-700' : ''}`} />
-        </Isian>
-        <Isian label="Kabupaten">
-          <input value={f.kabupaten} onChange={ubah('kabupaten', true)} readOnly={isLokal}
+          <input value={f.kabupaten} onChange={ubah('kabupaten', true)} readOnly={isLokal} placeholder="Kabupaten" aria-label="Kabupaten"
             className={`${kelasInput} ${isLokal ? '!bg-gray-50 !text-gray-700' : ''}`} />
-        </Isian>
-      </div>
+        </div>
+        <button type="button" aria-pressed={isLokal}
+          onClick={() => {
+            const lokal = !isLokal
+            setIsLokal(lokal)
+            setF((x) => lokal ? { ...x, kecamatan: 'Mranggen', kabupaten: 'Demak' } : { ...x, kecamatan: '', kabupaten: '' })
+          }}
+          className={`mt-2 inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[13px] font-medium transition-colors ${
+            isLokal ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-white border-gray-300 text-gray-700'
+          }`}>
+          <span aria-hidden="true">{isLokal ? '✓' : '📍'}</span> Lokal Mranggen, Demak
+        </button>
+      </Isian>
     </LembarEdit>
   )
 }
@@ -231,9 +243,8 @@ function PopupUnit({ trx, onTutup }) {
       <Isian label="Kelengkapan">
         <input value={f.kelengkapan} onChange={ubah('kelengkapan', true)} placeholder="Unit, charger, tas, casing..." className={kelasInput} />
       </Isian>
-      <div>
-        <span className="text-xs text-gray-500 mb-1.5 block">Status unit</span>
-        <div className="flex flex-wrap gap-1.5">
+      <Isian label="Status unit" div>
+        <div className="flex flex-wrap gap-1.5 pt-1">
           {opsi.map((o) => {
             const dipilih = pilihStatus === o.kunci
             return (
@@ -247,7 +258,7 @@ function PopupUnit({ trx, onTutup }) {
           })}
         </div>
         {opsi.length === 1 && <p className="text-[11px] text-gray-400 mt-1">Tidak ada perubahan status yang tersedia dari status ini.</p>}
-      </div>
+      </Isian>
     </LembarEdit>
   )
 }
@@ -271,10 +282,10 @@ function PopupKeluhan({ trx, onTutup }) {
   return (
     <LembarEdit judul="Ubah Keluhan" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
       <Isian label="Cerita sebelum rusak">
-        <textarea value={f.cerita} onChange={ubah('cerita')} rows={4} placeholder="LCD pecah setelah jatuh dari motor..." className={`${kelasInput} resize-none`} />
+        <textarea value={f.cerita} onChange={ubah('cerita')} rows={3} placeholder="LCD pecah setelah jatuh dari motor..." className={`${kelasInput} resize-none`} />
       </Isian>
       <Isian label="Riwayat service">
-        <textarea value={f.riwayatService} onChange={ubah('riwayatService')} rows={3} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
+        <textarea value={f.riwayatService} onChange={ubah('riwayatService')} rows={2} placeholder="Pernah service sebelumnya..." className={`${kelasInput} resize-none`} />
       </Isian>
     </LembarEdit>
   )
@@ -320,10 +331,10 @@ function PopupHasilAnalisa({ trx, onTutup }) {
   return (
     <LembarEdit judul="Ubah Hasil Analisa" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
       <Isian label="Analisa fisik">
-        <textarea value={f.hasilPengecekan} onChange={ubah('hasilPengecekan', true)} rows={3} placeholder="LCD masih hidup..." className={`${kelasInput} resize-none`} />
+        <textarea value={f.hasilPengecekan} onChange={ubah('hasilPengecekan', true)} rows={2} placeholder="LCD masih hidup..." className={`${kelasInput} resize-none`} />
       </Isian>
       <Isian label="Analisa mesin">
-        <textarea value={f.analisaMesin} onChange={ubah('analisaMesin', true)} rows={3} placeholder="Short di jalur VBAT..." className={`${kelasInput} resize-none`} />
+        <textarea value={f.analisaMesin} onChange={ubah('analisaMesin', true)} rows={2} placeholder="Short di jalur VBAT..." className={`${kelasInput} resize-none`} />
       </Isian>
       <Isian label="Lama disepakati">
         <div className="flex gap-2">
@@ -410,7 +421,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
       labelSimpan={pekerjaanLama ? 'Simpan' : 'Tambah'} menyimpan={menyimpan}
       bawahKiri={pekerjaanLama && (
         <button onClick={hapus} disabled={menyimpan} aria-label="Hapus pekerjaan"
-          className="h-11 px-3 rounded-lg bg-red-50 text-red-600 text-sm font-medium">🗑 Hapus</button>
+          className="h-10 px-3 rounded-lg bg-red-50 text-red-600 text-sm font-medium">🗑 Hapus</button>
       )}>
       <Isian label="Teknisi">
         <select value={f.teknisi} onChange={set('teknisi')} className={kelasInput}>
@@ -421,8 +432,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
           {teknisiList.map((k) => <option key={k.id} value={labelTeknisi(k)}>{labelTeknisi(k)}</option>)}
         </select>
       </Isian>
-      <div className="grid grid-cols-2 gap-2">
-        <Isian label="Kategori">
+      <Isian label="Kategori">
           <select value={f.kategori} onChange={(e) => setF((x) => ({ ...x, kategori: e.target.value, subKategori: '' }))} className={kelasInput}>
             {daftarKategori === null && <option value={f.kategori}>Memuat…</option>}
             {daftarKategori !== null && kategoriList.length === 0 && <option value="">-- Kosong --</option>}
@@ -438,12 +448,10 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
             {subKategoriList.map((k) => <option key={k.id} value={k.subKategori}>{k.subKategori}</option>)}
           </select>
         </Isian>
-      </div>
       <Isian label="Keterangan">
         <input value={f.rincian} onChange={set('rincian')} placeholder="LCD ORI, part baru, dll" className={kelasInput} />
       </Isian>
-      <div className="grid grid-cols-2 gap-2">
-        <Isian label="Garansi">
+      <Isian label="Garansi">
           <select value={f.garansi} onChange={set('garansi')} className={kelasInput}>
             <option value="">Tidak ada</option>
             {GARANSI_LIST.map((g) => <option key={g} value={g}>{g}</option>)}
@@ -453,8 +461,6 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
         <Isian label="Tgl selesai" catatan="(opsional)">
           <input type="date" value={f.tanggalSelesai} onChange={set('tanggalSelesai')} className={kelasInput} />
         </Isian>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
         <Isian label="Modal TF">
           <input value={formatAngka(f.modalTF)} onChange={setAngka('modalTF')} inputMode="numeric" placeholder="0" className={kelasInput} />
         </Isian>
@@ -464,10 +470,9 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
         <Isian label="Biaya deal">
           <input value={formatAngka(f.biayaDeal)} onChange={setAngka('biayaDeal')} inputMode="numeric" placeholder="0" className={kelasInput} />
         </Isian>
-      </div>
       {modalTF > 0 && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-          <Isian label="Tanggal TF dari pusat">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-2.5">
+          <Isian label="Tgl TF dari pusat">
             <input type="date" value={f.tanggalTF} onChange={set('tanggalTF')} className={kelasInput} />
           </Isian>
         </div>
@@ -505,8 +510,7 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
         <span className="text-gray-500">Total biaya pekerjaan</span>
         <span className="font-semibold">{formatRp(totalBiaya)}</span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Isian label="Diskon / voucher">
+      <Isian label="Diskon / voucher">
           <input value={formatAngka(p.diskon)} onChange={(e) => setP((x) => ({ ...x, diskon: parseAngka(e.target.value) }))}
             inputMode="numeric" placeholder="0" className={kelasInput} />
         </Isian>
@@ -514,7 +518,6 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
           <input value={p.alasanDiskon} onChange={(e) => setP((x) => ({ ...x, alasanDiskon: e.target.value }))}
             placeholder="Voucher promo" className={kelasInput} />
         </Isian>
-      </div>
       <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex justify-between items-center">
         <span className="text-sm font-semibold text-blue-800">Biaya akhir</span>
         <span className="font-bold text-blue-800">{formatRp(biayaAkhir)}</span>
@@ -523,11 +526,11 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
         <div key={i} className="rounded-lg border border-gray-200 p-2.5 flex flex-col gap-2">
           <span className="text-xs font-semibold text-gray-500">Payment {i + 1}</span>
           <div className="grid grid-cols-2 gap-2">
-            <Isian label="Nominal">
+            <Isian label="Nominal" atas>
               <input value={formatAngka(s.nominal)} onChange={(e) => ubahSlot(i, 'nominal', parseAngka(e.target.value))}
                 inputMode="numeric" placeholder="0" className={kelasInput} />
             </Isian>
-            <Isian label="Via">
+            <Isian label="Via" atas>
               <select value={s.via} onChange={(e) => ubahSlot(i, 'via', e.target.value)} className={kelasInput}>
                 <option value="">-- Pilih --</option>
                 {VIA_BAYAR.map((v) => <option key={v} value={v}>{v}</option>)}
@@ -535,7 +538,7 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
               </select>
             </Isian>
           </div>
-          <Isian label="Tgl bayar">
+          <Isian label="Tgl bayar" atas>
             <input type="date" value={s.tanggal} onChange={(e) => ubahSlot(i, 'tanggal', e.target.value)} className={kelasInput} />
           </Isian>
         </div>
