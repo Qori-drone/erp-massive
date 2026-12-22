@@ -80,6 +80,10 @@ function TombolTambahHp({ pathname }) {
 // (lihat efek viewport di AppLayout). Tambahkan path lain di sini kalau
 // halamannya sudah dibuat responsif.
 const HALAMAN_SIAP_HP = ['/login', '/transaksi']
+// Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
+// versi HP (dropdown "Sudah Diambil" -> Garansi Berjalan / Garansi Habis).
+// Di desktop menu ini tetap ada.
+const MENU_DISEMBUNYIKAN_HP = ['/garansi-berjalan', '/garansi-habis']
 const LEBAR_LAYOUT_HP = 360
 
 function NavbarToko({ user, onLogout, pathname }) {
@@ -162,7 +166,7 @@ function NavbarToko({ user, onLogout, pathname }) {
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-              {navItems.map((item) => {
+              {navItems.filter((item) => !MENU_DISEMBUNYIKAN_HP.includes(item.href)).map((item) => {
                 const aktif = item === menuAktif
                 return (
                   <Link key={item.href} href={item.href} className="rounded-md px-3 py-2.5 text-sm font-medium" style={{
@@ -403,7 +407,8 @@ function AppLayout({ children }) {
         <div className="md:hidden fixed inset-0 z-[60]"
           onClick={(e) => { if (e.target.closest('a')) setMenuHpTerbuka(false) }}>
           <div className="absolute inset-0 bg-black/50" onClick={() => setMenuHpTerbuka(false)} />
-          <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole}
+          <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname}
+            menu={menuUntukRole.filter((item) => !MENU_DISEMBUNYIKAN_HP.includes(item.href))}
             expanded={true} setExpanded={(buka) => { if (!buka) setMenuHpTerbuka(false) }} />
         </div>
       )}
