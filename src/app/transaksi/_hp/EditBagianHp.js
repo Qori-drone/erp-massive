@@ -499,6 +499,8 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
     const terisi = p.slot.map((s, i) => ((Number(s.nominal) || 0) > 0 || s.via || s.tanggal ? i + 1 : 0))
     return Math.max(1, ...terisi)
   })
+  // Diskon hanya tampil kalau ada (atau setelah ditekan "+ Tambah diskon").
+  const [adaDiskon, setAdaDiskon] = useState(() => (Number(p.diskon) || 0) > 0 || !!(p.alasanDiskon || '').trim())
   const [menyimpan, jalankan] = useSimpan()
   const totalBiaya = pekerjaan.reduce((s, x) => s + (x.biayaDeal || 0), 0)
   const { totalBayar, biayaAkhir, sisaBayar, kelebihanBayar } = hitungPembayaran(p, totalBiaya)
@@ -519,14 +521,21 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
         <span className="text-gray-500">Total biaya pekerjaan</span>
         <span className="font-semibold">{formatRp(totalBiaya)}</span>
       </div>
-      <Isian label="Diskon / voucher">
-          <input value={formatAngka(p.diskon)} onChange={(e) => setP((x) => ({ ...x, diskon: parseAngka(e.target.value) }))}
-            inputMode="numeric" placeholder="0" className={kelasInput} />
-        </Isian>
-        <Isian label="Alasan diskon">
-          <input value={p.alasanDiskon} onChange={(e) => setP((x) => ({ ...x, alasanDiskon: e.target.value }))}
-            placeholder="Voucher promo" className={kelasInput} />
-        </Isian>
+      {adaDiskon ? (
+        <>
+          <Isian label="Diskon / voucher">
+            <input value={formatAngka(p.diskon)} onChange={(e) => setP((x) => ({ ...x, diskon: parseAngka(e.target.value) }))}
+              inputMode="numeric" placeholder="0" className={kelasInput} />
+          </Isian>
+          <Isian label="Alasan diskon">
+            <input value={p.alasanDiskon} onChange={(e) => setP((x) => ({ ...x, alasanDiskon: e.target.value }))}
+              placeholder="Voucher promo" className={kelasInput} />
+          </Isian>
+        </>
+      ) : (
+        <button type="button" onClick={() => setAdaDiskon(true)}
+          className="self-start -mt-1 text-[13px] font-medium text-blue-600 py-0.5">+ Tambah diskon / voucher</button>
+      )}
       <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex justify-between items-center">
         <span className="text-sm font-semibold text-blue-800">Biaya akhir</span>
         <span className="font-bold text-blue-800">{formatRp(biayaAkhir)}</span>
