@@ -899,32 +899,64 @@ function BarPintasanHp({ daftar, fokusLogis, onPilih }) {
 // Daftar pendek diulang lebih banyak supaya swipe cepat pun tidak mentok.
 const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n) + 1)
 
-// HP: baris tombol kategori di atas kartu (Proses/Pending/Blm diambil, atau
-// Garansi Berjalan/Habis). jumlah null = tanpa angka.
-function BarisTombolKelompokHp({ tombol, pilih, onPilih }) {
+// HP: baris tombol kategori di atas kartu — Proses, Pending, Blm diambil, lalu
+// (setelah garis pemisah) Garansi Berjalan & Garansi Habis. Baris bisa digeser
+// ke samping: tombol utama memenuhi lebar layar, sisanya di kanan (ada tanda ›).
+// jumlah null = tanpa angka.
+function BarisTombolGeserHp({ tombol, pilih, onPilih, jumlahUtama }) {
+  const ref = useRef(null)
+  const [bisaKanan, setBisaKanan] = useState(false)
+  const cekUjung = () => {
+    const el = ref.current
+    if (el) setBisaKanan(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+  }
+  // Tombol terpilih selalu digeser supaya terlihat.
+  useLayoutEffect(() => {
+    const el = ref.current
+    const b = el?.querySelector(`[data-idx="${pilih}"]`)
+    if (b) {
+      const kiri = b.offsetLeft - 12
+      const kanan = b.offsetLeft + b.offsetWidth + 12 - el.clientWidth
+      if (el.scrollLeft > kiri) el.scrollLeft = Math.max(0, kiri)
+      else if (el.scrollLeft < kanan) el.scrollLeft = kanan
+    }
+    cekUjung()
+  }, [pilih, tombol.length])
   return (
-    <div className="shrink-0 flex gap-1 px-3 pt-2.5 pb-1">
-      {tombol.map((t, gi) => {
-        const aktif = pilih === gi
-        return (
-          <button key={gi} disabled={t.jumlah === 0} onClick={() => onPilih(gi)} aria-pressed={aktif}
-            title={t.judul} aria-label={t.jumlah == null ? t.judul : `${t.judul} (${t.jumlah})`}
-            className={`flex-1 min-w-0 h-12 px-0 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
-              aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
-            }`}>
-            <span className="flex items-center gap-1 text-[13px] leading-none">
-              <span aria-hidden="true">{t.ikon}</span>
-              {t.jumlah != null && <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>}
-            </span>
-            <span className={`text-[11px] leading-none tracking-tight ${aktif ? 'font-medium' : ''}`}>{t.label}</span>
-          </button>
-        )
-      })}
+    <div className="relative shrink-0">
+      <div ref={ref} onScroll={cekUjung} className="flex gap-1 px-3 pt-2.5 pb-1 overflow-x-auto overscroll-x-contain no-scrollbar">
+        {tombol.map((t, gi) => {
+          const aktif = pilih === gi
+          return (
+            <Fragment key={gi}>
+              {gi === jumlahUtama && <div aria-hidden="true" className="shrink-0 w-px self-stretch my-1.5 mx-1 bg-gray-300" />}
+              <button data-idx={gi} disabled={t.jumlah === 0} onClick={() => onPilih(gi)} aria-pressed={aktif}
+                title={t.judul} aria-label={t.jumlah == null ? t.judul : `${t.judul} (${t.jumlah})`}
+                className={`shrink-0 h-12 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
+                  gi < jumlahUtama ? 'w-[calc((100vw-2.5rem)/5)] px-0' : 'px-3'} ${
+                  aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
+                }`}>
+                <span className="flex items-center gap-1 text-[13px] leading-none">
+                  <span aria-hidden="true">{t.ikon}</span>
+                  {t.jumlah != null && <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>}
+                </span>
+                <span className={`text-[11px] leading-none tracking-tight ${aktif ? 'font-medium' : ''}`}>{t.label}</span>
+              </button>
+            </Fragment>
+          )
+        })}
+      </div>
+      {bisaKanan && (
+        <div aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-0 bottom-0 w-5 flex items-center justify-end pr-0.5 text-lg leading-none text-gray-400 bg-gradient-to-l from-[#f1f5f9] via-[#f1f5f9]/90 to-transparent">
+          ›
+        </div>
+      )}
     </div>
   )
 }
 
-function SlotHp({ daftar: daftarSemua, tombolKelompok, atas = null, ringkasanPekerjaan, onBukaRincian, onFokusTrx }) {
+function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanPekerjaan, onBukaRincian, onFokusTrx }) {
   const [fokusMentah, setFokus] = useState(0)
   // Kartu yang sedang terbuka penuh (yang lain ringkas). Beda dengan `fokus`:
   // ini baru berpindah setelah guliran berhenti, supaya tinggi kartu tidak
@@ -944,12 +976,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, atas = null, ringkasanPek
     const m = ids.length
     refOnFokus.current([...new Set([ids[i % m], ids[(i + 1) % m], ids[(i - 1 + m) % m]])])
   }
-  // Kategori terpilih. Kalau belum dipilih atau kategorinya kosong, pakai
-  // kategori pertama yang ada isinya.
-  const [grupPilihMentah, setGrupPilih] = useState(null)
-  const grupPilih = !tombolKelompok ? null
-    : tombolKelompok[grupPilihMentah]?.jumlah > 0 ? grupPilihMentah
-    : Math.max(0, tombolKelompok.findIndex((t) => t.jumlah > 0))
+  // Kategori terpilih ditentukan induk (null = semua kartu).
   const daftar = grupPilih === null ? daftarSemua : daftarSemua.filter((d) => d.grup === grupPilih)
   const refGulir = useRef(null)
   const refKartu = useRef([])
@@ -1183,9 +1210,7 @@ function SlotHp({ daftar: daftarSemua, tombolKelompok, atas = null, ringkasanPek
   return (
     <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
       style={{ top: 'var(--tinggi-atas, 52px)' }}>
-      {tombolKelompok
-        ? <BarisTombolKelompokHp tombol={tombolKelompok} pilih={grupPilih} onPilih={setGrupPilih} />
-        : atas}
+      {atas}
       <div className="relative flex-1 min-h-0">
         {n === 0 ? (
           <div className="h-full flex items-center justify-center text-sm text-gray-400">Belum ada transaksi.</div>
@@ -1475,16 +1500,16 @@ export default function Transaksi() {
   const [filterStatus, setFilterStatus] = useState('Aktif')
   // HP: mode Aktif ikut memuat Selesai/Batal blm diambil (tombol kelompok sendiri).
   const isHp = useSyncExternalStore(langgananLebarHp, cekLebarHp, () => false)
-  // HP: dropdown di judul — "Aktif" (data Hot) atau "Sudah Diambil" (arsip
-  // Warm yang garansinya masih berjalan, sama dengan halaman Garansi Berjalan).
-  const [modeHp, setModeHp] = useState('Aktif')
-  const modeDiambil = isHp && filterStatus === 'Aktif' && modeHp === 'Sudah Diambil'
+  // HP: tombol kelompok terpilih. 0–4 = Proses, Pending User, Pending Mitra,
+  // Selesai & Batal blm diambil (data Hot); 5 = Garansi Berjalan (arsip Warm
+  // yang garansinya masih berjalan, kartu); 6 = Garansi Habis (pencarian saja).
+  const [kelompokHpMentah, setKelompokHp] = useState(null)
+  const kelompokGaransiHp = isHp && filterStatus === 'Aktif' && (kelompokHpMentah === 5 || kelompokHpMentah === 6)
+    ? kelompokHpMentah : null
+  const modeDiambil = kelompokGaransiHp === 5
   const [daftarDiambil, setDaftarDiambil] = useState(null) // null = belum pernah dimuat
   const [ringkasanWarm, setRingkasanWarm] = useState({})
   const refMuatWarm = useRef(new Set())
-  // Penyaring di mode Sudah Diambil: 0 = Garansi Berjalan (kartu), 1 = Garansi
-  // Habis (kolom pencarian saja).
-  const [filterDiambil, setFilterDiambil] = useState(0)
   const [cariArsip, setCariArsip] = useState('')
   // Pencarian Garansi Habis baru dijalankan saat Enter (bukan tiap ketikan),
   // dan hanya membaca dokumen yang cocok — bukan seluruh arsip.
@@ -2180,7 +2205,7 @@ export default function Transaksi() {
     { ikon: '🛡️', label: 'Garansi Berjalan', judul: 'Garansi berjalan', jumlah: daftarDiambil ? daftarDiambilHp.length : null },
     { ikon: '⌛', label: 'Garansi Habis', judul: 'Garansi habis', jumlah: null },
   ]
-  const modeArsipHabis = modeDiambil && filterDiambil === 1
+  const modeArsipHabis = kelompokGaransiHp === 6
   const hasilArsip = (hasilCariArsip || [])
     .filter((t) => (!t.garansiHinggaTanggal || t.garansiHinggaTanggal < tanggalWIB())
       && (filterToko === 'Semua' || t.kodeToko === filterToko))
@@ -2191,9 +2216,18 @@ export default function Transaksi() {
     : kelompokAktifHp
       ? kelompokAktifHp.flatMap((k, gi) => k.isi.map((trx) => ({ trx, grup: gi })))
       : filtered.map((trx) => ({ trx, grup: null }))
-  const tombolKelompokHp = !modeDiambil && kelompokAktifHp
+  const tombolAktifHp = kelompokAktifHp
     ? kelompokAktifHp.map(({ isi, ...k }) => ({ ...k, jumlah: isi.length }))
     : null
+  // Kelompok aktif terpilih; kalau belum dipilih atau kosong, pakai kelompok
+  // pertama yang ada isinya.
+  const pilihAktifHp = !tombolAktifHp ? null
+    : tombolAktifHp[kelompokHpMentah]?.jumlah > 0 ? kelompokHpMentah
+    : Math.max(0, tombolAktifHp.findIndex((t) => t.jumlah > 0))
+  const barisKelompokHp = tombolAktifHp && (
+    <BarisTombolGeserHp tombol={[...tombolAktifHp, ...tombolDiambilHp]} pilih={kelompokGaransiHp ?? pilihAktifHp}
+      onPilih={setKelompokHp} jumlahUtama={tombolAktifHp.length} />
+  )
   const trxRincianDiDaftar = rincianHp
     ? (rincianWarm ? [...(daftarDiambil || []), ...(hasilCariArsip || [])] : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
@@ -2600,12 +2634,10 @@ export default function Transaksi() {
           bar atas — dikirim lewat portal ke slot di layout. */}
       {slotSubjudul && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          <PilihanHp value={modeHp} onChange={setModeHp} ariaLabel="Mode transaksi"
-            opsi={[
-              { value: 'Aktif', label: `Aktif · ${['Aktif', ...STATUS_BLM_DIAMBIL].every((k) => jumlahPerTombol[k] != null)
-                ? ['Aktif', ...STATUS_BLM_DIAMBIL].reduce((n, k) => n + jumlahPerTombol[k], 0) : '…'}` },
-              { value: 'Sudah Diambil', label: `Sudah Diambil${daftarDiambil ? ` · ${daftarDiambilHp.length}` : ''}` },
-            ]} />
+          <span className="font-medium text-blue-100 whitespace-nowrap" aria-label="Jumlah transaksi aktif">
+            Aktif · {['Aktif', ...STATUS_BLM_DIAMBIL].every((k) => jumlahPerTombol[k] != null)
+              ? ['Aktif', ...STATUS_BLM_DIAMBIL].reduce((n, k) => n + jumlahPerTombol[k], 0) : '…'}
+          </span>
           {!isRoleToko && (
             <>
               <span className="text-blue-200">·</span>
@@ -2742,7 +2774,7 @@ export default function Transaksi() {
       {modeArsipHabis ? (
         <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
           style={{ top: 'var(--tinggi-atas, 52px)' }}>
-          <BarisTombolKelompokHp tombol={tombolDiambilHp} pilih={filterDiambil} onPilih={setFilterDiambil} />
+          {barisKelompokHp}
           <form className="shrink-0 px-3 pt-1.5 pb-2" onSubmit={(e) => { e.preventDefault(); cariArsipSekarang() }}>
             <div className="flex items-center gap-2 h-11 pl-3 pr-1 bg-white rounded-xl border border-gray-200 focus-within:border-blue-400">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true">
@@ -2807,8 +2839,7 @@ export default function Transaksi() {
           </div>
         </div>
       ) : (
-      <SlotHp daftar={daftarSlotHp} tombolKelompok={tombolKelompokHp}
-        atas={modeDiambil ? <BarisTombolKelompokHp tombol={tombolDiambilHp} pilih={filterDiambil} onPilih={setFilterDiambil} /> : null}
+      <SlotHp daftar={daftarSlotHp} grupPilih={modeDiambil ? null : pilihAktifHp} atas={barisKelompokHp}
         ringkasanPekerjaan={modeDiambil ? ringkasanWarm : ringkasanPekerjaan}
         onFokusTrx={modeDiambil ? muatRingkasanWarm : undefined}
         onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus, statusAwal: trx.status, sumber: modeDiambil ? 'warm' : 'hot' })} />
