@@ -243,16 +243,21 @@ function PopupUnit({ trx, onTutup }) {
       <Isian label="Kelengkapan">
         <input value={f.kelengkapan} onChange={ubah('kelengkapan', true)} placeholder="Unit, charger, tas, casing..." className={kelasInput} />
       </Isian>
-      <Isian label="Status unit" div>
-        <div className="flex flex-wrap gap-1.5 pt-1">
+      {/* Status: selebar popup, grid 2 kolom dengan tombol sama besar. */}
+      <Isian label="Status unit" atas div>
+        <div className="grid grid-cols-2 gap-2 mt-1">
           {opsi.map((o) => {
             const dipilih = pilihStatus === o.kunci
             return (
               <button key={o.kunci} type="button" onClick={() => setPilihStatus(o.kunci)} aria-pressed={dipilih}
-                className={`text-xs px-2.5 py-1.5 rounded-full font-medium border-2 ${
+                className={`relative h-10 px-2 rounded-lg text-[13px] font-medium flex items-center justify-center gap-1 text-center leading-tight ${
                   o.ulang ? 'bg-gray-100 text-gray-700' : STATUS_WARNA[o.status] || 'bg-gray-100 text-gray-600'
-                } ${dipilih ? 'border-gray-800' : 'border-transparent'}`}>
-                {o.label}{o.sekarang ? ' · sekarang' : ''}
+                } ${dipilih ? 'ring-2 ring-blue-500 ring-offset-1' : ''}`}>
+                {dipilih && <span aria-hidden="true" className="text-blue-600">✓</span>}
+                <span>{o.label}</span>
+                {o.sekarang && (
+                  <span className="absolute -top-1.5 right-1.5 px-1.5 rounded-full bg-white border border-gray-200 text-[10px] font-medium text-gray-500 leading-4">sekarang</span>
+                )}
               </button>
             )
           })}
