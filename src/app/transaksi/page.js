@@ -5,6 +5,7 @@ import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { nomorWA, adaNomorHp, rapikanNoHp } from '@/lib/nomorWA'
+import PilihKelengkapan from '@/components/PilihKelengkapan'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
@@ -2155,7 +2156,7 @@ export default function Transaksi() {
             </div>
             {/* Unit, Keluhan, Hasil Analisa — susunan sama dengan rincian HP. */}
             <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Unit</p>
-            <div className="grid grid-cols-1 gap-3 md:gap-2 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:gap-2 md:grid-cols-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Merk / Tipe</label>
                 <input name="merk" type="text" placeholder="Samsung A52"
@@ -2167,10 +2168,10 @@ export default function Transaksi() {
                   {jenisUnitList.map((j) => <option key={j} value={j}>{j}</option>)}
                 </select>
               </div>
-              <div>
+              <div className="md:col-span-2">
                 <label className="text-xs text-gray-500 mb-1 block">Kelengkapan</label>
-                <input name="kelengkapan" type="text" placeholder="Unit, charger, tas, casing..."
-                  value={form.kelengkapan} onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm" />
+                <PilihKelengkapan key={editingTrxId || 'baru'} jenisUnit={form.jenisUnit} value={form.kelengkapan}
+                  onChange={(v) => setForm((f) => ({ ...f, kelengkapan: v }))} />
               </div>
             </div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Keluhan</p>
