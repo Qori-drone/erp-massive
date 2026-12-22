@@ -93,17 +93,17 @@ const TabelDenominasi = ({ title, denom, setDenom, seharusnya, readOnly = false 
   let jenisLama = null
 
   return (
-    <div className="w-[336px] shrink-0">
-      <div className="flex justify-between items-baseline mb-1.5">
+    <div className="w-[336px] max-md:w-full shrink-0">
+      <div className="flex justify-between items-baseline mb-1.5 max-md:flex-wrap max-md:gap-x-2">
         <p className="font-semibold text-gray-700 text-sm">{title}</p>
         <p className="text-xs text-gray-400">Seharusnya <span className="text-gray-600 font-medium">{formatRp(seharusnya)}</span></p>
       </div>
 
-      <table className="w-[336px] text-xs border border-gray-200">
+      <table className="w-[336px] max-md:w-full text-xs max-md:text-[13px] border border-gray-200">
         <colgroup>
-          <col className="w-[100px]" />
-          <col className="w-14" />
-          <col className="w-[130px]" />
+          <col className="w-[100px] max-md:w-[34%]" />
+          <col className="w-14 max-md:w-[22%]" />
+          <col className="w-[130px] max-md:w-[44%]" />
         </colgroup>
         <thead>
           <tr className="bg-gray-50 text-gray-500">
@@ -126,14 +126,14 @@ const TabelDenominasi = ({ title, denom, setDenom, seharusnya, readOnly = false 
                 </td>
                 <td className="border border-gray-200 px-1">
                   <input
-                    type="number" min="0"
+                    type="number" min="0" inputMode="numeric"
                     value={denom[d.key] == null || Number(denom[d.key]) === 0 ? '' : denom[d.key]}
                     onChange={(e) => setDenom((prev) => ({
                       ...prev, [d.key]: e.target.value
                     }))}
                     readOnly={readOnly}
                     disabled={readOnly}
-                    className={`w-full text-center border border-gray-200 rounded py-0.5 text-xs focus:border-blue-400 focus:outline-none ${readOnly ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`}
+                    className={`w-full text-center border border-gray-200 rounded py-0.5 max-md:py-1 text-xs focus:border-blue-400 focus:outline-none ${readOnly ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''}`}
                   />
                 </td>
                 <td className={`border border-gray-200 px-1.5 py-1 text-right ${kosong ? 'text-gray-300' : ''}`}>
@@ -544,11 +544,12 @@ export default function KasOpname() {
   })
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
-      <div className="flex-1 overflow-hidden flex gap-3 p-2">
+    <div className="h-screen flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:min-h-[calc(100dvh-52px)] max-md:overflow-visible">
+      {/* HP: Input lalu Laporan bertumpuk ke bawah, halaman digulir biasa. */}
+      <div className="flex-1 overflow-hidden flex gap-3 p-2 max-md:flex-col max-md:overflow-visible">
 
         {/* Input Kas Opname */}
-        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm shrink-0 w-[736px]">
+        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm shrink-0 w-[736px] max-md:w-full max-md:overflow-visible">
             <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
               <p className="font-semibold text-sm">Input Kas Opname</p>
               {!tokoLogin && (
@@ -564,7 +565,7 @@ export default function KasOpname() {
             </div>
             <div className="p-2.5 flex flex-col gap-2">
 
-              <div className="flex gap-4">
+              <div className="flex gap-4 max-md:flex-col max-md:gap-5">
                 <TabelDenominasi
                   title="Kas Susuk & Pemasukan"
                   denom={denomUmum}
@@ -582,10 +583,10 @@ export default function KasOpname() {
               </div>
 
               <div className="flex items-center justify-end gap-2 mt-1">
-                <div className="flex items-center">
-                  <label className="text-xs text-gray-500">Diinput oleh:</label>
+                <div className="flex items-center max-md:flex-1 max-md:min-w-0 max-md:gap-1.5">
+                  <label className="text-xs text-gray-500 max-md:shrink-0">Diinput oleh:</label>
                   <select name="karyawan" value={form.karyawan}
-                    onChange={handleChange} className="border border-gray-300 rounded px-2 py-1 text-sm text-left bg-white focus:outline-none focus:border-blue-400 cursor-pointer">
+                    onChange={handleChange} className="border border-gray-300 rounded px-2 py-1 text-sm text-left bg-white focus:outline-none focus:border-blue-400 cursor-pointer max-md:flex-1 max-md:min-w-0 max-md:py-2">
                     {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —
                         supaya karyawan lintas toko bisa saling bantu/menginput. */}
                     {urutkanKaryawan(daftarKaryawan)
@@ -603,7 +604,7 @@ export default function KasOpname() {
                     : form.kodeToko === 'Semua' ? 'Pilih toko tertentu untuk menyimpan kas opname'
                     : (selisihUmum !== 0 || selisihSparepart !== 0) ? 'Belum bisa disimpan — masih ada selisih yang belum Pas' : ''
                   }
-                  className="bg-blue-600 text-white rounded px-4 py-1 text-sm font-medium hover:bg-blue-700 shrink-0 disabled:bg-gray-300 disabled:cursor-not-allowed disabled:hover:bg-gray-300">
+                  className="bg-blue-600 text-white rounded px-4 py-1 max-md:py-2 max-md:px-5 text-sm font-medium hover:bg-blue-700 shrink-0 disabled:bg-gray-300 disabled:cursor-not-allowed disabled:hover:bg-gray-300">
                   Simpan
                 </button>
               </div>
@@ -613,7 +614,7 @@ export default function KasOpname() {
                   {selisihUmum !== 0 && (
                     <div>
                       <p className="font-semibold mb-0.5">⚠ Ada selisih bagian Kas Susuk & Pemasukan, belum bisa disimpan. Bisa jadi:</p>
-                      <ul className="list-disc list-inside space-y-0.5">
+                      <ul className="list-disc list-inside max-md:list-outside max-md:pl-4 space-y-0.5">
                         {saranSelisih('umum', selisihUmum).map((s) => (
                           <li key={s}>{s}</li>
                         ))}
@@ -623,7 +624,7 @@ export default function KasOpname() {
                   {selisihSparepart !== 0 && (
                     <div>
                       <p className="font-semibold mb-0.5">⚠ Ada selisih bagian Kas Modal Belanja Sp, belum bisa disimpan. Bisa jadi:</p>
-                      <ul className="list-disc list-inside space-y-0.5">
+                      <ul className="list-disc list-inside max-md:list-outside max-md:pl-4 space-y-0.5">
                         {saranSelisih('sparepart', selisihSparepart).map((s) => (
                           <li key={s}>{s}</li>
                         ))}
@@ -636,7 +637,7 @@ export default function KasOpname() {
           </div>
 
         {/* Laporan Kas Opname — di sebelah kanan Input Kas Opname, mengisi sisa lebar & tinggi layar */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0">
+        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:flex-none max-md:overflow-visible">
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b shrink-0">
               <p className="font-semibold text-sm">Laporan Kas Opname <span className="text-xs font-normal text-gray-400">(7 hari terakhir)</span></p>
               <div className="flex gap-2">
@@ -652,7 +653,7 @@ export default function KasOpname() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto flex flex-col gap-1.5 p-2.5">
+            <div className="flex-1 overflow-y-auto flex flex-col gap-1.5 p-2.5 max-md:overflow-visible">
               {filtered.length === 0 ? (
                 <div className="bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
                   Belum ada data kas opname.
@@ -664,7 +665,7 @@ export default function KasOpname() {
                       className="absolute top-1 right-1 text-red-500 hover:text-red-700 text-sm font-bold leading-none px-1.5 py-1">
                       ×
                     </button>
-                    <div className="flex justify-between items-start gap-2 pr-5">
+                    <div className="flex justify-between items-start gap-2 pr-5 max-md:flex-col max-md:gap-1.5">
                       <div className="min-w-0">
                         <p className="font-bold text-sm truncate">
                           {namaToko(k.kodeToko)}
@@ -673,8 +674,8 @@ export default function KasOpname() {
                           {formatTanggal(k.tanggal)} • {k.jam}{k.karyawan && ` • ${k.karyawan}`}
                         </p>
                       </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex flex-col items-end gap-1 shrink-0 max-md:items-start max-md:shrink">
+                        <div className="flex items-center gap-1.5 max-md:flex-wrap">
                           <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${selisihBadge(k.selisihUmum)}`}>
                             Susuk: {selisihLabel(k.selisihUmum).label}
                           </span>
@@ -696,7 +697,7 @@ export default function KasOpname() {
                     )}
 
                     {expandedId === k.id && (
-                      <div className="grid grid-cols-2 gap-2 text-xs mt-1.5">
+                      <div className="grid grid-cols-2 max-md:grid-cols-1 gap-2 text-xs mt-1.5">
                         <RincianDenom title="Kas Susuk & Pemasukan" denom={k.denomUmum} total={k.fisikUmum} />
                         <RincianDenom title="Kas Modal Belanja Sp" denom={k.denomSparepart} total={k.fisikSparepart} />
                       </div>

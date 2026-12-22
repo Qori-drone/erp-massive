@@ -18,6 +18,14 @@
     --foreground: #0d8297;
   }
 }
+/* HP: tampilan aplikasi dirancang terang, jadi di mode gelap pun teks tetap
+   gelap & latar putih (sebelumnya teks tanpa warna sendiri jadi teal). */
+@media (prefers-color-scheme: dark) and (max-width: 767px) {
+  :root {
+    --background: #ffffff;
+    --foreground: #171717;
+  }
+}
 
 body {
   background: var(--background);
