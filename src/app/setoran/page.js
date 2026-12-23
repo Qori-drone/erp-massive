@@ -512,7 +512,7 @@ export default function SetoranPusat() {
         {/* Setoran ke Pusat (desktop; di HP input lewat popup dari tombol + di bar atas) */}
         <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px] max-md:hidden">
           <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
-            <p className="font-semibold text-sm">Catat Setoran &amp; Modal</p>
+            <p className="font-semibold text-sm">Input Setoran/Modal</p>
             {!tokoLogin && (
               <select value={kodeToko} onChange={(e) => setKodeToko(e.target.value)}
                 className="border rounded px-2.5 py-1.5 text-xs bg-white">
@@ -734,7 +734,7 @@ export default function SetoranPusat() {
 
         {/* HP: popup input setoran baru & popup edit setoran (Simpan / Hapus) */}
         {tambahHp && (
-          <LembarSetoranHp judul="Catat Setoran & Modal" nilai={formSetoran} daftarKaryawan={daftarKaryawan}
+          <LembarSetoranHp judul="Input Setoran/Modal" nilai={formSetoran} daftarKaryawan={daftarKaryawan}
             ubah={(perubahan) => setFormSetoran((f) => ({ ...f, ...perubahan }))}
             onTutup={() => setTambahHp(false)} onSimpan={simpanBaruHp} labelSimpan="Simpan" sibuk={simpanHp} />
         )}
