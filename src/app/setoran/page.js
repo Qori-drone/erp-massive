@@ -48,8 +48,9 @@ const formatTanggal = (str) => formatTanggalID(str, {
 //  - MASUK : Modal Susuk & MBS (Modal Belanja Sp)
 // Tidak ada lagi persetujuan/konfirmasi pusat di halaman ini; catatan pusat
 // sendiri (koleksi 'modalPusat') nanti dibandingkan terpisah. Modal dari pusat
-// yang dulu SUDAH dikonfirmasi tetap tampil (hanya dibaca) dan tetap dihitung
-// sekali di Kas Opname / keuangan harian (sudah tercatat saat konfirmasi).
+// yang dulu SUDAH dikonfirmasi disalin sekali jadi catatan toko (dariModalPusat
+// = id aslinya; dokumen pusat ditandai dicatatToko dan tidak dihitung lagi di
+// Kas Opname / hitung ulang keuangan). Yang belum disalin tampil hanya dibaca.
 const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
 const urutkanKaryawan = (list) => [...list].sort((a, b) => {
   const ia = URUTAN_JABATAN.indexOf(a.jabatan)
@@ -456,7 +457,7 @@ export default function SetoranPusat() {
 
   // Catatan lama modal dari pusat — hanya yang sudah dikonfirmasi (hanya dibaca).
   const riwayatModalPusat = daftarModalPusat
-    .filter((m) => m.kodeToko === kodeToko && m.statusTerima === 'Sudah Diterima' && cocokRentang(m.tanggal))
+    .filter((m) => m.kodeToko === kodeToko && m.statusTerima === 'Sudah Diterima' && !m.dicatatToko && cocokRentang(m.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
   const bukaEditHp = (r) => setEditHp({
@@ -500,9 +501,10 @@ export default function SetoranPusat() {
       .filter((x) => x.kodeToko === kodeToko && (x.tanggal || '').startsWith(String(tahunHp)))
       .map((x) => ({ ...x, tipe: 'setoran' })),
     // Modal dari pusat (catatan lama, sebelum toko mencatat mandiri) — hanya
-    // yang sudah dikonfirmasi diterima; tampil hanya dibaca.
+    // yang sudah dikonfirmasi diterima & BELUM disalin jadi catatan toko
+    // (dicatatToko); tampil hanya dibaca.
     ...daftarModalPusat
-      .filter((x) => x.kodeToko === kodeToko && x.statusTerima === 'Sudah Diterima' && (x.tanggal || '').startsWith(String(tahunHp)))
+      .filter((x) => x.kodeToko === kodeToko && x.statusTerima === 'Sudah Diterima' && !x.dicatatToko && (x.tanggal || '').startsWith(String(tahunHp)))
       .map((x) => ({ ...x, tipe: 'modal' })),
   ].sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.jam || '').localeCompare(a.jam || ''))
 
@@ -705,8 +707,10 @@ export default function SetoranPusat() {
                     // Status pusat sudah tidak dipakai; hanya setoran lama yang
                     // pernah ditolak pusat yang masih ditandai (tidak ikut dihitung).
                     const ditolak = setoran && r.statusApproval === 'Rejected'
+                    // "dari pusat": modal lama kiriman pusat — yang sudah disalin jadi
+                    // catatan toko (dariModalPusat) tetap bertanda, tapi bisa diedit.
                     const catatanStatus = ditolak ? { teks: 'ditolak', warna: 'text-red-600' }
-                      : !setoran ? { teks: 'dari pusat', warna: 'text-gray-400' } : null
+                      : (!setoran || r.dariModalPusat) ? { teks: 'dari pusat', warna: 'text-gray-400' } : null
                     const ket = !setoran && r.keterangan && !/^import dari/i.test(r.keterangan.trim()) ? r.keterangan : ''
                     return (
                       <div key={`${r.tipe}-${r.id}`} role="listitem"

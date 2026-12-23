@@ -410,7 +410,9 @@ export default function KasOpname() {
   // jadi kalau ikut dihitung di sini "Seharusnya" akan meleset dari fisik asli.
   const modalPusatHariIni = (kodeToko, jenis) =>
     daftarModalPusat
-      .filter((m) => (kodeToko === 'Semua' || m.kodeToko === kodeToko) && m.jenis === jenis && m.statusTerima === 'Sudah Diterima')
+      // dicatatToko: modal ini sudah disalin jadi catatan toko (koleksi
+      // 'setoran', ikut dihitung di setoranHariIni) — jangan dihitung lagi.
+      .filter((m) => (kodeToko === 'Semua' || m.kodeToko === kodeToko) && m.jenis === jenis && m.statusTerima === 'Sudah Diterima' && !m.dicatatToko)
       .reduce((sum, m) => sum + (m.jumlah || 0), 0)
 
   // Modal Susuk: dari setoran toko + dari pusat

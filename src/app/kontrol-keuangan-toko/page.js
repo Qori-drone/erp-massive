@@ -130,6 +130,8 @@ export default function KontrolKeuanganToko() {
     const snapModal = await getDocs(qModal)
     snapModal.docs.forEach((d) => {
       const m = d.data()
+      // Sudah disalin jadi catatan toko (koleksi 'setoran', dihitung di langkah 1).
+      if (m.dicatatToko) return
       const kolom = kolomModalPusat(m.jenis)
       if (sisi === 'susuk' && kolom !== 'modalSusukMasuk') return
       if (sisi === 'mbs' && kolom !== 'mbsMasuk') return
