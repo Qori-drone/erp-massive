@@ -120,6 +120,9 @@ export default function SetoranPusat() {
   const [rentang, setRentang] = useState('hari_ini')
   const [customTahun, setCustomTahun] = useState(tahunSekarang)
   const [tahunHp, setTahunHp] = useState(tahunSekarang)
+  // HP: popup edit setoran { id, karyawan, jenis, jumlah, tanggal, keterangan }
+  const [editHp, setEditHp] = useState(null)
+  const [simpanHp, setSimpanHp] = useState(false)
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
@@ -167,50 +170,55 @@ export default function SetoranPusat() {
     setFormSetoran((f) => ({ ...f, karyawan: namaKaryawan(cs || karyawanToko[0]) }))
   }, [daftarKaryawan, kodeToko])
 
+  // Simpan perubahan satu setoran (dipakai form edit desktop & popup edit HP).
+  // Update data yang sudah ada, tidak menambah baris baru.
+  // Rangkuman keuanganHarian ikut dikoreksi lewat SELISIH (hapus dari
+  // tanggal lama, tambahkan ke tanggal baru) — jaga-jaga kalau tanggal
+  // atau nominalnya ikut diubah saat edit.
+  //
+  // PENTING: kodeToko DIKUNCI ke toko ASLI pemilik record (lama.kodeToko),
+  // BUKAN ikut dropdown toko yang sedang aktif di halaman ini (state
+  // `kodeToko` itu cuma "toko yang sedang dilihat", bisa diganti-ganti
+  // owner/manajemen kapan saja) — supaya kalau user tanpa sengaja ganti
+  // toko di dropdown sebelum klik "Update", setoran orang lain tidak
+  // ikut kepindah kepemilikan ke toko yang sedang dipilih.
+  const perbaruiSetoran = async (id, f) => {
+    const lama = daftarSetoran.find((s) => s.id === id)
+    const kodeTokoAsli = lama?.kodeToko || kodeToko
+    const jumlahBaru = Number(parseAngka(f.jumlah))
+    await updateDoc(doc(db, 'setoran', id), {
+      kodeToko: kodeTokoAsli,
+      karyawan: f.karyawan,
+      jenis: f.jenis,
+      arah: 'keluar',
+      jumlah: jumlahBaru,
+      keterangan: f.keterangan,
+      tanggal: f.tanggal,
+    })
+    // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
+    // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
+    // terpisah (bukan cuma 1 kolom yang sama).
+    //
+    // PENTING: setoran berstatus 'Rejected' TIDAK ikut dihitung di
+    // keuanganHarian (lihat kontrol-setoran/page.js rejectSetoran) — jadi
+    // kalau record yang diedit sedang Rejected, jangan balikkan delta lama-
+    // nya (tidak pernah ditambahkan, jadi tidak boleh dikurangi) ataupun
+    // tambahkan delta barunya (statusnya tetap Rejected setelah edit, belum
+    // ikut dihitung sampai di-Approve/Reset). Kalau tidak dijaga, edit pada
+    // setoran yang lagi Rejected akan mengotori keuanganHarian toko lain.
+    if (lama && lama.kodeToko && lama.tanggal && lama.statusApproval !== 'Rejected') {
+      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
+    }
+    if (kodeTokoAsli && f.tanggal && lama?.statusApproval !== 'Rejected') {
+      catatDeltaKeuangan(kodeTokoAsli, f.tanggal, { [kolomSetoran(f.jenis)]: jumlahBaru }).catch(() => {})
+    }
+  }
+
   const tambahSetoran = async () => {
     if (!formSetoran.jumlah || !kodeToko) return
 
     if (editingSetoranId) {
-      // Mode edit: update data yang sudah ada, tidak menambah baris baru.
-      // Rangkuman keuanganHarian ikut dikoreksi lewat SELISIH (hapus dari
-      // tanggal lama, tambahkan ke tanggal baru) — jaga-jaga kalau tanggal
-      // atau nominalnya ikut diubah saat edit.
-      //
-      // PENTING: kodeToko DIKUNCI ke toko ASLI pemilik record (lama.kodeToko),
-      // BUKAN ikut dropdown toko yang sedang aktif di halaman ini (state
-      // `kodeToko` itu cuma "toko yang sedang dilihat", bisa diganti-ganti
-      // owner/manajemen kapan saja) — supaya kalau user tanpa sengaja ganti
-      // toko di dropdown sebelum klik "Update", setoran orang lain tidak
-      // ikut kepindah kepemilikan ke toko yang sedang dipilih.
-      const lama = daftarSetoran.find((s) => s.id === editingSetoranId)
-      const kodeTokoAsli = lama?.kodeToko || kodeToko
-      const jumlahBaru = Number(parseAngka(formSetoran.jumlah))
-      await updateDoc(doc(db, 'setoran', editingSetoranId), {
-        kodeToko: kodeTokoAsli,
-        karyawan: formSetoran.karyawan,
-        jenis: formSetoran.jenis,
-        arah: 'keluar',
-        jumlah: jumlahBaru,
-        keterangan: formSetoran.keterangan,
-        tanggal: formSetoran.tanggal,
-      })
-      // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
-      // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
-      // terpisah (bukan cuma 1 kolom yang sama).
-      //
-      // PENTING: setoran berstatus 'Rejected' TIDAK ikut dihitung di
-      // keuanganHarian (lihat kontrol-setoran/page.js rejectSetoran) — jadi
-      // kalau record yang diedit sedang Rejected, jangan balikkan delta lama-
-      // nya (tidak pernah ditambahkan, jadi tidak boleh dikurangi) ataupun
-      // tambahkan delta barunya (statusnya tetap Rejected setelah edit, belum
-      // ikut dihitung sampai di-Approve/Reset). Kalau tidak dijaga, edit pada
-      // setoran yang lagi Rejected akan mengotori keuanganHarian toko lain.
-      if (lama && lama.kodeToko && lama.tanggal && lama.statusApproval !== 'Rejected') {
-        catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
-      }
-      if (kodeTokoAsli && formSetoran.tanggal && lama?.statusApproval !== 'Rejected') {
-        catatDeltaKeuangan(kodeTokoAsli, formSetoran.tanggal, { [kolomSetoran(formSetoran.jenis)]: jumlahBaru }).catch(() => {})
-      }
+      await perbaruiSetoran(editingSetoranId, formSetoran)
       setEditingSetoranId(null)
       setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
       return
@@ -245,8 +253,6 @@ export default function SetoranPusat() {
   }
 
   const mulaiEditSetoran = (s) => {
-    // HP: form ada di atas tabel riwayat — gulir ke atas supaya kelihatan.
-    if (window.matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' })
     setEditingSetoranId(s.id)
     setFormSetoran((f) => ({
       ...f,
@@ -264,7 +270,7 @@ export default function SetoranPusat() {
   }
 
   const hapusSetoran = async (id) => {
-    if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return
+    if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return false
     const lama = daftarSetoran.find((s) => s.id === id)
     await deleteDoc(doc(db, 'setoran', id))
     // Sama seperti di atas: setoran berstatus 'Rejected' tidak pernah ikut
@@ -274,6 +280,7 @@ export default function SetoranPusat() {
       catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
     }
     if (editingSetoranId === id) batalEditSetoran()
+    return true
   }
 
   const konfirmasiTerima = async (id) => {
@@ -317,6 +324,27 @@ export default function SetoranPusat() {
   const riwayatModalPusat = daftarModalPusat
     .filter((m) => m.kodeToko === kodeToko && cocokRentang(m.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
+
+  const bukaEditHp = (r) => setEditHp({
+    id: r.id, karyawan: r.karyawan || '', jenis: r.jenis, jumlah: String(r.jumlah || ''),
+    tanggal: r.tanggal, keterangan: r.keterangan || '', status: r.statusApproval || 'Menunggu', alasanReject: r.alasanReject || '',
+  })
+  const simpanEditHp = async () => {
+    if (!editHp || !Number(parseAngka(editHp.jumlah)) || !editHp.tanggal) return
+    setSimpanHp(true)
+    try {
+      await perbaruiSetoran(editHp.id, editHp)
+      setEditHp(null)
+    } catch (e) {
+      alert('Gagal menyimpan setoran: ' + e.message)
+    } finally {
+      setSimpanHp(false)
+    }
+  }
+  const hapusEditHp = async () => {
+    if (!editHp) return
+    if (await hapusSetoran(editHp.id)) setEditHp(null)
+  }
 
   const riwayatGabunganHp = [
     ...daftarSetoran
@@ -526,7 +554,7 @@ export default function SetoranPusat() {
                   const warnaStatus = (status === 'Approved' || status === 'Sudah Diterima') ? 'text-green-600'
                     : status === 'Rejected' ? 'text-red-600' : 'text-amber-600'
                   return (
-                    <tr key={`${r.tipe}-${r.id}`} className={`border-t align-top ${editingSetoranId === r.id ? 'bg-blue-50' : ''}`}>
+                    <tr key={`${r.tipe}-${r.id}`} className={`border-t align-top ${editHp?.id === r.id ? 'bg-blue-50' : ''}`}>
                       <td className="pl-3 pr-1 py-2">
                         <div className="font-medium text-gray-800 whitespace-nowrap">{tgl}</div>
                         <div className="text-[11px] text-gray-400">{hari}</div>
@@ -548,12 +576,8 @@ export default function SetoranPusat() {
                       <td className="pl-1 pr-3 py-2 text-right">
                         <div className={`font-bold whitespace-nowrap ${setoran ? 'text-green-700' : 'text-blue-600'}`}>{formatRp(r.jumlah)}</div>
                         {setoran ? (
-                          <div className="mt-1 flex justify-end gap-1">
-                            <button onClick={() => mulaiEditSetoran(r)}
-                              className="text-[11px] px-2 py-0.5 rounded bg-gray-100 text-gray-600">Edit</button>
-                            <button onClick={() => hapusSetoran(r.id)}
-                              className="text-[11px] px-2 py-0.5 rounded bg-red-50 text-red-600">Hapus</button>
-                          </div>
+                          <button onClick={() => bukaEditHp(r)} aria-label={`Edit setoran ${tgl}`}
+                            className="mt-1 text-[11px] px-2.5 py-0.5 rounded bg-gray-100 text-gray-600">Edit</button>
                         ) : status !== 'Sudah Diterima' && (
                           <button onClick={() => konfirmasiTerima(r.id)}
                             className="mt-1 text-[11px] px-2 py-0.5 rounded bg-green-500 text-white">Terima</button>
@@ -566,6 +590,67 @@ export default function SetoranPusat() {
             </table>
           )}
         </div>
+
+        {/* HP: popup edit setoran (Simpan / Hapus) */}
+        {editHp && (
+          <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={() => !simpanHp && setEditHp(null)}>
+            <div role="dialog" aria-label="Edit setoran" onClick={(e) => e.stopPropagation()}
+              className="w-full bg-white rounded-t-2xl shadow-2xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="min-w-0">
+                  <p className="text-[16px] font-semibold">Edit Setoran</p>
+                  {editHp.status === 'Rejected' && (
+                    <p className="text-[12px] text-red-600 truncate">Ditolak{editHp.alasanReject ? `: ${editHp.alasanReject}` : ''}</p>
+                  )}
+                </div>
+                <button onClick={() => setEditHp(null)} aria-label="Tutup edit setoran"
+                  className="shrink-0 w-8 h-8 -mr-1 flex items-center justify-center text-gray-400 text-2xl leading-none">×</button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block">
+                  <span className="text-xs text-gray-500 mb-1 block">Diinput oleh</span>
+                  <select value={editHp.karyawan} onChange={(e) => setEditHp((f) => ({ ...f, karyawan: e.target.value }))}
+                    className="border rounded px-2.5 py-2 w-full text-sm bg-white">
+                    {editHp.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === editHp.karyawan) && (
+                      <option value={editHp.karyawan}>{editHp.karyawan}</option>
+                    )}
+                    {urutkanKaryawan(daftarKaryawan).map((k) => (
+                      <option key={k.id} value={k.namaPanggilan || k.nama}>
+                        {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs text-gray-500 mb-1 block">Tanggal</span>
+                  <input type="date" value={editHp.tanggal} onChange={(e) => setEditHp((f) => ({ ...f, tanggal: e.target.value }))}
+                    className="border border-blue-200 bg-blue-50 rounded px-2.5 py-2 w-full text-sm font-medium text-blue-700" />
+                </label>
+                <label className="block col-span-2">
+                  <span className="text-xs text-gray-500 mb-1 block">Jenis Setoran</span>
+                  <select value={editHp.jenis} onChange={(e) => setEditHp((f) => ({ ...f, jenis: e.target.value }))}
+                    className="border rounded px-2.5 py-2 w-full text-sm bg-white">
+                    {JENIS_SETORAN.map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
+                  </select>
+                </label>
+                <label className="block col-span-2">
+                  <span className="text-xs text-gray-500 mb-1 block">Jumlah (Rp)</span>
+                  <input type="text" inputMode="numeric" value={formatAngka(editHp.jumlah)}
+                    onChange={(e) => setEditHp((f) => ({ ...f, jumlah: parseAngka(e.target.value) }))}
+                    className="border rounded px-2.5 py-2 w-full text-sm" />
+                </label>
+              </div>
+              <div className="mt-4 flex gap-2">
+                <button onClick={hapusEditHp} disabled={simpanHp}
+                  className="px-4 h-10 rounded-lg border border-red-200 bg-red-50 text-red-600 text-sm font-medium disabled:opacity-50">Hapus</button>
+                <button onClick={simpanEditHp} disabled={simpanHp || !Number(parseAngka(editHp.jumlah)) || !editHp.tanggal}
+                  className="flex-1 h-10 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">
+                  {simpanHp ? 'Menyimpan…' : 'Simpan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Modal dari Pusat (desktop; di HP digabung ke tabel di atas) */}
         <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:hidden">
