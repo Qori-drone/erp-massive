@@ -554,7 +554,10 @@ export default function SetoranPusat() {
                   const warnaStatus = (status === 'Approved' || status === 'Sudah Diterima') ? 'text-green-600'
                     : status === 'Rejected' ? 'text-red-600' : 'text-amber-600'
                   return (
-                    <tr key={`${r.tipe}-${r.id}`} className={`border-t align-top ${editHp?.id === r.id ? 'bg-blue-50' : ''}`}>
+                    <tr key={`${r.tipe}-${r.id}`}
+                      // Baris setoran diketuk -> popup edit (modal dari pusat tidak bisa diedit).
+                      {...(setoran ? { onClick: () => bukaEditHp(r), role: 'button', tabIndex: 0, 'aria-label': `Edit setoran ${tgl}` } : {})}
+                      className={`border-t align-top ${editHp?.id === r.id ? 'bg-blue-50' : ''} ${setoran ? 'cursor-pointer [-webkit-tap-highlight-color:transparent] active:bg-gray-100 transition-colors' : ''}`}>
                       <td className="pl-3 pr-1 py-2">
                         <div className="font-medium text-gray-800 whitespace-nowrap">{tgl}</div>
                         <div className="text-[11px] text-gray-400">{hari}</div>
@@ -575,10 +578,7 @@ export default function SetoranPusat() {
                       </td>
                       <td className="pl-1 pr-3 py-2 text-right">
                         <div className={`font-bold whitespace-nowrap ${setoran ? 'text-green-700' : 'text-blue-600'}`}>{formatRp(r.jumlah)}</div>
-                        {setoran ? (
-                          <button onClick={() => bukaEditHp(r)} aria-label={`Edit setoran ${tgl}`}
-                            className="mt-1 text-[11px] px-2.5 py-0.5 rounded bg-gray-100 text-gray-600">Edit</button>
-                        ) : status !== 'Sudah Diterima' && (
+                        {!setoran && status !== 'Sudah Diterima' && (
                           <button onClick={() => konfirmasiTerima(r.id)}
                             className="mt-1 text-[11px] px-2 py-0.5 rounded bg-green-500 text-white">Terima</button>
                         )}
