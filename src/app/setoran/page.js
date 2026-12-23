@@ -58,6 +58,24 @@ const tahunSekarang = tahunWIB()
 const mundurHari = (n) => tanggalWIBMundur(n)
 const DAFTAR_TAHUN = Array.from({ length: 6 }, (_, i) => tahunSekarang - i)
 
+// HP: riwayat setoran + modal dari pusat digabung jadi satu tabel per tahun,
+// pilihan tahun mulai 2025 sampai tahun ini (terbaru di atas).
+const TAHUN_AWAL_HP = 2025
+const DAFTAR_TAHUN_HP = Array.from({ length: Math.max(1, tahunSekarang - TAHUN_AWAL_HP + 1) }, (_, i) => tahunSekarang - i)
+const BULAN_SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
+const tglSingkat = (str) => {
+  const [y, m, d] = (str || '').split('-').map(Number)
+  if (!y || !m || !d) return { tgl: str || '-', hari: '' }
+  return { tgl: `${d} ${BULAN_SINGKAT[m - 1]}`, hari: HARI_SINGKAT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] }
+}
+const WARNA_JENIS_HP = {
+  'Setoran': 'bg-green-100 text-green-700',
+  'Tutup Buku MBS': 'bg-orange-100 text-orange-700',
+  'Modal Susuk': 'bg-blue-100 text-blue-700',
+  'MBS': 'bg-purple-100 text-purple-700',
+}
+
 const RENTANG_LIST = [
   { value: 'hari_ini', label: 'Hari Ini' },
   { value: '7hari', label: '7 Hari Terakhir' },
@@ -101,6 +119,7 @@ export default function SetoranPusat() {
   const [editingSetoranId, setEditingSetoranId] = useState(null)
   const [rentang, setRentang] = useState('hari_ini')
   const [customTahun, setCustomTahun] = useState(tahunSekarang)
+  const [tahunHp, setTahunHp] = useState(tahunSekarang)
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
@@ -226,6 +245,8 @@ export default function SetoranPusat() {
   }
 
   const mulaiEditSetoran = (s) => {
+    // HP: form ada di atas tabel riwayat — gulir ke atas supaya kelihatan.
+    if (window.matchMedia('(max-width: 767px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' })
     setEditingSetoranId(s.id)
     setFormSetoran((f) => ({
       ...f,
@@ -296,6 +317,15 @@ export default function SetoranPusat() {
   const riwayatModalPusat = daftarModalPusat
     .filter((m) => m.kodeToko === kodeToko && cocokRentang(m.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
+
+  const riwayatGabunganHp = [
+    ...daftarSetoran
+      .filter((x) => x.kodeToko === kodeToko && (x.tanggal || '').startsWith(String(tahunHp)))
+      .map((x) => ({ ...x, tipe: 'setoran' })),
+    ...daftarModalPusat
+      .filter((x) => x.kodeToko === kodeToko && (x.tanggal || '').startsWith(String(tahunHp)))
+      .map((x) => ({ ...x, tipe: 'modal' })),
+  ].sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.jam || '').localeCompare(a.jam || ''))
 
   return (
     // HP (< 768px): dua panel disusun ke bawah dan halaman bisa digulir
@@ -375,8 +405,8 @@ export default function SetoranPusat() {
               )}
             </div>
 
-            {/* Riwayat Setoran */}
-            <div className="bg-gray-50 border rounded-lg overflow-hidden shrink-0 mt-1">
+            {/* Riwayat Setoran (desktop; di HP diganti tabel gabungan di bawah) */}
+            <div className="bg-gray-50 border rounded-lg overflow-hidden shrink-0 mt-1 max-md:hidden">
               <div className="px-3 py-2 border-b bg-white flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="font-semibold text-sm">Riwayat Setoran</h2>
                 <div className="flex items-center gap-1.5">
@@ -465,8 +495,79 @@ export default function SetoranPusat() {
           </div>
         </div>
 
-        {/* Modal dari Pusat */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:flex-none max-md:overflow-visible">
+        {/* HP: riwayat setoran + modal dari pusat dalam satu tabel, per tahun */}
+        <div className="md:hidden bg-white rounded-xl shadow-sm overflow-hidden">
+          <div className="px-3 py-2.5 border-b flex items-center justify-between gap-2">
+            <p className="font-semibold text-sm">Riwayat Setoran &amp; Modal</p>
+            <select value={tahunHp} onChange={(e) => setTahunHp(Number(e.target.value))} aria-label="Tahun riwayat"
+              className="border rounded px-2.5 py-1 text-sm bg-white font-medium">
+              {DAFTAR_TAHUN_HP.map((th) => <option key={th} value={th}>{th}</option>)}
+            </select>
+          </div>
+          {riwayatGabunganHp.length === 0 ? (
+            <div className="p-6 text-center text-gray-400 text-xs">Belum ada setoran atau modal di tahun {tahunHp}.</div>
+          ) : (
+            <table className="w-full text-xs" aria-label="Riwayat setoran dan modal">
+              <thead>
+                <tr className="bg-gray-50 text-[11px] text-gray-500 text-left">
+                  <th className="font-medium pl-3 pr-1 py-1.5 w-[3.6rem]">Tanggal</th>
+                  <th className="font-medium px-1 py-1.5">Jenis</th>
+                  <th className="font-medium pl-1 pr-3 py-1.5 text-right">Jumlah</th>
+                </tr>
+              </thead>
+              <tbody>
+                {riwayatGabunganHp.map((r) => {
+                  const { tgl, hari } = tglSingkat(r.tanggal)
+                  const setoran = r.tipe === 'setoran'
+                  const status = setoran ? (r.statusApproval || 'Menunggu') : (r.statusTerima || 'Belum Dikonfirmasi')
+                  const statusLabel = setoran
+                    ? (status === 'Approved' ? 'Diterima pusat' : status === 'Rejected' ? 'Ditolak' : 'Belum diterima pusat')
+                    : (status === 'Sudah Diterima' ? 'Sudah diterima' : 'Belum dikonfirmasi')
+                  const warnaStatus = (status === 'Approved' || status === 'Sudah Diterima') ? 'text-green-600'
+                    : status === 'Rejected' ? 'text-red-600' : 'text-amber-600'
+                  return (
+                    <tr key={`${r.tipe}-${r.id}`} className={`border-t align-top ${editingSetoranId === r.id ? 'bg-blue-50' : ''}`}>
+                      <td className="pl-3 pr-1 py-2">
+                        <div className="font-medium text-gray-800 whitespace-nowrap">{tgl}</div>
+                        <div className="text-[11px] text-gray-400">{hari}</div>
+                      </td>
+                      <td className="px-1 py-2 min-w-0">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span className={`px-1.5 py-0.5 rounded-full font-medium ${WARNA_JENIS_HP[r.jenis] || 'bg-gray-100 text-gray-600'}`}>{r.jenis}</span>
+                          <span className="text-[11px] text-gray-400">{setoran ? '↑ ke pusat' : '↓ dari pusat'}</span>
+                        </div>
+                        <div className={`text-[11px] mt-0.5 ${warnaStatus}`}>
+                          {statusLabel}{setoran && r.karyawan ? <span className="text-gray-400"> · {r.karyawan}</span> : null}
+                        </div>
+                        {r.keterangan && <div className="text-[11px] text-gray-400">{r.keterangan}</div>}
+                        {setoran && status === 'Rejected' && r.alasanReject && (
+                          <div className="text-[11px] text-red-500">Alasan: {r.alasanReject}</div>
+                        )}
+                      </td>
+                      <td className="pl-1 pr-3 py-2 text-right">
+                        <div className={`font-bold whitespace-nowrap ${setoran ? 'text-green-700' : 'text-blue-600'}`}>{formatRp(r.jumlah)}</div>
+                        {setoran ? (
+                          <div className="mt-1 flex justify-end gap-1">
+                            <button onClick={() => mulaiEditSetoran(r)}
+                              className="text-[11px] px-2 py-0.5 rounded bg-gray-100 text-gray-600">Edit</button>
+                            <button onClick={() => hapusSetoran(r.id)}
+                              className="text-[11px] px-2 py-0.5 rounded bg-red-50 text-red-600">Hapus</button>
+                          </div>
+                        ) : status !== 'Sudah Diterima' && (
+                          <button onClick={() => konfirmasiTerima(r.id)}
+                            className="mt-1 text-[11px] px-2 py-0.5 rounded bg-green-500 text-white">Terima</button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Modal dari Pusat (desktop; di HP digabung ke tabel di atas) */}
+        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:hidden">
           <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0 flex-wrap">
             <p className="font-semibold text-sm">Modal dari Pusat</p>
             <div className="flex items-center gap-1.5">
