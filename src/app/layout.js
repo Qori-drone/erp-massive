@@ -204,6 +204,9 @@ function NavbarToko({ user, onLogout, pathname }) {
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
           <JudulPilihHp menu={navItems} aktif={menuAktif} />
+          {/* Nama toko kecil di bawah judul — supaya ingat data toko mana yang
+              sedang diinput/diedit. */}
+          {user.nama && <span className="text-[11px] leading-tight text-blue-100 truncate">{user.nama}</span>}
           {/* Tempat halaman menaruh dropdown kecil di bawah judul (lihat SLOT_SUBJUDUL_HP) */}
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
         </div>
