@@ -180,13 +180,30 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
             <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })}
               className="border border-blue-200 bg-blue-50 rounded px-2.5 py-2 w-full text-sm font-medium text-blue-700" />
           </label>
-          <label className="block col-span-2">
+          {/* Jenis: tombol pilihan (bukan dropdown bawaan HP), dikelompokkan
+              keluar ke pusat / masuk dari pusat. */}
+          <div className="col-span-2" role="radiogroup" aria-label="Jenis">
             <span className="text-xs text-gray-500 mb-1 block">Jenis</span>
-            <select value={nilai.jenis} onChange={(e) => ubah({ jenis: e.target.value })}
-              className="border rounded px-2.5 py-2 w-full text-sm bg-white">
-              <OpsiJenis />
-            </select>
-          </label>
+            {[['keluar', 'Keluar ke pusat'], ['masuk', 'Masuk dari pusat']].map(([arah, judulArah]) => (
+              <div key={arah} className="mb-1.5 last:mb-0">
+                <span className="block text-[11px] text-gray-400 mb-1">{judulArah}</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {JENIS_SETORAN.filter((j) => j.arah === arah).map((j) => {
+                    const dipilih = nilai.jenis === j.value
+                    return (
+                      <button key={j.value} type="button" role="radio" aria-checked={dipilih}
+                        onClick={() => ubah({ jenis: j.value })}
+                        className={`h-10 rounded-lg border text-sm font-medium [-webkit-tap-highlight-color:transparent] transition-colors ${dipilih
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-gray-200 bg-white text-gray-700 active:bg-gray-50'}`}>
+                        {j.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
           <label className="block col-span-2">
             <span className="text-xs text-gray-500 mb-1 block">Jumlah (Rp)</span>
             <input type="text" inputMode="numeric" placeholder="contoh: 500.000" value={formatAngka(nilai.jumlah)}
