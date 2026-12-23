@@ -10,6 +10,7 @@ import { waktuWIB } from '@/lib/tanggal'
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
+  { label: 'Pendapatan', icon: '💹', href: '/pendapatan', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Garansi Berjalan', icon: '🛡️', href: '/garansi-berjalan', grup: 'TOKO' },
@@ -46,7 +47,7 @@ const menuManajemen = menuOwner.filter(
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -83,7 +84,7 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/kas', '/setoran']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/kas', '/setoran']
 // Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
 // versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
 // Di desktop menu ini tetap ada.
