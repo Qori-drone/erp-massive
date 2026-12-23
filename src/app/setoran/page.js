@@ -58,22 +58,34 @@ const tahunSekarang = tahunWIB()
 const mundurHari = (n) => tanggalWIBMundur(n)
 const DAFTAR_TAHUN = Array.from({ length: 6 }, (_, i) => tahunSekarang - i)
 
-// HP: riwayat setoran + modal dari pusat digabung jadi satu tabel per tahun,
+// HP: riwayat setoran + modal dari pusat digabung jadi satu daftar per tahun,
 // pilihan tahun mulai 2025 sampai tahun ini (terbaru di atas).
 const TAHUN_AWAL_HP = 2025
 const DAFTAR_TAHUN_HP = Array.from({ length: Math.max(1, tahunSekarang - TAHUN_AWAL_HP + 1) }, (_, i) => tahunSekarang - i)
-const BULAN_SINGKAT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-const HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
-const tglSingkat = (str) => {
-  const [y, m, d] = (str || '').split('-').map(Number)
-  if (!y || !m || !d) return { tgl: str || '-', hari: '' }
-  return { tgl: `${d} ${BULAN_SINGKAT[m - 1]}`, hari: HARI_SINGKAT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] }
+const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+// Nominal ringkas untuk total per bulan: 78.500 -> "78,5rb", 5.070.000 -> "5,07 jt".
+const rpRingkas = (n) => {
+  const desimal = (x, d) => x.toFixed(d).replace(/\.?0+$/, '').replace('.', ',')
+  if (n >= 1e6) return `Rp ${desimal(n / 1e6, 2)} jt`
+  if (n >= 1e3) return `Rp ${desimal(n / 1e3, 1)}rb`
+  return `Rp ${n}`
 }
-const WARNA_JENIS_HP = {
-  'Setoran': 'bg-green-100 text-green-700',
-  'Tutup Buku MBS': 'bg-orange-100 text-orange-700',
-  'Modal Susuk': 'bg-blue-100 text-blue-700',
-  'MBS': 'bg-purple-100 text-purple-700',
+// Kelompokkan riwayat (sudah urut terbaru) per bulan + total setoran/modal.
+// Setoran yang ditolak tidak ikut dijumlah (sama seperti keuangan harian).
+const kelompokkanPerBulan = (daftar) => {
+  const hasil = []
+  daftar.forEach((r) => {
+    const kunci = (r.tanggal || '').slice(0, 7)
+    let g = hasil[hasil.length - 1]
+    if (!g || g.kunci !== kunci) {
+      g = { kunci, bulan: NAMA_BULAN[Number(kunci.slice(5, 7)) - 1] || kunci, isi: [], setoran: 0, modal: 0 }
+      hasil.push(g)
+    }
+    g.isi.push(r)
+    if (r.tipe === 'modal') g.modal += Number(r.jumlah) || 0
+    else if (r.statusApproval !== 'Rejected') g.setoran += Number(r.jumlah) || 0
+  })
+  return hasil
 }
 
 const RENTANG_LIST = [
@@ -609,79 +621,73 @@ export default function SetoranPusat() {
           </div>
         </div>
 
-        {/* HP: riwayat setoran + modal dari pusat dalam satu tabel, per tahun */}
+        {/* HP: riwayat setoran + modal dari pusat dalam satu daftar per tahun,
+            dikelompokkan per bulan. Satu baris per data; status hanya muncul
+            kalau perlu perhatian (belum diterima / ditolak; modal yang belum
+            dikonfirmasi ditandai tombol Terima). */}
         <div className="md:hidden bg-white rounded-xl shadow-sm overflow-hidden">
-          <div className="px-3 py-2.5 border-b flex items-center justify-between gap-2">
-            <p className="font-semibold text-sm">Riwayat Setoran &amp; Modal</p>
+          <div className="pl-3.5 pr-3 py-2.5 flex items-center justify-between gap-2">
+            <p className="font-semibold text-[15px]">Riwayat</p>
             <div className="flex items-center gap-1.5 shrink-0">
               {!tokoLogin && (
                 <select value={kodeToko} onChange={(e) => setKodeToko(e.target.value)} aria-label="Toko"
-                  className="border rounded px-2 py-1 text-sm bg-white max-w-[7.5rem]">
+                  className="border rounded-lg px-2 py-1 text-sm bg-white max-w-[7.5rem]">
                   {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.nama}</option>)}
                 </select>
               )}
               <select value={tahunHp} onChange={(e) => setTahunHp(Number(e.target.value))} aria-label="Tahun riwayat"
-                className="border rounded px-2.5 py-1 text-sm bg-white font-medium">
+                className="border rounded-lg px-2.5 py-1 text-sm bg-white text-gray-700">
                 {DAFTAR_TAHUN_HP.map((th) => <option key={th} value={th}>{th}</option>)}
               </select>
             </div>
           </div>
           {riwayatGabunganHp.length === 0 ? (
-            <div className="p-6 text-center text-gray-400 text-xs">Belum ada setoran atau modal di tahun {tahunHp}.<br />Tekan + di kanan atas untuk input setoran.</div>
+            <div className="px-4 pb-6 pt-3 text-center text-gray-400 text-xs border-t border-gray-100">Belum ada setoran atau modal di tahun {tahunHp}.<br />Tekan + di kanan atas untuk input setoran.</div>
           ) : (
-            <table className="w-full text-xs" aria-label="Riwayat setoran dan modal">
-              <thead>
-                <tr className="bg-gray-50 text-[11px] text-gray-500 text-left">
-                  <th className="font-medium pl-3 pr-1 py-1.5 w-[3.6rem]">Tanggal</th>
-                  <th className="font-medium px-1 py-1.5">Jenis</th>
-                  <th className="font-medium pl-1 pr-3 py-1.5 text-right">Jumlah</th>
-                </tr>
-              </thead>
-              <tbody>
-                {riwayatGabunganHp.map((r) => {
-                  const { tgl, hari } = tglSingkat(r.tanggal)
-                  const setoran = r.tipe === 'setoran'
-                  const status = setoran ? (r.statusApproval || 'Menunggu') : (r.statusTerima || 'Belum Dikonfirmasi')
-                  const statusLabel = setoran
-                    ? (status === 'Approved' ? 'Diterima pusat' : status === 'Rejected' ? 'Ditolak' : 'Belum diterima pusat')
-                    : (status === 'Sudah Diterima' ? 'Sudah diterima' : 'Belum dikonfirmasi')
-                  const warnaStatus = (status === 'Approved' || status === 'Sudah Diterima') ? 'text-green-600'
-                    : status === 'Rejected' ? 'text-red-600' : 'text-amber-600'
-                  return (
-                    <tr key={`${r.tipe}-${r.id}`}
-                      // Baris setoran diketuk -> popup edit (modal dari pusat tidak bisa diedit).
-                      {...(setoran ? { onClick: () => bukaEditHp(r), role: 'button', tabIndex: 0, 'aria-label': `Edit setoran ${tgl}` } : {})}
-                      className={`border-t align-top ${editHp?.id === r.id ? 'bg-blue-50' : ''} ${setoran ? 'cursor-pointer [-webkit-tap-highlight-color:transparent] active:bg-gray-100 transition-colors' : ''}`}>
-                      <td className="pl-3 pr-1 py-2">
-                        <div className="font-medium text-gray-800 whitespace-nowrap">{tgl}</div>
-                        <div className="text-[11px] text-gray-400">{hari}</div>
-                      </td>
-                      <td className="px-1 py-2 min-w-0">
-                        <div className="flex items-center gap-1 flex-wrap">
-                          <span className={`px-1.5 py-0.5 rounded-full font-medium ${WARNA_JENIS_HP[r.jenis] || 'bg-gray-100 text-gray-600'}`}>{r.jenis}</span>
-                          <span className="text-[11px] text-gray-400">{setoran ? '↑ ke pusat' : '↓ dari pusat'}</span>
-                        </div>
-                        <div className={`text-[11px] mt-0.5 ${warnaStatus}`}>
-                          {statusLabel}{setoran && r.karyawan ? <span className="text-gray-400"> · {r.karyawan}</span> : null}
-                        </div>
-                        {/* Catatan otomatis hasil impor ("Import dari Google Sheet …") tidak ditampilkan. */}
-                        {r.keterangan && !/^import dari/i.test(r.keterangan.trim()) && <div className="text-[11px] text-gray-400">{r.keterangan}</div>}
-                        {setoran && status === 'Rejected' && r.alasanReject && (
-                          <div className="text-[11px] text-red-500">Alasan: {r.alasanReject}</div>
-                        )}
-                      </td>
-                      <td className="pl-1 pr-3 py-2 text-right">
-                        <div className={`font-bold whitespace-nowrap ${setoran ? 'text-green-700' : 'text-blue-600'}`}>{formatRp(r.jumlah)}</div>
-                        {!setoran && status !== 'Sudah Diterima' && (
-                          <button onClick={() => konfirmasiTerima(r.id)}
-                            className="mt-1 text-[11px] px-2 py-0.5 rounded bg-green-500 text-white">Terima</button>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+            <div role="list" aria-label="Riwayat setoran dan modal">
+              {kelompokkanPerBulan(riwayatGabunganHp).map((g) => (
+                <div key={g.kunci} role="presentation">
+                  <div data-bulan className="flex items-center justify-between gap-2 px-3.5 py-1.5 bg-gray-50 border-y border-gray-100 text-[12px] text-gray-500">
+                    <span className="font-medium text-gray-600">{g.bulan}</span>
+                    <span className="truncate">
+                      {[g.setoran ? `Setoran ${rpRingkas(g.setoran)}` : null, g.modal ? `Modal ${rpRingkas(g.modal)}` : null].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                  {g.isi.map((r, i) => {
+                    const setoran = r.tipe === 'setoran'
+                    const status = setoran ? (r.statusApproval || 'Menunggu') : (r.statusTerima || 'Belum Dikonfirmasi')
+                    const catatanStatus = setoran
+                      ? (status === 'Rejected' ? { teks: 'ditolak', warna: 'text-red-600' } : status === 'Approved' ? null : { teks: 'belum diterima', warna: 'text-amber-600' })
+                      : null // modal belum dikonfirmasi sudah ditandai tombol "Terima"
+                    const ditolak = setoran && status === 'Rejected'
+                    const ket = !setoran && r.keterangan && !/^import dari/i.test(r.keterangan.trim()) ? r.keterangan : ''
+                    return (
+                      <div key={`${r.tipe}-${r.id}`} role="listitem"
+                        // Baris setoran diketuk -> popup edit (modal dari pusat tidak bisa diedit).
+                        {...(setoran ? { onClick: () => bukaEditHp(r), tabIndex: 0, 'aria-label': `Edit setoran ${Number(r.tanggal.slice(8, 10))} ${g.bulan}` } : {})}
+                        className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3.5 py-2.5 ${i ? 'border-t border-gray-100' : ''} ${
+                          editHp?.id === r.id ? 'bg-blue-50' : ''} ${setoran ? 'cursor-pointer [-webkit-tap-highlight-color:transparent] active:bg-gray-100 transition-colors' : ''}`}>
+                        <span className="text-[13px] text-gray-400 tabular-nums">{Number((r.tanggal || '').slice(8, 10)) || '-'}</span>
+                        <span className="min-w-0 text-[14px] text-gray-800 truncate">
+                          {r.jenis}
+                          {catatanStatus && <span className={`text-[12px] ${catatanStatus.warna}`}> · {catatanStatus.teks}</span>}
+                          {ket && <span className="block text-[12px] text-gray-400 truncate">{ket}</span>}
+                        </span>
+                        <span className="flex items-center gap-2 justify-end">
+                          {!setoran && status !== 'Sudah Diterima' && (
+                            <button onClick={() => konfirmasiTerima(r.id)}
+                              className="text-[12px] font-medium px-2.5 py-0.5 rounded-full bg-green-600 text-white">Terima</button>
+                          )}
+                          <span className={`text-[14px] font-medium tabular-nums ${setoran ? (ditolak ? 'text-gray-400 line-through' : 'text-gray-900') : 'text-blue-600'}`}>
+                            {setoran ? '' : '+'}{(Number(r.jumlah) || 0).toLocaleString('id-ID')}
+                          </span>
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
