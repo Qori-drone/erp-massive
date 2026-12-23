@@ -9,6 +9,7 @@ import PilihKelengkapan from '@/components/PilihKelengkapan'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot } from '@/lib/aksiTransaksiHot'
 import { hitungGaransiHinggaTanggal, sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
+import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import NotaModal from '@/components/NotaModal'
@@ -1790,6 +1791,7 @@ export default function Transaksi() {
         modalTF,
         modalCash,
       })
+      catatRekap({ id: trx.id, trx: { ...trx, ...updateData }, pekerjaan: snapPekerjaan.docs.map((p) => p.data()), bucketLama: bucketRekap(trx) })
     }
     if (tipNota) {
       const hasil = await buatPesan({ ...trx, ...updateData }, tipNota)

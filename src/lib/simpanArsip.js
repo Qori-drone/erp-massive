@@ -21,6 +21,7 @@ import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatDeltaMargin } from '@/lib/keuanganHarian'
+import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
 } from 'firebase/firestore'
@@ -114,6 +115,7 @@ export async function tandaiDiambil(trx, updateData) {
     modalTF,
     modalCash,
   })
+  catatRekap({ id, trx: dataFinal, pekerjaan: daftarPekerjaan, bucketLama: bucketRekap(trx) })
   return lokasi
 }
 

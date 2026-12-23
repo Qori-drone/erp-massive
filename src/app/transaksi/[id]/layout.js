@@ -9,6 +9,7 @@ import { tanggalWIB, bulanWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { nomorWA } from '@/lib/nomorWA'
 import { tandaiDiambil } from '@/lib/simpanArsip'
+import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
@@ -666,6 +667,7 @@ function TransaksiLayoutInner() {
     if (transaksi?.kodeToko) {
       catatSelisihBucket(transaksi.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
     }
+    if (transaksi) catatRekap({ id, trx: transaksi, dbPekerjaan: dbSumber })
 
     setShowPekerjaan(false)
     setEditPekerjaanId(null)
@@ -688,6 +690,7 @@ function TransaksiLayoutInner() {
         catatDeltaKeuangan(transaksi.kodeToko, tglModalCash, { modalCash: -lama.modalCash }).catch(() => {})
       }
     }
+    if (transaksi) catatRekap({ id, trx: transaksi, dbPekerjaan: dbSumber })
   }
 
   const simpanPembayaran = async () => {
@@ -726,6 +729,7 @@ function TransaksiLayoutInner() {
       bonusAlasan: pembayaran.pakaiCatatanDefault ? CATATAN_DONASI_DEFAULT : (pembayaran.bonusAlasan || ''),
     })
 
+    catatRekap({ id, trx: { ...transaksi, bayarCash, nominalTF }, pekerjaan: daftarPekerjaan })
     if (transaksi.kodeToko) {
       catatSelisihBucket(transaksi.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
     }
@@ -814,6 +818,7 @@ function TransaksiLayoutInner() {
         modalCash: -modalCash,
       })
     }
+    catatRekap({ id, trx: dataHot, pekerjaan: snapPekerjaan.docs.map((p) => p.data()), bucketLama: bucketRekap(transaksi) })
   }
 
   const handleUlangStatus = async () => {
@@ -866,6 +871,7 @@ function TransaksiLayoutInner() {
       tanggalDiambil: '',
       garansiHinggaTanggal: '',
     })
+    catatRekap({ id, trx: { ...transaksi, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '' }, dbPekerjaan: dbSumber, bucketLama: bucketRekap(transaksi) })
   }
 
   const handleBukaWA = async (tipe) => {

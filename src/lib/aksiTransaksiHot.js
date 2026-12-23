@@ -13,6 +13,7 @@ import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { tanggalWIB } from '@/lib/tanggal'
 import { tandaiDiambil } from '@/lib/simpanArsip'
+import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import { nomorWA } from '@/lib/nomorWA'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
@@ -107,6 +108,7 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
   if (trx.kodeToko) {
     catatSelisihBucket(trx.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
   }
+  catatRekap({ id, trx })
   return true
 }
 
@@ -122,6 +124,7 @@ export async function hapusPekerjaanHot({ trx, pekerjaan }) {
       catatDeltaKeuangan(trx.kodeToko, tglModalCash, { modalCash: -lama.modalCash }).catch(() => {})
     }
   }
+  catatRekap({ id: trx.id, trx })
 }
 
 // ---------- Pembayaran ----------
@@ -203,6 +206,7 @@ export async function simpanPembayaranHot({ trx, pembayaran, totalBiaya }) {
   if (trx.kodeToko) {
     catatSelisihBucket(trx.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
   }
+  catatRekap({ id: trx.id, trx: { ...trx, bayarCash, nominalTF } })
 }
 
 // ---------- Status ----------
@@ -256,6 +260,7 @@ export async function ulangStatusHot({ trx }) {
     tanggalDiambil: '',
     garansiHinggaTanggal: '',
   })
+  catatRekap({ id: trx.id, trx: { ...trx, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '' }, bucketLama: bucketRekap(trx) })
 }
 
 // Klaim Garansi / Ulangi Proses dari arsip Warm (HP): kebalikan pindahKeWarm.
@@ -297,6 +302,7 @@ export async function bukaLagiDariWarmHot({ id }) {
       modalCash: -modalCash,
     })
   }
+  catatRekap({ id, trx: dataHot, pekerjaan: snapPekerjaan.docs.map((p) => p.data()), bucketLama: bucketRekap(lama) })
   return dataHot
 }
 
