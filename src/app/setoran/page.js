@@ -1,7 +1,7 @@
 'use client'
 
 import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID } from '@/lib/tanggal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Fragment } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
 import {
@@ -146,78 +146,92 @@ const OpsiJenis = () => (
 )
 
 // HP: lembar popup dari bawah untuk input setoran baru & edit setoran.
+// Urutan: jenis -> jumlah (dibuat besar, paling penting) -> penginput &
+// tanggal. Semua isian bergaya sama (latar abu lembut, tanpa garis tebal).
+const KELAS_ISIAN_HP = 'w-full h-11 rounded-xl bg-gray-50 border border-gray-200 px-3 text-[15px]! text-gray-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 transition-colors'
 function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup, onSimpan, labelSimpan, onHapus, sibuk }) {
   const bisaSimpan = Number(parseAngka(nilai.jumlah || '')) > 0 && !!nilai.tanggal
+  const masuk = JENIS_MASUK_TOKO.includes(nilai.jenis)
   return (
     <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={() => !sibuk && onTutup()}>
       <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
-        className="w-full bg-white rounded-t-2xl shadow-2xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-between gap-2 mb-3">
+        className="w-full bg-white rounded-t-3xl shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-gray-200" />
+        <div className="flex items-center justify-between gap-2 mb-4">
           <div className="min-w-0">
-            <p className="text-[16px] font-semibold">{judul}</p>
+            <p className="text-[17px] font-semibold text-gray-900">{judul}</p>
             {subjudul && <p className="text-[12px] text-red-600 truncate">{subjudul}</p>}
           </div>
           <button onClick={onTutup} aria-label={`Tutup ${judul.toLowerCase()}`}
-            className="shrink-0 w-8 h-8 -mr-1 flex items-center justify-center text-gray-400 text-2xl leading-none">×</button>
+            className="shrink-0 w-8 h-8 -mr-1 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 active:bg-gray-200">
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block">
-            <span className="text-xs text-gray-500 mb-1 block">Diinput oleh</span>
-            <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })}
-              className="border rounded px-2.5 py-2 w-full text-sm bg-white">
-              {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
-                <option value={nilai.karyawan}>{nilai.karyawan}</option>
-              )}
-              {urutkanKaryawan(daftarKaryawan).map((k) => (
-                <option key={k.id} value={k.namaPanggilan || k.nama}>
-                  {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs text-gray-500 mb-1 block">Tanggal</span>
-            <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })}
-              className="border border-blue-200 bg-blue-50 rounded px-2.5 py-2 w-full text-sm font-medium text-blue-700" />
-          </label>
-          {/* Jenis: tombol pilihan (bukan dropdown bawaan HP), dikelompokkan
-              keluar ke pusat / masuk dari pusat. */}
-          <div className="col-span-2" role="radiogroup" aria-label="Jenis">
-            <span className="text-xs text-gray-500 mb-1 block">Jenis</span>
-            {[['keluar', 'Keluar ke pusat'], ['masuk', 'Masuk dari pusat']].map(([arah, judulArah]) => (
-              <div key={arah} className="mb-1.5 last:mb-0">
-                <span className="block text-[11px] text-gray-400 mb-1">{judulArah}</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {JENIS_SETORAN.filter((j) => j.arah === arah).map((j) => {
-                    const dipilih = nilai.jenis === j.value
-                    return (
-                      <button key={j.value} type="button" role="radio" aria-checked={dipilih}
-                        onClick={() => ubah({ jenis: j.value })}
-                        className={`h-10 rounded-lg border text-sm font-medium [-webkit-tap-highlight-color:transparent] transition-colors ${dipilih
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-gray-200 bg-white text-gray-700 active:bg-gray-50'}`}>
-                        {j.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-          <label className="block col-span-2">
-            <span className="text-xs text-gray-500 mb-1 block">Jumlah (Rp)</span>
-            <input type="text" inputMode="numeric" placeholder="contoh: 500.000" value={formatAngka(nilai.jumlah)}
+
+        {/* Jenis: tombol pilihan (bukan dropdown bawaan HP). */}
+        <div role="radiogroup" aria-label="Jenis" className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+          {[['keluar', 'Keluar ke pusat'], ['masuk', 'Masuk dari pusat']].map(([arah, judulArah]) => (
+            <Fragment key={arah}>
+              <span className="col-span-2 text-[11px] font-medium uppercase tracking-wide text-gray-400 mt-1 first:mt-0">{judulArah}</span>
+              {JENIS_SETORAN.filter((j) => j.arah === arah).map((j) => {
+                const dipilih = nilai.jenis === j.value
+                return (
+                  <button key={j.value} type="button" role="radio" aria-checked={dipilih}
+                    onClick={() => ubah({ jenis: j.value })}
+                    className={`h-10 rounded-xl border text-[14px] font-medium [-webkit-tap-highlight-color:transparent] transition-colors ${dipilih
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 bg-white text-gray-600 active:bg-gray-50'}`}>
+                    {j.label}
+                  </button>
+                )
+              })}
+            </Fragment>
+          ))}
+        </div>
+
+        {/* Jumlah: isian utama, angka besar. */}
+        <label className="block mt-4">
+          <span className="text-[12px] text-gray-500 mb-1 block">Jumlah</span>
+          <div className="flex items-center h-14 rounded-2xl bg-gray-50 border border-gray-200 px-4 focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 transition-colors">
+            <span className={`text-[16px] font-medium mr-2 ${masuk ? 'text-blue-500' : 'text-gray-400'}`}>{masuk ? '+Rp' : 'Rp'}</span>
+            <input type="text" inputMode="numeric" aria-label="Jumlah" placeholder="0" value={formatAngka(nilai.jumlah)}
               onChange={(e) => ubah({ jumlah: parseAngka(e.target.value) })}
-              className="border rounded px-2.5 py-2 w-full text-sm" />
+              className="min-w-0 flex-1 bg-transparent outline-none text-[22px]! font-semibold text-gray-900 placeholder:text-gray-300 tabular-nums" />
+          </div>
+        </label>
+
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          <label className="block">
+            <span className="text-[12px] text-gray-500 mb-1 block">Diinput oleh</span>
+            <div className="relative">
+              <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })} aria-label="Diinput oleh"
+                className={`${KELAS_ISIAN_HP} appearance-none pr-8`}>
+                {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
+                  <option value={nilai.karyawan}>{nilai.karyawan}</option>
+                )}
+                {urutkanKaryawan(daftarKaryawan).map((k) => (
+                  <option key={k.id} value={k.namaPanggilan || k.nama}>
+                    {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
+                  </option>
+                ))}
+              </select>
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+            </div>
+          </label>
+          <label className="block">
+            <span className="text-[12px] text-gray-500 mb-1 block">Tanggal</span>
+            <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })} aria-label="Tanggal"
+              className={KELAS_ISIAN_HP} />
           </label>
         </div>
-        <div className="mt-4 flex gap-2">
+
+        <div className="mt-5 flex gap-2">
           {onHapus && (
             <button onClick={onHapus} disabled={sibuk}
-              className="px-4 h-10 rounded-lg border border-red-200 bg-red-50 text-red-600 text-sm font-medium disabled:opacity-50">Hapus</button>
+              className="px-5 h-12 rounded-2xl bg-red-50 text-red-600 text-[15px] font-medium active:bg-red-100 disabled:opacity-50">Hapus</button>
           )}
           <button onClick={onSimpan} disabled={sibuk || !bisaSimpan}
-            className="flex-1 h-10 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">
+            className="flex-1 h-12 rounded-2xl bg-blue-600 text-white text-[15px] font-semibold active:bg-blue-700 disabled:bg-blue-200 transition-colors">
             {sibuk ? 'Menyimpan…' : labelSimpan}
           </button>
         </div>
