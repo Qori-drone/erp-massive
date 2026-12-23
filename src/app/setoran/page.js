@@ -1,7 +1,7 @@
 'use client'
 
 import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID } from '@/lib/tanggal'
-import { useState, useEffect, Fragment } from 'react'
+import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
 import {
@@ -146,9 +146,10 @@ const OpsiJenis = () => (
 )
 
 // HP: lembar popup dari bawah untuk input setoran baru & edit setoran.
-// Urutan: jenis -> jumlah (dibuat besar, paling penting) -> penginput &
-// tanggal. Semua isian bergaya sama (latar abu lembut, tanpa garis tebal).
-const KELAS_ISIAN_HP = 'w-full h-11 rounded-xl bg-gray-50 border border-gray-200 px-3 text-[15px]! text-gray-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 transition-colors'
+// Minimalis: jenis (pil, baris atas = keluar ke pusat, baris bawah = masuk
+// dari pusat) -> jumlah besar -> penginput & tanggal. Tanpa garis & label
+// yang tidak perlu (isinya sudah menjelaskan); label tetap ada untuk pembaca layar.
+const KELAS_ISIAN_HP = 'w-full h-10 rounded-xl bg-gray-100 px-3 text-[14px]! text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-blue-200 transition-colors'
 function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup, onSimpan, labelSimpan, onHapus, sibuk }) {
   const bisaSimpan = Number(parseAngka(nilai.jumlah || '')) > 0 && !!nilai.tanggal
   const masuk = JENIS_MASUK_TOKO.includes(nilai.jenis)
@@ -157,9 +158,9 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
       <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
         className="w-full bg-white rounded-t-3xl shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-gray-200" />
-        <div className="flex items-center justify-between gap-2 mb-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <div className="min-w-0">
-            <p className="text-[17px] font-semibold text-gray-900">{judul}</p>
+            <p className="text-[16px] font-semibold text-gray-900">{judul}</p>
             {subjudul && <p className="text-[12px] text-red-600 truncate">{subjudul}</p>}
           </div>
           <button onClick={onTutup} aria-label={`Tutup ${judul.toLowerCase()}`}
@@ -168,42 +169,33 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
           </button>
         </div>
 
-        {/* Jenis: tombol pilihan (bukan dropdown bawaan HP). */}
-        <div role="radiogroup" aria-label="Jenis" className="grid grid-cols-2 gap-x-2 gap-y-1.5">
-          {[['keluar', 'Keluar ke pusat'], ['masuk', 'Masuk dari pusat']].map(([arah, judulArah]) => (
-            <Fragment key={arah}>
-              <span className="col-span-2 text-[11px] font-medium uppercase tracking-wide text-gray-400 mt-1 first:mt-0">{judulArah}</span>
-              {JENIS_SETORAN.filter((j) => j.arah === arah).map((j) => {
-                const dipilih = nilai.jenis === j.value
-                return (
-                  <button key={j.value} type="button" role="radio" aria-checked={dipilih}
-                    onClick={() => ubah({ jenis: j.value })}
-                    className={`h-10 rounded-xl border text-[14px] font-medium [-webkit-tap-highlight-color:transparent] transition-colors ${dipilih
-                      ? 'border-blue-500 bg-blue-50 text-blue-700'
-                      : 'border-gray-200 bg-white text-gray-600 active:bg-gray-50'}`}>
-                    {j.label}
-                  </button>
-                )
-              })}
-            </Fragment>
-          ))}
+        {/* Jenis: pil pilihan (bukan dropdown bawaan HP). */}
+        <div role="radiogroup" aria-label="Jenis" className="grid grid-cols-2 gap-1.5">
+          {JENIS_SETORAN.map((j) => {
+            const dipilih = nilai.jenis === j.value
+            return (
+              <button key={j.value} type="button" role="radio" aria-checked={dipilih}
+                aria-label={`${j.label} (${j.arah === 'masuk' ? 'masuk dari pusat' : 'keluar ke pusat'})`}
+                onClick={() => ubah({ jenis: j.value })}
+                className={`h-9 rounded-full text-[13px] font-medium [-webkit-tap-highlight-color:transparent] transition-colors ${dipilih
+                  ? 'bg-blue-600 text-white'
+                  : 'bg-gray-100 text-gray-600 active:bg-gray-200'}`}>
+                {j.label}
+              </button>
+            )
+          })}
         </div>
 
         {/* Jumlah: isian utama, angka besar. */}
-        <label className="block mt-4">
-          <span className="text-[12px] text-gray-500 mb-1 block">Jumlah</span>
-          <div className="flex items-center h-14 rounded-2xl bg-gray-50 border border-gray-200 px-4 focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 transition-colors">
-            <span className={`text-[16px] font-medium mr-2 ${masuk ? 'text-blue-500' : 'text-gray-400'}`}>{masuk ? '+Rp' : 'Rp'}</span>
-            <input type="text" inputMode="numeric" aria-label="Jumlah" placeholder="0" value={formatAngka(nilai.jumlah)}
-              onChange={(e) => ubah({ jumlah: parseAngka(e.target.value) })}
-              className="min-w-0 flex-1 bg-transparent outline-none text-[22px]! font-semibold text-gray-900 placeholder:text-gray-300 tabular-nums" />
-          </div>
-        </label>
+        <div className="mt-3 flex items-center h-14 rounded-2xl bg-gray-100 px-4 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 transition-colors">
+          <span className={`text-[15px] font-medium mr-2 ${masuk ? 'text-blue-500' : 'text-gray-400'}`}>{masuk ? '+Rp' : 'Rp'}</span>
+          <input type="text" inputMode="numeric" aria-label="Jumlah" placeholder="0" value={formatAngka(nilai.jumlah)}
+            onChange={(e) => ubah({ jumlah: parseAngka(e.target.value) })}
+            className="min-w-0 flex-1 bg-transparent outline-none text-[22px]! font-semibold text-gray-900 placeholder:text-gray-300 tabular-nums" />
+        </div>
 
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          <label className="block">
-            <span className="text-[12px] text-gray-500 mb-1 block">Diinput oleh</span>
-            <div className="relative">
+        <div className="grid grid-cols-2 gap-1.5 mt-2">
+          <div className="relative">
               <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })} aria-label="Diinput oleh"
                 className={`${KELAS_ISIAN_HP} appearance-none pr-8`}>
                 {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
@@ -216,16 +208,12 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
                 ))}
               </select>
               <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-            </div>
-          </label>
-          <label className="block">
-            <span className="text-[12px] text-gray-500 mb-1 block">Tanggal</span>
-            <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })} aria-label="Tanggal"
-              className={KELAS_ISIAN_HP} />
-          </label>
+          </div>
+          <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })} aria-label="Tanggal"
+            className={KELAS_ISIAN_HP} />
         </div>
 
-        <div className="mt-5 flex gap-2">
+        <div className="mt-4 flex gap-2">
           {onHapus && (
             <button onClick={onHapus} disabled={sibuk}
               className="px-5 h-12 rounded-2xl bg-red-50 text-red-600 text-[15px] font-medium active:bg-red-100 disabled:opacity-50">Hapus</button>
