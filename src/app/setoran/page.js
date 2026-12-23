@@ -200,8 +200,10 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
 
         <div className="grid grid-cols-2 gap-1.5 mt-2">
           <div className="relative">
-              <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })} aria-label="Diinput oleh"
-                className={`${KELAS_ISIAN_HP} appearance-none pr-8`}>
+              {/* PIC = penanggung jawab uangnya (bawaan: CS toko), bukan yang mengetik. */}
+              <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-gray-400">PIC</span>
+              <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })} aria-label="PIC"
+                className={`${KELAS_ISIAN_HP} appearance-none pl-10 pr-8`}>
                 {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
                   <option value={nilai.karyawan}>{nilai.karyawan}</option>
                 )}
@@ -531,7 +533,7 @@ export default function SetoranPusat() {
 
             <div className="grid grid-cols-3 gap-2 max-md:grid-cols-2">
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Diinput oleh</label>
+                <label className="text-xs text-gray-500 mb-1 block">PIC</label>
                 <select value={formSetoran.karyawan}
                   onChange={(e) => setFormSetoran((f) => ({ ...f, karyawan: e.target.value }))}
                   className="border rounded px-2.5 py-1.5 w-full text-sm">
