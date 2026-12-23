@@ -15,7 +15,7 @@ import {
   deleteDoc,
   updateDoc,
 } from 'firebase/firestore'
-import { catatDeltaKeuangan, kolomSetoran, kolomModalPusat } from '@/lib/keuanganHarian'
+import { catatDeltaKeuangan, kolomJenisSetoran, JENIS_MASUK_TOKO } from '@/lib/keuanganHarian'
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
@@ -42,10 +42,14 @@ const formatTanggal = (str) => formatTanggalID(str, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
 })
 
-// Panel "Input Setoran / Tutup Buku MBS" di sini sengaja hanya untuk uang
-// KELUAR dari toko (Setoran hasil penjualan & Tutup Buku MBS) — Modal Susuk/MBS
-// yang MASUK dari pusat tetap dicatat lewat fitur "Modal dari Pusat" (via
-// konfirmasi penerimaan), supaya tidak dicatat dobel.
+// Semua uang keluar-masuk antara toko dan pusat sekarang DICATAT MANDIRI oleh
+// toko di sini (koleksi 'setoran', ditandai mandiri: true), 4 jenis:
+//  - KELUAR: Setoran (hasil penjualan) & Tutup Buku MBS (sisa MBS)
+//  - MASUK : Modal Susuk & MBS (Modal Belanja Sp)
+// Tidak ada lagi persetujuan/konfirmasi pusat di halaman ini; catatan pusat
+// sendiri (koleksi 'modalPusat') nanti dibandingkan terpisah. Modal dari pusat
+// yang dulu SUDAH dikonfirmasi tetap tampil (hanya dibaca) dan tetap dihitung
+// sekali di Kas Opname / keuangan harian (sudah tercatat saat konfirmasi).
 const URUTAN_JABATAN = ['CS', 'Helper', 'Teknisi', 'Owner']
 const urutkanKaryawan = (list) => [...list].sort((a, b) => {
   const ia = URUTAN_JABATAN.indexOf(a.jabatan)
@@ -82,8 +86,9 @@ const kelompokkanPerBulan = (daftar) => {
       hasil.push(g)
     }
     g.isi.push(r)
-    if (r.tipe === 'modal') g.modal += Number(r.jumlah) || 0
-    else if (r.statusApproval !== 'Rejected') g.setoran += Number(r.jumlah) || 0
+    if (r.statusApproval === 'Rejected') return
+    if (r.tipe === 'modal' || JENIS_MASUK_TOKO.includes(r.jenis)) g.modal += Number(r.jumlah) || 0
+    else g.setoran += Number(r.jumlah) || 0
   })
   return hasil
 }
@@ -101,16 +106,44 @@ const JENIS_SETORAN = [
   {
     value: 'Setoran',
     label: 'Setoran',
+    arah: 'keluar',
     desc: 'Menyetor uang hasil penjualan ke pusat',
     color: 'bg-green-100 text-green-700',
   },
   {
     value: 'Tutup Buku MBS',
     label: 'Tutup Buku MBS',
+    arah: 'keluar',
     desc: 'Menyetor sisa Modal Belanja Sp ke pusat saat tutup buku',
     color: 'bg-orange-100 text-orange-700',
   },
+  {
+    value: 'Modal Susuk',
+    label: 'Modal Susuk',
+    arah: 'masuk',
+    desc: 'Menerima modal susuk (kembalian) dari pusat',
+    color: 'bg-blue-100 text-blue-700',
+  },
+  {
+    value: 'MBS',
+    label: 'MBS',
+    arah: 'masuk',
+    desc: 'Menerima Modal Belanja Sp dari pusat',
+    color: 'bg-purple-100 text-purple-700',
+  },
 ]
+const arahJenis = (jenis) => (JENIS_MASUK_TOKO.includes(jenis) ? 'masuk' : 'keluar')
+// Pilihan jenis dikelompokkan: uang keluar ke pusat / uang masuk dari pusat.
+const OpsiJenis = () => (
+  <>
+    <optgroup label="Keluar ke pusat">
+      {JENIS_SETORAN.filter((j) => j.arah === 'keluar').map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
+    </optgroup>
+    <optgroup label="Masuk dari pusat">
+      {JENIS_SETORAN.filter((j) => j.arah === 'masuk').map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
+    </optgroup>
+  </>
+)
 
 // HP: lembar popup dari bawah untuk input setoran baru & edit setoran.
 function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup, onSimpan, labelSimpan, onHapus, sibuk }) {
@@ -148,10 +181,10 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
               className="border border-blue-200 bg-blue-50 rounded px-2.5 py-2 w-full text-sm font-medium text-blue-700" />
           </label>
           <label className="block col-span-2">
-            <span className="text-xs text-gray-500 mb-1 block">Jenis Setoran</span>
+            <span className="text-xs text-gray-500 mb-1 block">Jenis</span>
             <select value={nilai.jenis} onChange={(e) => ubah({ jenis: e.target.value })}
               className="border rounded px-2.5 py-2 w-full text-sm bg-white">
-              {JENIS_SETORAN.map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
+              <OpsiJenis />
             </select>
           </label>
           <label className="block col-span-2">
@@ -206,7 +239,8 @@ export default function SetoranPusat() {
   const [tambahHp, setTambahHp] = useState(false)
   useEffect(() => {
     const buka = () => {
-      setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '', tanggal: tanggalLokal() }))
+      // Setiap dibuka mulai dari jenis "Setoran" lagi (supaya tidak salah jenis).
+      setFormSetoran((f) => ({ ...f, jenis: 'Setoran', jumlah: '', keterangan: '', tanggal: tanggalLokal() }))
       setTambahHp(true)
     }
     window.addEventListener('erp:setoran-baru', buka)
@@ -279,10 +313,13 @@ export default function SetoranPusat() {
       kodeToko: kodeTokoAsli,
       karyawan: f.karyawan,
       jenis: f.jenis,
-      arah: 'keluar',
+      arah: arahJenis(f.jenis),
       jumlah: jumlahBaru,
       keterangan: f.keterangan,
       tanggal: f.tanggal,
+      // Setelah diedit toko, catatan ini sepenuhnya diurus toko (tidak muncul
+      // lagi di Kontrol Setoran pusat).
+      mandiri: true,
     })
     // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
     // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
@@ -296,10 +333,10 @@ export default function SetoranPusat() {
     // ikut dihitung sampai di-Approve/Reset). Kalau tidak dijaga, edit pada
     // setoran yang lagi Rejected akan mengotori keuanganHarian toko lain.
     if (lama && lama.kodeToko && lama.tanggal && lama.statusApproval !== 'Rejected') {
-      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
+      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomJenisSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
     }
     if (kodeTokoAsli && f.tanggal && lama?.statusApproval !== 'Rejected') {
-      catatDeltaKeuangan(kodeTokoAsli, f.tanggal, { [kolomSetoran(f.jenis)]: jumlahBaru }).catch(() => {})
+      catatDeltaKeuangan(kodeTokoAsli, f.tanggal, { [kolomJenisSetoran(f.jenis)]: jumlahBaru }).catch(() => {})
     }
   }
 
@@ -331,13 +368,14 @@ export default function SetoranPusat() {
       kodeToko,
       karyawan: formSetoran.karyawan,
       jenis: formSetoran.jenis,
-      arah: 'keluar',
+      arah: arahJenis(formSetoran.jenis),
       jumlah: jumlahAngka,
       keterangan: formSetoran.keterangan,
       tanggal: formSetoran.tanggal,
-      statusApproval: 'Menunggu',
+      // Catatan mandiri toko — tanpa persetujuan pusat (lihat catatan di atas).
+      mandiri: true,
     })
-    catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { [kolomSetoran(formSetoran.jenis)]: jumlahAngka }).catch(() => {})
+    catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { [kolomJenisSetoran(formSetoran.jenis)]: jumlahAngka }).catch(() => {})
     setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
   }
 
@@ -366,26 +404,10 @@ export default function SetoranPusat() {
     // dihitung di keuanganHarian, jadi hapus record Rejected tidak boleh
     // ikut mengurangi keuanganHarian (tidak pernah ditambahkan sebelumnya).
     if (lama && lama.kodeToko && lama.tanggal && lama.statusApproval !== 'Rejected') {
-      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
+      catatDeltaKeuangan(lama.kodeToko, lama.tanggal, { [kolomJenisSetoran(lama.jenis)]: -(lama.jumlah || 0) }).catch(() => {})
     }
     if (editingSetoranId === id) batalEditSetoran()
     return true
-  }
-
-  const konfirmasiTerima = async (id) => {
-    const tglKonfirmasi = tanggalLokal()
-    await updateDoc(doc(db, 'modalPusat', id), {
-      statusTerima: 'Sudah Diterima',
-      tanggalKonfirmasi: tglKonfirmasi,
-    })
-    // Modal dari pusat baru masuk hitungan keuanganHarian begitu benar-benar
-    // dikonfirmasi diterima toko (bukan sejak dikirim) — dicatat pada tanggal
-    // konfirmasinya, bukan tanggal kirimnya. Dipecah kolomnya sesuai jenis
-    // (Modal Susuk vs MBS) supaya bisa dihitung terpisah di Arus Kas Toko.
-    const m = daftarModalPusat.find((x) => x.id === id)
-    if (m && m.kodeToko && m.jumlah) {
-      catatDeltaKeuangan(m.kodeToko, tglKonfirmasi, { [kolomModalPusat(m.jenis)]: m.jumlah }).catch(() => {})
-    }
   }
 
   // Filter rentang: Hari Ini (default), 7/14/30 Hari Terakhir, Tahun Ini,
@@ -410,8 +432,9 @@ export default function SetoranPusat() {
     .filter((s) => s.kodeToko === kodeToko && cocokRentang(s.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
+  // Catatan lama modal dari pusat — hanya yang sudah dikonfirmasi (hanya dibaca).
   const riwayatModalPusat = daftarModalPusat
-    .filter((m) => m.kodeToko === kodeToko && cocokRentang(m.tanggal))
+    .filter((m) => m.kodeToko === kodeToko && m.statusTerima === 'Sudah Diterima' && cocokRentang(m.tanggal))
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
   const bukaEditHp = (r) => setEditHp({
@@ -454,8 +477,10 @@ export default function SetoranPusat() {
     ...daftarSetoran
       .filter((x) => x.kodeToko === kodeToko && (x.tanggal || '').startsWith(String(tahunHp)))
       .map((x) => ({ ...x, tipe: 'setoran' })),
+    // Modal dari pusat (catatan lama, sebelum toko mencatat mandiri) — hanya
+    // yang sudah dikonfirmasi diterima; tampil hanya dibaca.
     ...daftarModalPusat
-      .filter((x) => x.kodeToko === kodeToko && (x.tanggal || '').startsWith(String(tahunHp)))
+      .filter((x) => x.kodeToko === kodeToko && x.statusTerima === 'Sudah Diterima' && (x.tanggal || '').startsWith(String(tahunHp)))
       .map((x) => ({ ...x, tipe: 'modal' })),
   ].sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.jam || '').localeCompare(a.jam || ''))
 
@@ -468,7 +493,7 @@ export default function SetoranPusat() {
         {/* Setoran ke Pusat (desktop; di HP input lewat popup dari tombol + di bar atas) */}
         <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px] max-md:hidden">
           <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
-            <p className="font-semibold text-sm">Setoran ke Pusat</p>
+            <p className="font-semibold text-sm">Catat Setoran &amp; Modal</p>
             {!tokoLogin && (
               <select value={kodeToko} onChange={(e) => setKodeToko(e.target.value)}
                 className="border rounded px-2.5 py-1.5 text-xs bg-white">
@@ -503,13 +528,11 @@ export default function SetoranPusat() {
                   className="border border-blue-200 bg-blue-50 rounded px-2.5 py-1.5 w-full text-sm font-medium text-blue-700 cursor-pointer" />
               </div>
               <div className="max-md:col-span-2">
-                <label className="text-xs text-gray-500 mb-1 block">Jenis Setoran</label>
+                <label className="text-xs text-gray-500 mb-1 block">Jenis</label>
                 <select value={formSetoran.jenis}
                   onChange={(e) => setFormSetoran((f) => ({ ...f, jenis: e.target.value }))}
                   className="border rounded px-2.5 py-1.5 w-full text-sm">
-                  {JENIS_SETORAN.map((j) => (
-                    <option key={j.value} value={j.value}>{j.label}</option>
-                  ))}
+                  <OpsiJenis />
                 </select>
               </div>
             </div>
@@ -527,7 +550,7 @@ export default function SetoranPusat() {
             <div className="flex gap-2">
               <button onClick={tambahSetoran}
                 className="flex-1 bg-blue-600 text-white rounded px-4 py-2 text-sm font-medium hover:bg-blue-700">
-                {editingSetoranId ? 'Update' : 'Setorkan'}
+                {editingSetoranId ? 'Update' : 'Simpan'}
               </button>
               {editingSetoranId && (
                 <button onClick={batalEditSetoran}
@@ -540,7 +563,7 @@ export default function SetoranPusat() {
             {/* Riwayat Setoran (desktop; di HP diganti tabel gabungan di bawah) */}
             <div className="bg-gray-50 border rounded-lg overflow-hidden shrink-0 mt-1 max-md:hidden">
               <div className="px-3 py-2 border-b bg-white flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="font-semibold text-sm">Riwayat Setoran</h2>
+                <h2 className="font-semibold text-sm">Riwayat</h2>
                 <div className="flex items-center gap-1.5">
                   <select value={rentang} onChange={(e) => setRentang(e.target.value)}
                     className="border rounded px-2 py-1 text-xs bg-white">
@@ -559,21 +582,11 @@ export default function SetoranPusat() {
               ) : (
                 <div className="flex flex-col overflow-y-auto bg-white">
                   {riwayatSetoran.map((s, idx) => {
-                    const jenisSemua = [
-                      ...JENIS_SETORAN,
-                      { value: 'Modal Susuk', label: 'Modal Susuk', arah: 'masuk', color: 'bg-blue-100 text-blue-700' },
-                      { value: 'MBS', label: 'MBS', arah: 'masuk', color: 'bg-orange-100 text-orange-700' },
-                    ]
-                    const j = jenisSemua.find((x) => x.value === s.jenis)
-                    const arahMasuk = j?.arah === 'masuk'
-                    const status = s.statusApproval || 'Menunggu'
-                    // Selama belum dikonfirmasi Manajemen, tampilkan "Belum Diterima
-                    // Pusat" (bukan "Menunggu") untuk semua setoran keluar yang
-                    // diinput lewat tombol "Setorkan" di sini.
-                    const statusLabel =
-                      status === 'Approved' ? 'Diterima Pusat' :
-                      status === 'Rejected' ? 'Rejected' :
-                      'Belum Diterima Pusat'
+                    const j = JENIS_SETORAN.find((x) => x.value === s.jenis)
+                    const arahMasuk = arahJenis(s.jenis) === 'masuk'
+                    // Status persetujuan pusat sudah tidak dipakai; hanya setoran
+                    // lama yang pernah ditolak pusat yang masih ditandai.
+                    const status = s.statusApproval === 'Rejected' ? 'Rejected' : ''
                     return (
                       <div key={s.id}
                         className={`flex justify-between items-center px-3 py-2 text-xs ${
@@ -584,14 +597,8 @@ export default function SetoranPusat() {
                             <span className={`px-1.5 py-0.5 rounded-full font-medium ${j?.color || 'bg-gray-100 text-gray-500'}`}>
                               {j?.label || s.jenis}
                             </span>
-                            {!arahMasuk && (
-                              <span className={`px-1.5 py-0.5 rounded-full font-medium ${
-                                status === 'Approved' ? 'bg-green-100 text-green-700' :
-                                status === 'Rejected' ? 'bg-red-100 text-red-700' :
-                                'bg-yellow-100 text-yellow-700'
-                              }`}>
-                                {statusLabel}
-                              </span>
+                            {status === 'Rejected' && (
+                              <span className="px-1.5 py-0.5 rounded-full font-medium bg-red-100 text-red-700">Ditolak</span>
                             )}
                           </div>
                           <p className="text-gray-500">
@@ -604,7 +611,7 @@ export default function SetoranPusat() {
                         </div>
                         <div className="flex flex-col items-end gap-1 shrink-0 ml-2">
                           <p className={`font-bold ${arahMasuk ? 'text-blue-600' : 'text-green-600'}`}>
-                            {formatRp(s.jumlah)}
+                            {arahMasuk ? '+' : ''}{formatRp(s.jumlah)}
                           </p>
                           <div className="flex gap-1">
                             <button onClick={() => mulaiEditSetoran(s)}
@@ -628,9 +635,8 @@ export default function SetoranPusat() {
         </div>
 
         {/* HP: riwayat setoran + modal dari pusat dalam satu daftar per tahun,
-            dikelompokkan per bulan. Satu baris per data; status hanya muncul
-            kalau perlu perhatian (belum diterima / ditolak; modal yang belum
-            dikonfirmasi ditandai tombol Terima). */}
+            dikelompokkan per bulan. Satu baris per data; uang masuk dari pusat
+            (Modal Susuk / MBS) bertanda + biru. */}
         <div className="md:hidden bg-white rounded-xl shadow-sm overflow-hidden">
           <div className="pl-3.5 pr-3 py-2.5 flex items-center justify-between gap-2">
             <p className="font-semibold text-[15px]">Riwayat</p>
@@ -673,16 +679,17 @@ export default function SetoranPusat() {
                   <div className="min-h-0 overflow-hidden">
                   {g.isi.map((r, i) => {
                     const setoran = r.tipe === 'setoran'
-                    const status = setoran ? (r.statusApproval || 'Menunggu') : (r.statusTerima || 'Belum Dikonfirmasi')
-                    const catatanStatus = setoran
-                      ? (status === 'Rejected' ? { teks: 'ditolak', warna: 'text-red-600' } : status === 'Approved' ? null : { teks: 'belum diterima', warna: 'text-amber-600' })
-                      : null // modal belum dikonfirmasi sudah ditandai tombol "Terima"
-                    const ditolak = setoran && status === 'Rejected'
+                    const masuk = !setoran || JENIS_MASUK_TOKO.includes(r.jenis)
+                    // Status pusat sudah tidak dipakai; hanya setoran lama yang
+                    // pernah ditolak pusat yang masih ditandai (tidak ikut dihitung).
+                    const ditolak = setoran && r.statusApproval === 'Rejected'
+                    const catatanStatus = ditolak ? { teks: 'ditolak', warna: 'text-red-600' }
+                      : !setoran ? { teks: 'dari pusat', warna: 'text-gray-400' } : null
                     const ket = !setoran && r.keterangan && !/^import dari/i.test(r.keterangan.trim()) ? r.keterangan : ''
                     return (
                       <div key={`${r.tipe}-${r.id}`} role="listitem"
-                        // Baris setoran diketuk -> popup edit (modal dari pusat tidak bisa diedit).
-                        {...(setoran ? { onClick: () => bukaEditHp(r), tabIndex: 0, 'aria-label': `Edit setoran ${Number(r.tanggal.slice(8, 10))} ${g.bulan}` } : {})}
+                        // Catatan toko diketuk -> popup edit (modal lama dari pusat hanya dibaca).
+                        {...(setoran ? { onClick: () => bukaEditHp(r), tabIndex: 0, 'aria-label': `Edit ${r.jenis} ${Number(r.tanggal.slice(8, 10))} ${g.bulan}` } : {})}
                         className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3.5 py-2.5 ${i ? 'border-t border-gray-100' : ''} ${
                           editHp?.id === r.id ? 'bg-blue-50' : ''} ${setoran ? 'cursor-pointer [-webkit-tap-highlight-color:transparent] active:bg-gray-100 transition-colors' : ''}`}>
                         <span className="text-[13px] text-gray-400 tabular-nums">{Number((r.tanggal || '').slice(8, 10)) || '-'}</span>
@@ -691,14 +698,8 @@ export default function SetoranPusat() {
                           {catatanStatus && <span className={`text-[12px] ${catatanStatus.warna}`}> · {catatanStatus.teks}</span>}
                           {ket && <span className="block text-[12px] text-gray-400 truncate">{ket}</span>}
                         </span>
-                        <span className="flex items-center gap-2 justify-end">
-                          {!setoran && status !== 'Sudah Diterima' && (
-                            <button onClick={() => konfirmasiTerima(r.id)}
-                              className="text-[12px] font-medium px-2.5 py-0.5 rounded-full bg-green-600 text-white">Terima</button>
-                          )}
-                          <span className={`text-[14px] font-medium tabular-nums ${setoran ? (ditolak ? 'text-gray-400 line-through' : 'text-gray-900') : 'text-blue-600'}`}>
-                            {setoran ? '' : '+'}{(Number(r.jumlah) || 0).toLocaleString('id-ID')}
-                          </span>
+                        <span className={`text-[14px] font-medium tabular-nums text-right ${ditolak ? 'text-gray-400 line-through' : masuk ? 'text-blue-600' : 'text-gray-900'}`}>
+                          {masuk ? '+' : ''}{(Number(r.jumlah) || 0).toLocaleString('id-ID')}
                         </span>
                       </div>
                     )
@@ -714,12 +715,12 @@ export default function SetoranPusat() {
 
         {/* HP: popup input setoran baru & popup edit setoran (Simpan / Hapus) */}
         {tambahHp && (
-          <LembarSetoranHp judul="Setoran ke Pusat" nilai={formSetoran} daftarKaryawan={daftarKaryawan}
+          <LembarSetoranHp judul="Catat Setoran & Modal" nilai={formSetoran} daftarKaryawan={daftarKaryawan}
             ubah={(perubahan) => setFormSetoran((f) => ({ ...f, ...perubahan }))}
-            onTutup={() => setTambahHp(false)} onSimpan={simpanBaruHp} labelSimpan="Setorkan" sibuk={simpanHp} />
+            onTutup={() => setTambahHp(false)} onSimpan={simpanBaruHp} labelSimpan="Simpan" sibuk={simpanHp} />
         )}
         {editHp && (
-          <LembarSetoranHp judul="Edit Setoran" nilai={editHp} daftarKaryawan={daftarKaryawan}
+          <LembarSetoranHp judul="Edit Catatan" nilai={editHp} daftarKaryawan={daftarKaryawan}
             subjudul={editHp.status === 'Rejected' ? `Ditolak${editHp.alasanReject ? `: ${editHp.alasanReject}` : ''}` : ''}
             ubah={(perubahan) => setEditHp((f) => ({ ...f, ...perubahan }))}
             onTutup={() => setEditHp(null)} onSimpan={simpanEditHp} labelSimpan="Simpan" onHapus={hapusEditHp} sibuk={simpanHp} />
@@ -728,7 +729,7 @@ export default function SetoranPusat() {
         {/* Modal dari Pusat (desktop; di HP digabung ke tabel di atas) */}
         <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:hidden">
           <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0 flex-wrap">
-            <p className="font-semibold text-sm">Modal dari Pusat</p>
+            <p className="font-semibold text-sm">Modal dari Pusat <span className="font-normal text-gray-400">(catatan lama, hanya dibaca)</span></p>
             <div className="flex items-center gap-1.5">
               <select value={rentang} onChange={(e) => setRentang(e.target.value)}
                 className="border rounded px-2 py-1 text-xs bg-white">
@@ -745,7 +746,7 @@ export default function SetoranPusat() {
           <div className="flex-1 overflow-y-auto p-2.5">
             {riwayatModalPusat.length === 0 ? (
               <div className="bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
-                Belum ada modal yang dikirim pusat.
+                Tidak ada catatan lama modal dari pusat di rentang ini.
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -776,12 +777,6 @@ export default function SetoranPusat() {
                     </div>
                     <div className="text-right flex flex-col items-end gap-2 shrink-0 ml-2">
                       <p className="font-bold text-blue-600">{formatRp(m.jumlah)}</p>
-                      {m.statusTerima !== 'Sudah Diterima' && (
-                        <button onClick={() => konfirmasiTerima(m.id)}
-                          className="bg-green-500 text-white rounded px-2.5 py-1 text-xs hover:bg-green-600">
-                          Konfirmasi Diterima
-                        </button>
-                      )}
                     </div>
                   </div>
                 ))}

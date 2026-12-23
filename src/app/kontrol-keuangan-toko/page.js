@@ -6,7 +6,7 @@ import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { useAuth } from '@/lib/auth'
 import { collection, getDocs, query, where, doc, setDoc, onSnapshot } from 'firebase/firestore'
-import { kolomSetoran, kolomModalPusat } from '@/lib/keuanganHarian'
+import { kolomJenisSetoran, kolomModalPusat } from '@/lib/keuanganHarian'
 
 const formatRp = (n) => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID')
 
@@ -102,10 +102,10 @@ export default function KontrolKeuanganToko() {
       catatan[key][kolom] = (catatan[key][kolom] || 0) + nilai
     }
 
-    // 1. Setoran — abaikan yang statusnya 'Rejected' (tidak pernah ikut
-    //    dihitung, lihat kontrol-setoran/page.js). Jenisnya dibatasi sesuai
-    //    `sisi`: 'Tutup Buku MBS' hanya relevan buat sisi MBS, selain itu
-    //    (jenis 'Setoran') hanya relevan buat sisi Susuk.
+    // 1. Catatan toko (koleksi 'setoran') — abaikan yang statusnya 'Rejected'
+    //    (setoran lama yang ditolak pusat, tidak pernah ikut dihitung).
+    //    Jenisnya dibatasi sesuai `sisi`: Tutup Buku MBS & MBS untuk sisi MBS,
+    //    Setoran & Modal Susuk untuk sisi Susuk.
     const qSetoran = semuaToko
       ? query(collection(db, 'setoran'), where('tanggal', '>=', awal), where('tanggal', '<=', akhir))
       : query(collection(db, 'setoran'), where('kodeToko', '==', kodeTokoFilter), where('tanggal', '>=', awal), where('tanggal', '<=', akhir))
@@ -113,9 +113,12 @@ export default function KontrolKeuanganToko() {
     snapSetoran.docs.forEach((d) => {
       const s = d.data()
       if (s.statusApproval === 'Rejected') return
-      const kolom = kolomSetoran(s.jenis)
-      if (sisi === 'susuk' && kolom !== 'setoranUmum') return
-      if (sisi === 'mbs' && kolom !== 'setoranTutupMBS') return
+      // Koleksi 'setoran' = catatan toko, 4 jenis: Setoran -> setoranUmum,
+      // Tutup Buku MBS -> setoranTutupMBS, Modal Susuk -> modalSusukMasuk,
+      // MBS -> mbsMasuk (sama seperti delta yang dicatat halaman Setoran).
+      const kolom = kolomJenisSetoran(s.jenis)
+      if (sisi === 'susuk' && kolom !== 'setoranUmum' && kolom !== 'modalSusukMasuk') return
+      if (sisi === 'mbs' && kolom !== 'setoranTutupMBS' && kolom !== 'mbsMasuk') return
       tambah(s.kodeToko, s.tanggal, kolom, s.jumlah || 0)
     })
 

@@ -30,6 +30,12 @@ export const kolomSetoran = (jenis) => jenis === 'Tutup Buku MBS' ? 'setoranTutu
 // jenis modal dari pusat ('Modal Susuk' / 'MBS') -> kolom keuanganHarian yang sesuai.
 export const kolomModalPusat = (jenis) => jenis === 'MBS' ? 'mbsMasuk' : 'modalSusukMasuk'
 
+// Catatan mandiri toko (koleksi 'setoran') berisi 4 jenis: Setoran & Tutup
+// Buku MBS (uang KELUAR ke pusat), Modal Susuk & MBS (uang MASUK dari pusat).
+// jenis -> kolom keuanganHarian yang sesuai.
+export const JENIS_MASUK_TOKO = ['Modal Susuk', 'MBS']
+export const kolomJenisSetoran = (jenis) => JENIS_MASUK_TOKO.includes(jenis) ? kolomModalPusat(jenis) : kolomSetoran(jenis)
+
 // deltaPerKolom: { masukCash: 50000, modalTF: -20000, ... } — kolom yang
 // tidak disebut/0 tidak ikut ditulis (hemat write). Dipanggil setiap kali ada
 // transaksi baru/edit/hapus yang mempengaruhi salah satu dari 6 kolom ini,

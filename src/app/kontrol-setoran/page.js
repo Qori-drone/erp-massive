@@ -13,7 +13,7 @@ import {
   query,
   orderBy
 } from 'firebase/firestore'
-import { catatDeltaKeuangan, kolomSetoran } from '@/lib/keuanganHarian'
+import { catatDeltaKeuangan, kolomJenisSetoran } from '@/lib/keuanganHarian'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const formatAngka = (nilai) => {
@@ -57,7 +57,10 @@ export default function KontrolSetoran() {
     const unsubSetoran = onSnapshot(
       query(collection(db, 'setoran'), orderBy('tanggal', 'desc')),
       (snap) => {
-        setDaftarSetoran(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+        // Catatan mandiri toko (mandiri: true — Setoran/Tutup Buku MBS/Modal
+        // Susuk/MBS yang dicatat sendiri oleh toko) tidak lagi melalui
+        // persetujuan pusat, jadi tidak ditampilkan di sini.
+        setDaftarSetoran(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((s) => !s.mandiri))
       }
     )
 
@@ -118,7 +121,7 @@ export default function KontrolSetoran() {
     // Kalau sebelumnya Rejected (deltanya sudah dibalik saat reject), begitu
     // di-approve langsung dari status Rejected, delta perlu ditambahkan lagi.
     if (s && s.statusApproval === 'Rejected' && s.kodeToko && s.tanggal) {
-      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomSetoran(s.jenis)]: s.jumlah || 0 }).catch(() => {})
+      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomJenisSetoran(s.jenis)]: s.jumlah || 0 }).catch(() => {})
     }
   }
 
@@ -134,7 +137,7 @@ export default function KontrolSetoran() {
     // Hanya balik delta kalau sebelumnya BELUM Rejected (supaya klik reject
     // dua kali tidak dobel mengurangi).
     if (s && s.statusApproval !== 'Rejected' && s.kodeToko && s.tanggal) {
-      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomSetoran(s.jenis)]: -(s.jumlah || 0) }).catch(() => {})
+      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomJenisSetoran(s.jenis)]: -(s.jumlah || 0) }).catch(() => {})
     }
     setShowReject(null)
     setAlasanReject((prev) => { const n = { ...prev }; delete n[id]; return n })
@@ -150,7 +153,7 @@ export default function KontrolSetoran() {
     // Kalau sebelumnya Rejected (deltanya sudah dibalik), reset ke Menunggu
     // berarti setorannya dianggap valid lagi — delta perlu ditambahkan lagi.
     if (s && s.statusApproval === 'Rejected' && s.kodeToko && s.tanggal) {
-      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomSetoran(s.jenis)]: s.jumlah || 0 }).catch(() => {})
+      catatDeltaKeuangan(s.kodeToko, s.tanggal, { [kolomJenisSetoran(s.jenis)]: s.jumlah || 0 }).catch(() => {})
     }
   }
 
