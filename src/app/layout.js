@@ -49,18 +49,25 @@ const pathTerlarangManajemen = [
   '/transaksi', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
-// Tombol "+" (Transaksi Baru) di kanan bar atas — khusus tampilan HP di halaman
-// /transaksi. Mengirim event ke halaman Transaksi supaya popup form dibuka.
+// Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
+// Baru) dan /setoran (Setoran Baru). Mengirim event ke halamannya supaya popup
+// input dibuka.
 const EVENT_TRANSAKSI_BARU = 'erp:transaksi-baru'
 // id elemen di bawah judul bar atas HP — halaman (mis. Transaksi) bisa menaruh
 // dropdown kecil di sini lewat React portal.
 const SLOT_SUBJUDUL_HP = 'slot-subjudul-hp'
+// Halaman yang punya tombol "+" di bar atas HP, beserta event yang dikirim.
+const TOMBOL_TAMBAH_HP = {
+  '/transaksi': { event: EVENT_TRANSAKSI_BARU, label: 'Transaksi Baru' },
+  '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
+}
 function TombolTambahHp({ pathname }) {
-  if (pathname !== '/transaksi') return null
+  const tombol = TOMBOL_TAMBAH_HP[pathname]
+  if (!tombol) return null
   return (
     <div className="md:hidden shrink-0 ml-auto flex items-center">
-      <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
-        aria-label="Transaksi Baru" title="Transaksi Baru"
+      <button onClick={() => window.dispatchEvent(new Event(tombol.event))}
+        aria-label={tombol.label} title={tombol.label}
         className="w-9 h-9 mr-0.5 flex items-center justify-center rounded-full bg-white text-[#2563eb] shadow-[0_1px_3px_rgba(15,23,42,0.25)] [-webkit-tap-highlight-color:transparent] transition-[scale] duration-150 ease-out active:scale-90">
         <svg viewBox="0 0 24 24" aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
           <path d="M12 5v14M5 12h14" />

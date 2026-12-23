@@ -100,6 +100,70 @@ const JENIS_SETORAN = [
   },
 ]
 
+// HP: lembar popup dari bawah untuk input setoran baru & edit setoran.
+function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup, onSimpan, labelSimpan, onHapus, sibuk }) {
+  const bisaSimpan = Number(parseAngka(nilai.jumlah || '')) > 0 && !!nilai.tanggal
+  return (
+    <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={() => !sibuk && onTutup()}>
+      <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
+        className="w-full bg-white rounded-t-2xl shadow-2xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="min-w-0">
+            <p className="text-[16px] font-semibold">{judul}</p>
+            {subjudul && <p className="text-[12px] text-red-600 truncate">{subjudul}</p>}
+          </div>
+          <button onClick={onTutup} aria-label={`Tutup ${judul.toLowerCase()}`}
+            className="shrink-0 w-8 h-8 -mr-1 flex items-center justify-center text-gray-400 text-2xl leading-none">×</button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="text-xs text-gray-500 mb-1 block">Diinput oleh</span>
+            <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })}
+              className="border rounded px-2.5 py-2 w-full text-sm bg-white">
+              {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
+                <option value={nilai.karyawan}>{nilai.karyawan}</option>
+              )}
+              {urutkanKaryawan(daftarKaryawan).map((k) => (
+                <option key={k.id} value={k.namaPanggilan || k.nama}>
+                  {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-xs text-gray-500 mb-1 block">Tanggal</span>
+            <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })}
+              className="border border-blue-200 bg-blue-50 rounded px-2.5 py-2 w-full text-sm font-medium text-blue-700" />
+          </label>
+          <label className="block col-span-2">
+            <span className="text-xs text-gray-500 mb-1 block">Jenis Setoran</span>
+            <select value={nilai.jenis} onChange={(e) => ubah({ jenis: e.target.value })}
+              className="border rounded px-2.5 py-2 w-full text-sm bg-white">
+              {JENIS_SETORAN.map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
+            </select>
+          </label>
+          <label className="block col-span-2">
+            <span className="text-xs text-gray-500 mb-1 block">Jumlah (Rp)</span>
+            <input type="text" inputMode="numeric" placeholder="contoh: 500.000" value={formatAngka(nilai.jumlah)}
+              onChange={(e) => ubah({ jumlah: parseAngka(e.target.value) })}
+              className="border rounded px-2.5 py-2 w-full text-sm" />
+          </label>
+        </div>
+        <div className="mt-4 flex gap-2">
+          {onHapus && (
+            <button onClick={onHapus} disabled={sibuk}
+              className="px-4 h-10 rounded-lg border border-red-200 bg-red-50 text-red-600 text-sm font-medium disabled:opacity-50">Hapus</button>
+          )}
+          <button onClick={onSimpan} disabled={sibuk || !bisaSimpan}
+            className="flex-1 h-10 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">
+            {sibuk ? 'Menyimpan…' : labelSimpan}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function SetoranPusat() {
   const { user } = useAuth()
   const tokoLogin = user?.role === 'toko' ? user.kodeToko : null
@@ -123,6 +187,16 @@ export default function SetoranPusat() {
   // HP: popup edit setoran { id, karyawan, jenis, jumlah, tanggal, keterangan }
   const [editHp, setEditHp] = useState(null)
   const [simpanHp, setSimpanHp] = useState(false)
+  // HP: popup input setoran baru (dibuka dari tombol + di bar atas).
+  const [tambahHp, setTambahHp] = useState(false)
+  useEffect(() => {
+    const buka = () => {
+      setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '', tanggal: tanggalLokal() }))
+      setTambahHp(true)
+    }
+    window.addEventListener('erp:setoran-baru', buka)
+    return () => window.removeEventListener('erp:setoran-baru', buka)
+  }, [])
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
@@ -341,6 +415,18 @@ export default function SetoranPusat() {
       setSimpanHp(false)
     }
   }
+  const simpanBaruHp = async () => {
+    if (!Number(parseAngka(formSetoran.jumlah || '')) || !kodeToko) return
+    setSimpanHp(true)
+    try {
+      await tambahSetoran()
+      setTambahHp(false)
+    } catch (e) {
+      alert('Gagal menyimpan setoran: ' + e.message)
+    } finally {
+      setSimpanHp(false)
+    }
+  }
   const hapusEditHp = async () => {
     if (!editHp) return
     if (await hapusSetoran(editHp.id)) setEditHp(null)
@@ -361,8 +447,8 @@ export default function SetoranPusat() {
     <div className="h-screen flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:overflow-visible">
       <div className="flex-1 overflow-hidden flex gap-3 p-2 max-md:flex-col max-md:overflow-visible">
 
-        {/* Setoran ke Pusat */}
-        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px] max-md:w-full max-md:overflow-visible">
+        {/* Setoran ke Pusat (desktop; di HP input lewat popup dari tombol + di bar atas) */}
+        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px] max-md:hidden">
           <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
             <p className="font-semibold text-sm">Setoran ke Pusat</p>
             {!tokoLogin && (
@@ -527,13 +613,21 @@ export default function SetoranPusat() {
         <div className="md:hidden bg-white rounded-xl shadow-sm overflow-hidden">
           <div className="px-3 py-2.5 border-b flex items-center justify-between gap-2">
             <p className="font-semibold text-sm">Riwayat Setoran &amp; Modal</p>
-            <select value={tahunHp} onChange={(e) => setTahunHp(Number(e.target.value))} aria-label="Tahun riwayat"
-              className="border rounded px-2.5 py-1 text-sm bg-white font-medium">
-              {DAFTAR_TAHUN_HP.map((th) => <option key={th} value={th}>{th}</option>)}
-            </select>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!tokoLogin && (
+                <select value={kodeToko} onChange={(e) => setKodeToko(e.target.value)} aria-label="Toko"
+                  className="border rounded px-2 py-1 text-sm bg-white max-w-[7.5rem]">
+                  {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.nama}</option>)}
+                </select>
+              )}
+              <select value={tahunHp} onChange={(e) => setTahunHp(Number(e.target.value))} aria-label="Tahun riwayat"
+                className="border rounded px-2.5 py-1 text-sm bg-white font-medium">
+                {DAFTAR_TAHUN_HP.map((th) => <option key={th} value={th}>{th}</option>)}
+              </select>
+            </div>
           </div>
           {riwayatGabunganHp.length === 0 ? (
-            <div className="p-6 text-center text-gray-400 text-xs">Belum ada setoran atau modal di tahun {tahunHp}.</div>
+            <div className="p-6 text-center text-gray-400 text-xs">Belum ada setoran atau modal di tahun {tahunHp}.<br />Tekan + di kanan atas untuk input setoran.</div>
           ) : (
             <table className="w-full text-xs" aria-label="Riwayat setoran dan modal">
               <thead>
@@ -591,65 +685,17 @@ export default function SetoranPusat() {
           )}
         </div>
 
-        {/* HP: popup edit setoran (Simpan / Hapus) */}
+        {/* HP: popup input setoran baru & popup edit setoran (Simpan / Hapus) */}
+        {tambahHp && (
+          <LembarSetoranHp judul="Setoran ke Pusat" nilai={formSetoran} daftarKaryawan={daftarKaryawan}
+            ubah={(perubahan) => setFormSetoran((f) => ({ ...f, ...perubahan }))}
+            onTutup={() => setTambahHp(false)} onSimpan={simpanBaruHp} labelSimpan="Setorkan" sibuk={simpanHp} />
+        )}
         {editHp && (
-          <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={() => !simpanHp && setEditHp(null)}>
-            <div role="dialog" aria-label="Edit setoran" onClick={(e) => e.stopPropagation()}
-              className="w-full bg-white rounded-t-2xl shadow-2xl px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="min-w-0">
-                  <p className="text-[16px] font-semibold">Edit Setoran</p>
-                  {editHp.status === 'Rejected' && (
-                    <p className="text-[12px] text-red-600 truncate">Ditolak{editHp.alasanReject ? `: ${editHp.alasanReject}` : ''}</p>
-                  )}
-                </div>
-                <button onClick={() => setEditHp(null)} aria-label="Tutup edit setoran"
-                  className="shrink-0 w-8 h-8 -mr-1 flex items-center justify-center text-gray-400 text-2xl leading-none">×</button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="text-xs text-gray-500 mb-1 block">Diinput oleh</span>
-                  <select value={editHp.karyawan} onChange={(e) => setEditHp((f) => ({ ...f, karyawan: e.target.value }))}
-                    className="border rounded px-2.5 py-2 w-full text-sm bg-white">
-                    {editHp.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === editHp.karyawan) && (
-                      <option value={editHp.karyawan}>{editHp.karyawan}</option>
-                    )}
-                    {urutkanKaryawan(daftarKaryawan).map((k) => (
-                      <option key={k.id} value={k.namaPanggilan || k.nama}>
-                        {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="text-xs text-gray-500 mb-1 block">Tanggal</span>
-                  <input type="date" value={editHp.tanggal} onChange={(e) => setEditHp((f) => ({ ...f, tanggal: e.target.value }))}
-                    className="border border-blue-200 bg-blue-50 rounded px-2.5 py-2 w-full text-sm font-medium text-blue-700" />
-                </label>
-                <label className="block col-span-2">
-                  <span className="text-xs text-gray-500 mb-1 block">Jenis Setoran</span>
-                  <select value={editHp.jenis} onChange={(e) => setEditHp((f) => ({ ...f, jenis: e.target.value }))}
-                    className="border rounded px-2.5 py-2 w-full text-sm bg-white">
-                    {JENIS_SETORAN.map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
-                  </select>
-                </label>
-                <label className="block col-span-2">
-                  <span className="text-xs text-gray-500 mb-1 block">Jumlah (Rp)</span>
-                  <input type="text" inputMode="numeric" value={formatAngka(editHp.jumlah)}
-                    onChange={(e) => setEditHp((f) => ({ ...f, jumlah: parseAngka(e.target.value) }))}
-                    className="border rounded px-2.5 py-2 w-full text-sm" />
-                </label>
-              </div>
-              <div className="mt-4 flex gap-2">
-                <button onClick={hapusEditHp} disabled={simpanHp}
-                  className="px-4 h-10 rounded-lg border border-red-200 bg-red-50 text-red-600 text-sm font-medium disabled:opacity-50">Hapus</button>
-                <button onClick={simpanEditHp} disabled={simpanHp || !Number(parseAngka(editHp.jumlah)) || !editHp.tanggal}
-                  className="flex-1 h-10 rounded-lg bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">
-                  {simpanHp ? 'Menyimpan…' : 'Simpan'}
-                </button>
-              </div>
-            </div>
-          </div>
+          <LembarSetoranHp judul="Edit Setoran" nilai={editHp} daftarKaryawan={daftarKaryawan}
+            subjudul={editHp.status === 'Rejected' ? `Ditolak${editHp.alasanReject ? `: ${editHp.alasanReject}` : ''}` : ''}
+            ubah={(perubahan) => setEditHp((f) => ({ ...f, ...perubahan }))}
+            onTutup={() => setEditHp(null)} onSimpan={simpanEditHp} labelSimpan="Simpan" onHapus={hapusEditHp} sibuk={simpanHp} />
         )}
 
         {/* Modal dari Pusat (desktop; di HP digabung ke tabel di atas) */}
