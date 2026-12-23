@@ -1215,11 +1215,59 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
     onBukaRincian(trx)
   }
 
+  // Geser area kartu ke kiri -> tampilan ringkas berisi tombol merk (ketuk
+  // langsung buka rincian); geser ke kanan / "‹ Kartu" -> kembali ke kartu.
+  // Lapisan mengikuti jari selama digeser; gerakan naik-turun tetap menggulir.
+  const [modeMerk, setModeMerk] = useState(false)
+  const refLapis = useRef(null)
+  const refSamping = useRef(null)
+  const mulaiGeserSamping = (e) => {
+    const t = e.touches[0]
+    refSamping.current = { x0: t.clientX, y0: t.clientY, arah: null, dx: 0, t0: performance.now() }
+  }
+  const geserSamping = (e) => {
+    const gs = refSamping.current
+    const el = refLapis.current
+    if (!gs || !el) return
+    const t = e.touches[0]
+    const dx = t.clientX - gs.x0
+    const dy = t.clientY - gs.y0
+    if (!gs.arah) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+      gs.arah = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'h' : 'v'
+    }
+    if (gs.arah !== 'h') return
+    // Arah yang tidak berlaku (kanan saat di kartu, kiri saat di merk) diredam.
+    const d = (!modeMerk && dx > 0) || (modeMerk && dx < 0) ? dx * 0.25 : dx
+    gs.dx = d
+    el.style.transition = 'none'
+    el.style.transform = `translateX(calc(${modeMerk ? '-50%' : '0px'} + ${d}px))`
+  }
+  const lepasGeserSamping = () => {
+    const gs = refSamping.current
+    refSamping.current = null
+    const el = refLapis.current
+    if (!gs || gs.arah !== 'h' || !el) return
+    const lebar = el.parentElement?.clientWidth || 360
+    const laju = gs.dx / Math.max(1, performance.now() - gs.t0) // px per ms
+    const ganti = modeMerk ? (gs.dx > lebar * 0.25 || laju > 0.45) : (gs.dx < -lebar * 0.25 || laju < -0.45)
+    const tujuan = ganti ? !modeMerk : modeMerk
+    el.style.transition = ''
+    el.style.transform = `translateX(${tujuan ? '-50%' : '0px'})`
+    if (ganti) setModeMerk(tujuan)
+  }
+
   return (
     <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
       style={{ top: 'var(--tinggi-atas, 52px)' }}>
       {atas}
-      <div className="relative flex-1 min-h-0">
+      <div className="relative flex-1 min-h-0 overflow-hidden"
+        onTouchStart={mulaiGeserSamping} onTouchMove={geserSamping}
+        onTouchEnd={lepasGeserSamping} onTouchCancel={lepasGeserSamping}>
+      <div ref={refLapis} data-lapis-slot=""
+        className="flex h-full w-[200%] transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        style={{ transform: modeMerk ? 'translateX(-50%)' : 'translateX(0px)' }}>
+      <div className="relative w-1/2 h-full" inert={modeMerk}>
         {n === 0 ? (
           <div className="h-full flex items-center justify-center text-sm text-gray-400">Belum ada transaksi.</div>
         ) : (
@@ -1227,7 +1275,7 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
             onTouchStart={() => { refDisentuh.current = true }}
             onTouchEnd={() => { refDisentuh.current = false; jadwalkanPusatkan() }}
             onTouchCancel={() => { refDisentuh.current = false; jadwalkanPusatkan() }}
-            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory px-3">
+            className="relative h-full overflow-y-auto overscroll-contain no-scrollbar snap-y snap-mandatory touch-pan-y px-3">
             <div className="h-2" aria-hidden="true" />
             {tampilan.map(({ trx, g, salin }) => {
               // Gaya opacity/transform diatur langsung oleh terapkanGaya() saat
@@ -1256,9 +1304,36 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
           </div>
         )}
       </div>
+      {/* Tampilan ringkas: tombol merk unit (+ nama kecil), urut sama dengan
+          kartu. Ketuk -> rincian langsung terbuka. */}
+      <div data-daftar-merk="" inert={!modeMerk}
+        className="w-1/2 h-full overflow-y-auto overscroll-contain no-scrollbar touch-pan-y px-3 pt-2.5 pb-6">
+        <div className="flex items-center justify-between gap-2 pb-2">
+          <span className="text-[12px] text-gray-500">Ketuk merk untuk buka rincian</span>
+          <button type="button" onClick={() => setModeMerk(false)}
+            className="shrink-0 h-8 px-2 -mr-1 rounded-lg text-[13px] font-medium text-blue-600 active:bg-blue-50">‹ Kartu</button>
+        </div>
+        {n === 0 ? (
+          <p className="py-8 text-sm text-gray-400 text-center">Belum ada transaksi.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {daftar.map(({ trx }) => (
+              <button key={trx.id} type="button" onClick={() => onBukaRincian(trx)}
+                aria-label={`Buka rincian ${trx.merk || '-'} — ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}`}
+                className="max-w-full min-w-0 text-left rounded-xl border border-gray-200 bg-white shadow-sm px-3 py-2 active:bg-gray-50">
+                <div className="text-[14px] font-semibold leading-snug text-gray-900 truncate">{trx.merk || '-'}</div>
+                <div className="text-[11px] leading-snug text-gray-500 truncate">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      </div>
+      </div>
       {/* Pintasan: satu tombol nama pelanggan per kartu, urut sesuai kartu di
-          tab ini. Ketuk untuk langsung lompat ke kartu itu. */}
-      {n > 1 && <BarPintasanHp daftar={daftar} fokusLogis={fokusLogis} onPilih={keKartuLogis} />}
+          tab ini. Ketuk untuk langsung lompat ke kartu itu. (Disembunyikan
+          di tampilan merk.) */}
+      {n > 1 && !modeMerk && <BarPintasanHp daftar={daftar} fokusLogis={fokusLogis} onPilih={keKartuLogis} />}
     </div>
   )
 }
