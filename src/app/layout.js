@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import './globals.css'
@@ -475,17 +475,33 @@ function AppLayout({ children }) {
   // tampil sama besar (±3–4 kartu transaksi per layar). Halaman lain yang
   // belum disesuaikan tetap normal (bisa di-zoom). Desktop/tablet tidak
   // terpengaruh.
+  // Next.js memasang ulang viewport bawaan (width=device-width) setiap pindah
+  // halaman; kalau baru dikoreksi di useEffect, sempat tergambar satu frame
+  // dengan lebar asli HP -> header terlihat mengecil lalu membesar. Jadi
+  // setiap perubahan pada <meta viewport> langsung dikoreksi lewat
+  // MutationObserver (jalan sebelum layar digambar ulang).
+  const refIsiViewport = useRef(null)
+  const terapkanViewport = () => {
+    const isi = refIsiViewport.current
+    if (!isi) return
+    document.querySelectorAll('meta[name="viewport"]').forEach((m) => {
+      if (m.getAttribute('content') !== isi) m.setAttribute('content', isi)
+    })
+  }
   useEffect(() => {
-    const meta = document.querySelector('meta[name="viewport"]')
-    if (!meta) return
+    const pengamat = new MutationObserver(terapkanViewport)
+    pengamat.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] })
+    return () => pengamat.disconnect()
+  }, [])
+  useLayoutEffect(() => {
     const atur = () => {
       const hp = Math.min(window.screen.width, window.screen.height) < 600
       const potret = window.matchMedia('(orientation: portrait)').matches
       const halamanSiapHp = HALAMAN_SIAP_HP.some((p) => pathname === p || pathname.startsWith(p + '/'))
-      const isi = hp && potret && halamanSiapHp
+      refIsiViewport.current = hp && potret && halamanSiapHp
         ? `width=${LEBAR_LAYOUT_HP}, user-scalable=no`
         : 'width=device-width, initial-scale=1'
-      if (meta.getAttribute('content') !== isi) meta.setAttribute('content', isi)
+      terapkanViewport()
     }
     atur()
     const mqPotret = window.matchMedia('(orientation: portrait)')
