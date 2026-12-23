@@ -13,6 +13,8 @@ export default function NotaModal({ trx, pekerjaan, toko, onTutup, judulHp }) {
   const [gambarUrl, setGambarUrl] = useState(null)
   const [status, setStatus] = useState('memuat') // memuat | siap | gagal
   const [labelCopyLink, setLabelCopyLink] = useState('')
+  // HP: langkah 1 (chat pelanggan dibuka lewat nomornya) sudah diketuk?
+  const [chatDibuka, setChatDibuka] = useState(false)
 
   const { pesan, link, noHpPelanggan } = siapkanPesanNotaWA(trx, toko)
 
@@ -88,6 +90,22 @@ export default function NotaModal({ trx, pekerjaan, toko, onTutup, judulHp }) {
     simpanGambar()
     window.open(link, '_blank', 'noopener')
   }
+  // HP, ada nomor WA: menu bagikan tidak bisa langsung menuju nomor tertentu
+  // (pelanggan yang belum disimpan pun tidak muncul di pencarian). Jadi:
+  // 1) buka chat pelanggan lewat nomornya (wa.me) dengan pesan terisi,
+  // 2) kirim gambar nota lewat menu bagikan — chat pelanggan sekarang ada
+  //    paling atas di daftar chat terbaru WhatsApp.
+  const kirimGambarSaja = async () => {
+    if (!canvasRef.current) return
+    const blob = await new Promise((res) => canvasRef.current.toBlob(res, 'image/png'))
+    const file = blob ? new File([blob], namaFile, { type: 'image/png' }) : null
+    if (file && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }) } catch (e) { /* dibatalkan */ }
+      return
+    }
+    simpanGambar()
+    alert('Gambar nota tersimpan di HP. Lampirkan dari galeri di chat pelanggan.')
+  }
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4 max-md:z-[70]"
@@ -156,14 +174,36 @@ export default function NotaModal({ trx, pekerjaan, toko, onTutup, judulHp }) {
           <button onClick={onTutup} aria-label="Tutup" className="shrink-0 w-8 h-8 -mr-1 flex items-center justify-center text-gray-400 text-2xl leading-none">×</button>
         </div>
         <div className="shrink-0 px-4 pt-3 pb-2 flex flex-col gap-2">
-          <button onClick={bagikanNota} disabled={status !== 'siap'}
-            className="h-11 rounded-lg bg-green-600 text-white text-[15px] font-semibold disabled:bg-gray-200 disabled:text-gray-400">
-            {status === 'siap' ? '📤 Kirim Nota ke WhatsApp' : status === 'gagal' ? 'Gagal membuat gambar nota' : 'Menyiapkan nota…'}
-          </button>
-          <p className="text-[12px] text-gray-500 -mt-0.5">Gambar nota + pesan terkirim sekaligus. Pilih WhatsApp, lalu pilih chat pelanggan.</p>
-          <div className="grid grid-cols-3 gap-2">
-            <a href={link} target="_blank" rel="noopener noreferrer"
-              className="h-9 rounded-lg bg-green-50 text-green-700 text-[13px] font-medium flex items-center justify-center">💬 Chat WA</a>
+          {noHpPelanggan ? (
+            <>
+              <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => setChatDibuka(true)}
+                className={`h-11 rounded-lg text-[15px] font-semibold flex items-center justify-center gap-2 ${chatDibuka
+                  ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-green-600 text-white'}`}>
+                <span className={`w-5 h-5 rounded-full text-[12px] flex items-center justify-center ${chatDibuka ? 'bg-green-600 text-white' : 'bg-white/25'}`}>{chatDibuka ? '✓' : '1'}</span>
+                Kirim pesan ke {trx.noHp}
+              </a>
+              <button onClick={kirimGambarSaja} disabled={status !== 'siap'}
+                className={`h-11 rounded-lg text-[15px] font-semibold flex items-center justify-center gap-2 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-transparent ${chatDibuka
+                  ? 'bg-green-600 text-white' : 'bg-white text-green-700 border border-green-300'}`}>
+                <span className={`w-5 h-5 rounded-full text-[12px] flex items-center justify-center ${chatDibuka ? 'bg-white/25' : 'bg-green-100'}`}>2</span>
+                {status === 'siap' ? 'Kirim gambar nota' : status === 'gagal' ? 'Gagal membuat gambar nota' : 'Menyiapkan nota…'}
+              </button>
+              <p className="text-[12px] text-gray-500 -mt-0.5">
+                {chatDibuka
+                  ? 'Pilih WhatsApp → chat pelanggan ada paling atas (chat terbaru).'
+                  : 'Langkah 1 langsung membuka chat pelanggan. Tekan kirim di WhatsApp, lalu kembali ke sini.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <button onClick={bagikanNota} disabled={status !== 'siap'}
+                className="h-11 rounded-lg bg-green-600 text-white text-[15px] font-semibold disabled:bg-gray-200 disabled:text-gray-400">
+                {status === 'siap' ? '📤 Kirim Nota ke WhatsApp' : status === 'gagal' ? 'Gagal membuat gambar nota' : 'Menyiapkan nota…'}
+              </button>
+              <p className="text-[12px] text-gray-500 -mt-0.5">Tanpa nomor WA: pilih WhatsApp, lalu cari chat pelanggan.</p>
+            </>
+          )}
+          <div className="grid grid-cols-2 gap-2">
             <button onClick={simpanGambar} disabled={status !== 'siap'}
               className="h-9 rounded-lg bg-gray-100 text-gray-700 text-[13px] font-medium disabled:text-gray-300">⬇️ Simpan</button>
             <button onClick={() => gambarUrl && cetakGambarViaIframe(gambarUrl)} disabled={status !== 'siap'}
