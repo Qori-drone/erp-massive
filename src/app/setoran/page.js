@@ -196,6 +196,9 @@ export default function SetoranPusat() {
   const [rentang, setRentang] = useState('hari_ini')
   const [customTahun, setCustomTahun] = useState(tahunSekarang)
   const [tahunHp, setTahunHp] = useState(tahunSekarang)
+  // HP: bulan yang dibuka/ditutup manual { 'YYYY-MM': true/false }. Bawaan:
+  // hanya bulan terakhir (paling atas) yang terbuka; reset saat ganti tahun.
+  const [bukaBulanHp, setBukaBulanHp] = useState({})
   // HP: popup edit setoran { id, karyawan, jenis, jumlah, tanggal, keterangan }
   const [editHp, setEditHp] = useState(null)
   const [simpanHp, setSimpanHp] = useState(false)
@@ -433,6 +436,9 @@ export default function SetoranPusat() {
     try {
       await tambahSetoran()
       setTambahHp(false)
+      // Bulan setoran baru ikut dibuka supaya langsung kelihatan di daftar.
+      const bulanBaru = (formSetoran.tanggal || '').slice(0, 7)
+      if (bulanBaru) setBukaBulanHp((m) => ({ ...m, [bulanBaru]: true }))
     } catch (e) {
       alert('Gagal menyimpan setoran: ' + e.message)
     } finally {
@@ -635,7 +641,7 @@ export default function SetoranPusat() {
                   {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.nama}</option>)}
                 </select>
               )}
-              <select value={tahunHp} onChange={(e) => setTahunHp(Number(e.target.value))} aria-label="Tahun riwayat"
+              <select value={tahunHp} onChange={(e) => { setTahunHp(Number(e.target.value)); setBukaBulanHp({}) }} aria-label="Tahun riwayat"
                 className="border rounded-lg px-2.5 py-1 text-sm bg-white text-gray-700">
                 {DAFTAR_TAHUN_HP.map((th) => <option key={th} value={th}>{th}</option>)}
               </select>
@@ -645,14 +651,26 @@ export default function SetoranPusat() {
             <div className="px-4 pb-6 pt-3 text-center text-gray-400 text-xs border-t border-gray-100">Belum ada setoran atau modal di tahun {tahunHp}.<br />Tekan + di kanan atas untuk input setoran.</div>
           ) : (
             <div role="list" aria-label="Riwayat setoran dan modal">
-              {kelompokkanPerBulan(riwayatGabunganHp).map((g) => (
+              {kelompokkanPerBulan(riwayatGabunganHp).map((g, gi) => {
+                const terbuka = bukaBulanHp[g.kunci] ?? gi === 0
+                return (
                 <div key={g.kunci} role="presentation">
-                  <div data-bulan className="flex items-center justify-between gap-2 px-3.5 py-1.5 bg-gray-50 border-y border-gray-100 text-[12px] text-gray-500">
-                    <span className="font-medium text-gray-600">{g.bulan}</span>
+                  <button type="button" data-bulan aria-expanded={terbuka}
+                    onClick={() => setBukaBulanHp((m) => ({ ...m, [g.kunci]: !terbuka }))}
+                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2 bg-gray-50 border-y border-gray-100 text-[12px] text-gray-500 text-left [-webkit-tap-highlight-color:transparent] active:bg-gray-100 transition-colors">
+                    <span className="flex items-center gap-1.5 font-medium text-gray-600">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                        className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${terbuka ? 'rotate-90' : ''}`}><path d="M9 6l6 6-6 6" /></svg>
+                      {g.bulan}
+                      {!terbuka && <span className="font-normal text-gray-400">· {g.isi.length}</span>}
+                    </span>
                     <span className="truncate">
                       {[g.setoran ? `Setoran ${rpRingkas(g.setoran)}` : null, g.modal ? `Modal ${rpRingkas(g.modal)}` : null].filter(Boolean).join(' · ')}
                     </span>
-                  </div>
+                  </button>
+                  {/* Buka/tutup dengan animasi tinggi (grid 0fr <-> 1fr). */}
+                  <div className={`grid transition-[grid-template-rows,visibility] duration-200 ease-out ${terbuka ? 'grid-rows-[1fr] visible' : 'grid-rows-[0fr] invisible'}`}>
+                  <div className="min-h-0 overflow-hidden">
                   {g.isi.map((r, i) => {
                     const setoran = r.tipe === 'setoran'
                     const status = setoran ? (r.statusApproval || 'Menunggu') : (r.statusTerima || 'Belum Dikonfirmasi')
@@ -685,8 +703,11 @@ export default function SetoranPusat() {
                       </div>
                     )
                   })}
+                  </div>
+                  </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
