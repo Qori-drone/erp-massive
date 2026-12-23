@@ -112,7 +112,7 @@ const JENIS_SETORAN = [
   },
   {
     value: 'Tutup Buku MBS',
-    label: 'Tutup Buku MBS',
+    label: 'Tutup Buku MB',
     arah: 'keluar',
     desc: 'Menyetor sisa Modal Belanja Sp ke pusat saat tutup buku',
     color: 'bg-orange-100 text-orange-700',
@@ -126,13 +126,16 @@ const JENIS_SETORAN = [
   },
   {
     value: 'MBS',
-    label: 'MBS',
+    label: 'Modal Belanja',
     arah: 'masuk',
     desc: 'Menerima Modal Belanja Sp dari pusat',
     color: 'bg-purple-100 text-purple-700',
   },
 ]
 const arahJenis = (jenis) => (JENIS_MASUK_TOKO.includes(jenis) ? 'masuk' : 'keluar')
+// Nama tampilan jenis (nilai tersimpan tetap 'MBS' / 'Tutup Buku MBS' — dipakai
+// Kas Opname, laporan & keuangan harian).
+const labelJenis = (jenis) => JENIS_SETORAN.find((j) => j.value === jenis)?.label || jenis
 // Pilihan jenis dikelompokkan: uang keluar ke pusat / uang masuk dari pusat.
 const OpsiJenis = () => (
   <>
@@ -655,7 +658,7 @@ export default function SetoranPusat() {
 
         {/* HP: riwayat setoran + modal dari pusat dalam satu daftar per tahun,
             dikelompokkan per bulan. Satu baris per data; uang masuk dari pusat
-            (Modal Susuk / MBS) bertanda + biru. */}
+            (Modal Susuk / Modal Belanja) bertanda + biru. */}
         <div className="md:hidden bg-white rounded-xl shadow-sm overflow-hidden">
           <div className="pl-3.5 pr-3 py-2.5 flex items-center justify-between gap-2">
             <p className="font-semibold text-[15px]">Riwayat</p>
@@ -708,12 +711,12 @@ export default function SetoranPusat() {
                     return (
                       <div key={`${r.tipe}-${r.id}`} role="listitem"
                         // Catatan toko diketuk -> popup edit (modal lama dari pusat hanya dibaca).
-                        {...(setoran ? { onClick: () => bukaEditHp(r), tabIndex: 0, 'aria-label': `Edit ${r.jenis} ${Number(r.tanggal.slice(8, 10))} ${g.bulan}` } : {})}
+                        {...(setoran ? { onClick: () => bukaEditHp(r), tabIndex: 0, 'aria-label': `Edit ${labelJenis(r.jenis)} ${Number(r.tanggal.slice(8, 10))} ${g.bulan}` } : {})}
                         className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3.5 py-2.5 ${i ? 'border-t border-gray-100' : ''} ${
                           editHp?.id === r.id ? 'bg-blue-50' : ''} ${setoran ? 'cursor-pointer [-webkit-tap-highlight-color:transparent] active:bg-gray-100 transition-colors' : ''}`}>
                         <span className="text-[13px] text-gray-400 tabular-nums">{Number((r.tanggal || '').slice(8, 10)) || '-'}</span>
                         <span className="min-w-0 text-[14px] text-gray-800 truncate">
-                          {r.jenis}
+                          {labelJenis(r.jenis)}
                           {catatanStatus && <span className={`text-[12px] ${catatanStatus.warna}`}> · {catatanStatus.teks}</span>}
                           {ket && <span className="block text-[12px] text-gray-400 truncate">{ket}</span>}
                         </span>
@@ -777,7 +780,7 @@ export default function SetoranPusat() {
                   }`}>
                     <div>
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="font-medium">{m.jenis}</span>
+                        <span className="font-medium">{labelJenis(m.jenis)}</span>
                         <span className={`px-1.5 py-0.5 rounded-full font-medium ${
                           m.statusTerima === 'Sudah Diterima'
                             ? 'bg-green-100 text-green-700'
