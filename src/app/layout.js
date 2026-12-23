@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import './globals.css'
 import { AuthProvider, useAuth } from '@/lib/auth'
+import { waktuWIB } from '@/lib/tanggal'
 
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
@@ -60,8 +61,10 @@ function TombolTambahHp({ pathname }) {
     <div className="md:hidden shrink-0 ml-auto flex items-center">
       <button onClick={() => window.dispatchEvent(new Event(EVENT_TRANSAKSI_BARU))}
         aria-label="Transaksi Baru" title="Transaksi Baru"
-        className="w-10 h-10 flex items-center justify-center rounded-lg text-white text-3xl font-light leading-none active:bg-white/20">
-        +
+        className="w-9 h-9 mr-0.5 flex items-center justify-center rounded-full bg-white text-[#2563eb] shadow-[0_1px_3px_rgba(15,23,42,0.25)] [-webkit-tap-highlight-color:transparent] transition-[scale] duration-150 ease-out active:scale-90">
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
       </button>
     </div>
   )
@@ -162,6 +165,22 @@ const formatWaHp = (wa) => {
   const d = String(wa || '').replace(/\D/g, '')
   return d.startsWith('62') ? `0${d.slice(2)}` : d
 }
+// Ikon bulat toko di bar atas & popup identitas (HP): logo toko kalau ada,
+// selain itu huruf depan nama toko.
+const IKON_TOKO_HP = { QT: '/logo-qt-ikon.png' }
+function IkonTokoHp({ kodeToko, nama, besar = false }) {
+  const src = IKON_TOKO_HP[kodeToko]
+  return (
+    <span aria-hidden="true" className={`shrink-0 rounded-full bg-white flex items-center justify-center ${besar
+      ? 'w-10 h-10 ring-1 ring-blue-100' : 'w-[34px] h-[34px] shadow-[0_1px_3px_rgba(15,23,42,0.25)]'}`}>
+      {src
+        ? <span className={`${besar ? 'w-[30px] h-[30px]' : 'w-[26px] h-[26px]'} bg-contain bg-center bg-no-repeat`} style={{ backgroundImage: `url(${src})` }} />
+        : <span className={`${besar ? 'text-[17px]' : 'text-[15px]'} font-bold text-[#2563eb]`}>{(nama || 'M').trim().charAt(0).toUpperCase()}</span>}
+    </span>
+  )
+}
+// Tombol judul (akun toko): ikon + nama toko + tanggal hari ini (WIB).
+const KELAS_JUDUL_TOKO_HP = 'min-w-0 max-w-full -ml-1.5 pl-1.5 pr-3 py-1 rounded-full flex items-center gap-2.5 text-left text-white [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.97] active:bg-white/20'
 function JudulTokoHp({ user, onLogout }) {
   const { tampil, buka, bukaMenu, tutupMenu } = useMenuJudul()
   const [toko, setToko] = useState(null) // null = belum dimuat
@@ -183,8 +202,12 @@ function JudulTokoHp({ user, onLogout }) {
     <>
       <button type="button" onClick={() => { if (tampil && buka) tutupMenu(); else { bukaMenu(); muatToko() } }}
         aria-haspopup="dialog" aria-expanded={buka} aria-label="Identitas toko"
-        className={`${KELAS_JUDUL_HP} ${buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
-        {user.nama || 'MASSIVE'}
+        className={`${KELAS_JUDUL_TOKO_HP} ${buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
+        <IkonTokoHp kodeToko={user.kodeToko} nama={user.nama} />
+        <span className="min-w-0 flex flex-col">
+          <span data-nama-toko className="truncate text-[16px] font-bold tracking-tight leading-[1.2]">{user.nama || 'MASSIVE'}</span>
+          <span className="truncate text-[11.5px] font-medium text-white/75 leading-[1.25]">{waktuWIB(new Date(), { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        </span>
       </button>
       {tampil && (
         <>
@@ -193,7 +216,7 @@ function JudulTokoHp({ user, onLogout }) {
             className={`${KELAS_POPUP_JUDUL_HP} w-[min(20rem,calc(100vw-1rem))] p-4 ${
               buka ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 -translate-y-1'}`}>
             <div className="flex items-start gap-3">
-              <span aria-hidden="true" className="shrink-0 w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-lg">🏪</span>
+              <IkonTokoHp kodeToko={user.kodeToko} nama={nama} besar />
               <div className="min-w-0">
                 <div className="text-[16px] font-bold text-gray-900 leading-snug">{nama}</div>
                 <div className="text-[12px] text-gray-500">Kode toko · {user.kodeToko || '-'}</div>
@@ -323,8 +346,8 @@ function NavbarToko({ user, onLogout, pathname }) {
 
       {/* HP: nama toko + tombol + */}
       <div className="md:hidden flex-1 min-w-0 flex items-center gap-2">
-        <div className="min-w-0 pl-3 flex flex-col justify-center leading-tight">
-          {/* Judul = nama toko (pindah halaman lewat bar navigasi bawah). */}
+        <div className="flex-1 min-w-0 pl-1.5 flex flex-col items-start justify-center leading-tight">
+          {/* Judul = ikon + nama toko + tanggal (pindah halaman lewat bar navigasi bawah). */}
           <JudulTokoHp user={user} onLogout={onLogout} />
           {/* Tempat halaman menaruh dropdown kecil di bawah judul (lihat SLOT_SUBJUDUL_HP) */}
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
