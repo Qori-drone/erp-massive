@@ -8,6 +8,7 @@ import { dbCold } from '@/lib/firebase-cold'
 import { tanggalWIB, bulanWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { nomorWA } from '@/lib/nomorWA'
+import { tandaiDiambil } from '@/lib/simpanArsip'
 import {
   doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc,
   collection, onSnapshot, query, orderBy, getDocs, where
@@ -536,13 +537,16 @@ function TransaksiLayoutInner() {
   // tidak ikut update. Effect ini menjaga ringkasannya tetap sinkron setiap
   // kali daftar pekerjaan berubah, khusus untuk data yang sedang dibuka di
   // mode Warm (Cold read-only, Hot belum punya field ini).
+  // Sejak 24 Des 2026 Selesai yang garansinya masih berjalan disimpan di Hot
+  // (lihat simpanArsip.js), jadi ringkasan ini juga dijaga untuk Selesai di Hot.
+  const jagaGaransi = src === 'warm' || (src === 'hot' && transaksi?.status === 'Selesai' && !!transaksi?.tanggalDiambil)
   useEffect(() => {
-    if (src !== 'warm' || !transaksi || isReadOnly) return
+    if (!jagaGaransi || !transaksi || isReadOnly || !pekerjaanTermuat) return
     const baru = hitungGaransiHinggaTanggal(daftarPekerjaan, transaksi.tanggalDiambil)
     if (baru !== (transaksi.garansiHinggaTanggal || '')) {
-      updateDoc(doc(dbWarm, 'transaksi', id), { garansiHinggaTanggal: baru }).catch(() => {})
+      updateDoc(doc(dbSumber, 'transaksi', id), { garansiHinggaTanggal: baru }).catch(() => {})
     }
-  }, [src, id, daftarPekerjaan, transaksi, isReadOnly])
+  }, [jagaGaransi, dbSumber, id, daftarPekerjaan, transaksi, isReadOnly, pekerjaanTermuat])
 
   useEffect(() => {
     return onSnapshot(collection(db, 'karyawan'), (snap) => {
@@ -747,46 +751,9 @@ function TransaksiLayoutInner() {
     return { judul, pesan, noHp }
   }
 
-  // Kriteria pindah Hot -> Warm: begitu status jadi final (Selesai/Batal,
-  // unit sudah diambil). Prosesnya: tulis ke Warm dulu (+ subcollection
-  // pekerjaan) -> verifikasi -> baru hapus dari Hot, supaya tidak ada window
-  // kehilangan data kalau prosesnya terputus di tengah jalan.
-  const pindahKeWarm = async (dataFinal) => {
-    const snapPekerjaan = await getDocs(collection(db, 'transaksi', id, 'pekerjaan'))
-    const daftarPekerjaanUntukHitung = snapPekerjaan.docs.map((p) => p.data())
-    dataFinal.garansiHinggaTanggal = hitungGaransiHinggaTanggal(daftarPekerjaanUntukHitung, dataFinal.tanggalDiambil)
-
-    await setDoc(doc(dbWarm, 'transaksi', id), dataFinal)
-    const cekWarm = await getDoc(doc(dbWarm, 'transaksi', id))
-    if (!cekWarm.exists()) {
-      throw new Error('Gagal memverifikasi transaksi tersalin ke Warm, transaksi TIDAK dihapus dari Hot.')
-    }
-    for (const p of snapPekerjaan.docs) {
-      await setDoc(doc(dbWarm, 'transaksi', id, 'pekerjaan', p.id), p.data())
-    }
-    for (const p of snapPekerjaan.docs) {
-      await deleteDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id))
-    }
-    await deleteDoc(doc(db, 'transaksi', id))
-
-    // Catat Margin Toko: untuk garapan 'Selesai' maupun 'Batal' (keduanya
-    // sudah final & diambil, lihat tanggalDiambil di atas), dikunci ke
-    // tanggalDiambil — bukan tanggal pembayaran/modal aktual.
-    if (dataFinal.status === 'Selesai' || dataFinal.status === 'Batal') {
-      let modalTF = 0, modalCash = 0
-      daftarPekerjaanUntukHitung.forEach((p) => {
-        modalTF += Number(p.modalTF) || 0
-        modalCash += Number(p.modalCash) || 0
-      })
-      await catatDeltaMargin(dataFinal.kodeToko, dataFinal.tanggalDiambil, {
-        masukCash: Number(dataFinal.bayarCash) || 0,
-        masukTF: Number(dataFinal.nominalTF) || 0,
-        modalTF,
-        modalCash,
-      })
-    }
-  }
-
+  // Unit diambil (Selesai/Batal): aturan simpan Hot/Warm ada di simpanArsip.js
+  // (tandaiDiambil) — Selesai dengan garansi berjalan tetap di Hot, sisanya
+  // dipindah ke Warm. Margin Toko dicatat di sana juga.
   const handleUbahStatus = async (statusBaru) => {
     if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diubah statusnya di sini.'); return }
     const updateData = { status: statusBaru }
@@ -794,15 +761,14 @@ function TransaksiLayoutInner() {
     if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalWIB()
     if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = tanggalWIB()
 
-    // Status final (Selesai/Batal) khusus untuk data yang masih di Hot: langsung
-    // dipindah ke Warm, lalu otomatis dibuka lagi halamannya dalam mode Warm.
+    // Status final (Selesai/Batal) untuk data yang masih di Hot: dipindah ke
+    // Warm, atau tetap di Hot kalau garansinya masih berjalan — lalu halaman
+    // dibuka lagi dari tempat datanya sekarang.
     if (src === 'hot' && (statusBaru === 'Selesai' || statusBaru === 'Batal')) {
-      const dataFinal = { ...transaksi, ...updateData }
-      delete dataFinal.id
       try {
-        await pindahKeWarm(dataFinal)
-        // Selesai & diambil: buka halaman Warm sekaligus langsung tampilkan Nota Selesai.
-        router.replace(`/transaksi/${id}?src=warm${statusBaru === 'Selesai' ? '&nota=1' : ''}`)
+        const lokasi = await tandaiDiambil({ ...transaksi, id }, updateData)
+        // Selesai & diambil: langsung tampilkan Nota Selesai.
+        router.replace(`/transaksi/${id}?src=${lokasi}${statusBaru === 'Selesai' ? '&nota=1' : ''}`)
       } catch (e) {
         alert('Gagal memindahkan transaksi ke Warm: ' + e.message + '\n\nStatus TIDAK diubah, silakan coba lagi.')
       }
@@ -898,6 +864,7 @@ function TransaksiLayoutInner() {
       status: 'Masih Proses',
       tanggalDone: '',
       tanggalDiambil: '',
+      garansiHinggaTanggal: '',
     })
   }
 
@@ -959,9 +926,9 @@ function TransaksiLayoutInner() {
   // Tandai sudah/belum dicek — field yang sama dipakai & ditampilkan di
   // halaman Garansi Habis/Garansi Berjalan. Hanya berlaku untuk data Warm.
   const toggleDicekGaransi = async () => {
-    if (src !== 'warm' || !transaksi) return
+    if (!jagaGaransi || !transaksi) return
     try {
-      await updateDoc(doc(dbWarm, 'transaksi', id), { dicekGaransi: !transaksi.dicekGaransi })
+      await updateDoc(doc(dbSumber, 'transaksi', id), { dicekGaransi: !transaksi.dicekGaransi })
     } catch (e) {
       alert(`Gagal menandai: ${e.message}`)
     }
@@ -1486,7 +1453,7 @@ function TransaksiLayoutInner() {
                 <span className="text-xs text-gray-400">{daftarPekerjaan.length} item</span>
               </div>
               <div className="flex items-center gap-2">
-                {src === 'warm' && transaksi && (
+                {jagaGaransi && transaksi && (
                   <button
                     onClick={toggleDicekGaransi}
                     className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full font-medium ${

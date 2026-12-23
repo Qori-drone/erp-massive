@@ -3,7 +3,7 @@
 //
 // PENTING: logika di sini SALINAN dari halaman detail transaksi
 // (src/app/transaksi/[id]/layout.js) — simpanPekerjaan, hapusPekerjaan,
-// simpanPembayaran, pindahKeWarm, handleUbahStatus, handleUlangStatus,
+// simpanPembayaran, handleUbahStatus, handleUlangStatus,
 // bukaLagiDariWarm, buatPesan.
 // Halaman lama sengaja belum diubah. Selama keduanya masih dipakai, perubahan
 // aturan (keuangan harian, Margin Toko, pindah ke Warm, dsb) harus dilakukan di
@@ -11,7 +11,8 @@
 
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
-import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
+import { tanggalWIB } from '@/lib/tanggal'
+import { tandaiDiambil } from '@/lib/simpanArsip'
 import { nomorWA } from '@/lib/nomorWA'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
@@ -47,31 +48,6 @@ const formatEstimasiBiaya = (trx) => {
   if (!min && !max) return null
   if (max && max !== min) return `${formatRp(min)} - ${formatRp(max)}`
   return formatRp(min || max)
-}
-
-const parseGaransiHari = (garansi) => {
-  const m = (garansi || '').trim().toLowerCase().match(/^(\d+)\s*(hari|minggu|bulan|tahun)/)
-  if (!m) return null
-  const n = Number(m[1])
-  const satuan = m[2]
-  if (satuan === 'hari') return n
-  if (satuan === 'minggu') return n * 7
-  if (satuan === 'bulan') return n * 30
-  if (satuan === 'tahun') return n * 365
-  return null
-}
-const hitungGaransiHinggaTanggal = (pekerjaan, tanggalSelesaiDefault) => {
-  let terjauh = ''
-  for (const p of pekerjaan || []) {
-    const hari = parseGaransiHari(p.garansi)
-    if (hari === null) continue
-    const basis = p.tanggalSelesai || tanggalSelesaiDefault
-    if (!basis) continue
-    const habis = tambahHariTanggal(basis, hari)
-    if (!habis) continue
-    if (!terjauh || habis > terjauh) terjauh = habis
-  }
-  return terjauh
 }
 
 // ---------- Teknisi ----------
@@ -230,44 +206,12 @@ export async function simpanPembayaranHot({ trx, pembayaran, totalBiaya }) {
 }
 
 // ---------- Status ----------
-// Hot -> Warm begitu status final (Selesai/Batal = unit sudah diambil):
-// tulis ke Warm dulu (+ pekerjaan) -> verifikasi -> baru hapus dari Hot,
-// lalu catat Margin Toko pada tanggalDiambil.
-async function pindahKeWarm(id, dataFinal) {
-  const snapPekerjaan = await getDocs(collection(db, 'transaksi', id, 'pekerjaan'))
-  const daftarPekerjaanUntukHitung = snapPekerjaan.docs.map((p) => p.data())
-  dataFinal.garansiHinggaTanggal = hitungGaransiHinggaTanggal(daftarPekerjaanUntukHitung, dataFinal.tanggalDiambil)
+// Unit diambil (Selesai/Batal): aturan simpan Hot/Warm ada di simpanArsip.js —
+// Selesai dengan garansi berjalan tetap di Hot, sisanya pindah ke Warm.
 
-  await setDoc(doc(dbWarm, 'transaksi', id), dataFinal)
-  const cekWarm = await getDoc(doc(dbWarm, 'transaksi', id))
-  if (!cekWarm.exists()) {
-    throw new Error('Gagal memverifikasi transaksi tersalin ke Warm, transaksi TIDAK dihapus dari Hot.')
-  }
-  for (const p of snapPekerjaan.docs) {
-    await setDoc(doc(dbWarm, 'transaksi', id, 'pekerjaan', p.id), p.data())
-  }
-  for (const p of snapPekerjaan.docs) {
-    await deleteDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id))
-  }
-  await deleteDoc(doc(db, 'transaksi', id))
-
-  if (dataFinal.status === 'Selesai' || dataFinal.status === 'Batal') {
-    let modalTF = 0, modalCash = 0
-    daftarPekerjaanUntukHitung.forEach((p) => {
-      modalTF += Number(p.modalTF) || 0
-      modalCash += Number(p.modalCash) || 0
-    })
-    await catatDeltaMargin(dataFinal.kodeToko, dataFinal.tanggalDiambil, {
-      masukCash: Number(dataFinal.bayarCash) || 0,
-      masukTF: Number(dataFinal.nominalTF) || 0,
-      modalTF,
-      modalCash,
-    })
-  }
-}
-
-// Return { ok: true } atau { ok: false, pesan } (gagal pindah ke Warm —
-// status TIDAK diubah, sama seperti halaman detail).
+// Return { ok: true, lokasi? } atau { ok: false, pesan } (gagal pindah ke Warm —
+// status TIDAK diubah, sama seperti halaman detail). lokasi = 'hot' | 'warm'
+// untuk status Selesai/Batal (di mana transaksinya sekarang disimpan).
 export async function ubahStatusHot({ trx, statusBaru }) {
   const updateData = { status: statusBaru }
   // Tanggal menurut WIB, bukan UTC — lihat src/lib/tanggal.js.
@@ -275,11 +219,9 @@ export async function ubahStatusHot({ trx, statusBaru }) {
   if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = tanggalWIB()
 
   if (statusBaru === 'Selesai' || statusBaru === 'Batal') {
-    const dataFinal = { ...trx, ...updateData }
-    delete dataFinal.id
     try {
-      await pindahKeWarm(trx.id, dataFinal)
-      return { ok: true }
+      const lokasi = await tandaiDiambil(trx, updateData)
+      return { ok: true, lokasi }
     } catch (e) {
       return { ok: false, pesan: 'Gagal memindahkan transaksi ke Warm: ' + e.message + '\n\nStatus TIDAK diubah, silakan coba lagi.' }
     }
@@ -312,6 +254,7 @@ export async function ulangStatusHot({ trx }) {
     status: 'Masih Proses',
     tanggalDone: '',
     tanggalDiambil: '',
+    garansiHinggaTanggal: '',
   })
 }
 

@@ -8,6 +8,7 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { dbCold } from '@/lib/firebase-cold'
 import { collection, onSnapshot, query, where, getDocs, doc, updateDoc } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
+import { sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
 
 // Format tampilan teknisi disamakan dengan halaman Transaksi: "Jabatan Nama
 // Panggilan" (mis. "Teknisi Afif"), dicocokkan ke Master Karyawan supaya data
@@ -167,6 +168,8 @@ export default function GaransiHabisPage() {
     setPekerjaanMap({})
     setExpandId(null)
     if (!isCustomTahun) {
+      // Selesai di Hot yang garansinya baru habis dipindah ke Warm dulu (sekali sehari).
+      sapuGaransiHabisKeWarm()
       const unsub = onSnapshot(collection(dbWarm, 'transaksi'), (snapshot) => {
         setDaftar(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
       })

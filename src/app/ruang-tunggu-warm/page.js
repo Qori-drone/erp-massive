@@ -10,6 +10,7 @@ import {
   doc, getDoc, getDocs, setDoc, deleteDoc,
 } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
+import { harusDiWarm } from '@/lib/simpanArsip'
 
 const ALIAS_SAPAAN = {
   bapak: 'Pak', pak: 'Pak', ibu: 'Bu', bu: 'Bu',
@@ -94,8 +95,11 @@ export default function RuangTungguWarmPage() {
     return () => unsub()
   }, [])
 
+  // Selesai yang garansinya masih berjalan memang disimpan di Hot (lihat
+  // simpanArsip.js) — bukan antrean kirim ke Warm, jadi tidak ditampilkan.
   const hasil = useMemo(() => {
     return daftar
+      .filter((t) => harusDiWarm(t))
       .filter((t) => filterToko === 'Semua' || t.kodeToko === filterToko)
       .sort((a, b) => (b.tanggalDiambil || '').localeCompare(a.tanggalDiambil || ''))
   }, [daftar, filterToko])

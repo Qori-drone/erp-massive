@@ -7,7 +7,8 @@ import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { nomorWA, adaNomorHp, rapikanNoHp } from '@/lib/nomorWA'
 import PilihKelengkapan from '@/components/PilihKelengkapan'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
-import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot } from '@/lib/aksiTransaksiHot'
+import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot } from '@/lib/aksiTransaksiHot'
+import { hitungGaransiHinggaTanggal, sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import NotaModal from '@/components/NotaModal'
@@ -1115,19 +1116,26 @@ export default function Transaksi() {
   // daftar tab ini, pop up rincian tetap terbuka dengan status terbaru.
   const [rincianLangsung, setRincianLangsung] = useState(null) // { id, trx }
   const idRincianHp = rincianHp?.id
+  // sumber = lokasi dokumennya ('hot' / 'warm'). Selesai dengan garansi
+  // berjalan sekarang disimpan di Hot (lihat simpanArsip.js), jadi tampilan
+  // "arsip" (hanya dibaca + tombol Klaim Garansi) ditandai terpisah: arsip.
   const rincianWarm = rincianHp?.sumber === 'warm'
+  const rincianArsip = rincianWarm || !!rincianHp?.arsip
   const refKlaimHp = useRef(null)
   useEffect(() => {
     if (!idRincianHp) return
     const unsub = onSnapshot(doc(rincianWarm ? dbWarm : db, 'transaksi', idRincianHp), (snap) => {
-      if (snap.exists()) setRincianLangsung({ id: idRincianHp, trx: { id: snap.id, ...snap.data() } })
-      // Dokumen hilang dari Hot (unit diambil -> pindah ke arsip): tutup rincian.
-      // Kecuali sedang Klaim Garansi / Ulangi Proses (Warm -> Hot): rincian
-      // tetap terbuka dan pindah ke versi Hot-nya.
-      else if (refKlaimHp.current !== idRincianHp) { setRincianLangsung(null); setRincianHp(null) }
+      const ada = snap.exists()
+      const data = ada ? snap.data() : null
+      // Unit baru saja diambil dari daftar Aktif: pindah ke arsip (Warm) atau
+      // tetap di Hot sebagai Garansi Berjalan — dua-duanya rincian ditutup.
+      // Kecuali sedang Klaim Garansi / Ulangi Proses: rincian tetap terbuka.
+      const keluarDariAktif = !ada || (!rincianArsip && ['Selesai', 'Batal'].includes(data.status))
+      if (keluarDariAktif && refKlaimHp.current !== idRincianHp) { setRincianLangsung(null); setRincianHp(null); return }
+      if (ada) setRincianLangsung({ id: idRincianHp, trx: { id: snap.id, ...data } })
     })
     return () => unsub()
-  }, [idRincianHp, rincianWarm])
+  }, [idRincianHp, rincianWarm, rincianArsip])
   // HP: pemberitahuan singkat di bawah layar (mis. "… pindah ke Selesai blm diambil").
   const [toastHp, setToastHp] = useState(null) // { pesan, kunci }
   useEffect(() => {
@@ -1137,14 +1145,16 @@ export default function Transaksi() {
   }, [toastHp])
   // HP: Nota Selesai yang langsung muncul setelah unit ditandai diambil.
   const [notaHp, setNotaHp] = useState(null)
-  const bukaNotaSelesaiHp = async (trxId) => {
+  const bukaNotaSelesaiHp = async (trxId, lokasi = 'warm') => {
     try {
-      // Data diambil dari Warm (arsip) — sama dengan tombol Nota Selesai di desktop.
-      const snap = await getDoc(doc(dbWarm, 'transaksi', trxId))
+      // Data dibaca dari tempat transaksinya sekarang disimpan: Warm, atau Hot
+      // kalau garansinya masih berjalan (lihat simpanArsip.js).
+      const dbNota = lokasi === 'hot' ? db : dbWarm
+      const snap = await getDoc(doc(dbNota, 'transaksi', trxId))
       if (!snap.exists()) return
       const trxFinal = { id: snap.id, ...snap.data() }
       const [snapPek, snapToko] = await Promise.all([
-        getDocs(collection(dbWarm, 'transaksi', trxId, 'pekerjaan')),
+        getDocs(collection(dbNota, 'transaksi', trxId, 'pekerjaan')),
         getDocs(query(collection(db, 'toko'), where('kode', '==', trxFinal.kodeToko || ''))),
       ])
       setNotaHp({
@@ -1174,7 +1184,16 @@ export default function Transaksi() {
   const kelompokGaransiHp = isHp && filterStatus === 'Aktif' && (kelompokHpMentah === 5 || kelompokHpMentah === 6)
     ? kelompokHpMentah : null
   const modeDiambil = kelompokGaransiHp === 5
-  const [daftarDiambil, setDaftarDiambil] = useState(null) // null = belum pernah dimuat
+  // Garansi Berjalan: Selesai yang garansinya belum habis. Sekarang disimpan
+  // di Hot; Warm tetap ikut dibaca (hanya yang cocok) untuk data lama.
+  const [diambilHot, setDiambilHot] = useState(null) // null = belum pernah dimuat
+  const [diambilWarm, setDiambilWarm] = useState(null)
+  const daftarDiambil = diambilHot === null && diambilWarm === null ? null : (() => {
+    const peta = new Map()
+    ;(diambilWarm || []).forEach((t) => peta.set(t.id, t))
+    ;(diambilHot || []).forEach((t) => peta.set(t.id, t))
+    return [...peta.values()]
+  })()
   const [ringkasanWarm, setRingkasanWarm] = useState({})
   const refMuatWarm = useRef(new Set())
   const [cariArsip, setCariArsip] = useState('')
@@ -1220,9 +1239,17 @@ export default function Transaksi() {
   // arsip) — filter rentang satu kolom, tidak butuh index tambahan.
   useEffect(() => {
     if (!modeDiambil) return
-    const q = query(collection(dbWarm, 'transaksi'), where('garansiHinggaTanggal', '>=', tanggalWIB()))
-    return onSnapshot(q, (snap) => setDaftarDiambil(snap.docs.map((d) => ({ id: d.id, ...d.data() }))))
+    const hariIni = tanggalWIB()
+    const qHot = query(collection(db, 'transaksi'), where('garansiHinggaTanggal', '>=', hariIni))
+    const qWarm = query(collection(dbWarm, 'transaksi'), where('garansiHinggaTanggal', '>=', hariIni))
+    const ambil = (snap, sumber) => snap.docs.map((d) => ({ id: d.id, ...d.data(), _sumber: sumber }))
+      .filter((t) => t.status === 'Selesai')
+    const unsubHot = onSnapshot(qHot, (snap) => setDiambilHot(ambil(snap, 'hot')), () => setDiambilHot([]))
+    const unsubWarm = onSnapshot(qWarm, (snap) => setDiambilWarm(ambil(snap, 'warm')), () => setDiambilWarm([]))
+    return () => { unsubHot(); unsubWarm() }
   }, [modeDiambil])
+  // Selesai di Hot yang garansinya sudah lewat -> pindah ke Warm (sekali sehari).
+  useEffect(() => { sapuGaransiHabisKeWarm() }, [])
   const [filterToko, setFilterToko] = useState('Semua')
   // filterBulan bisa dikosongkan (string kosong '') untuk menampilkan
   // data satu tahun penuh, bukan cuma satu bulan.
@@ -1361,7 +1388,8 @@ export default function Transaksi() {
     ids.forEach((id) => {
       if (refMuatWarm.current.has(id)) return
       refMuatWarm.current.add(id)
-      getDocs(collection(dbWarm, 'transaksi', id, 'pekerjaan'))
+      const dariHot = (diambilHot || []).some((t) => t.id === id)
+      getDocs(collection(dariHot ? db : dbWarm, 'transaksi', id, 'pekerjaan'))
         .then((snap) => {
           const r = hitungRingkasan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
           setRingkasanWarm((prev) => ({ ...prev, [id]: r }))
@@ -1737,12 +1765,19 @@ export default function Transaksi() {
     const updateData = { status: statusBaru }
     if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalLokal()
     if (statusBaru === 'Selesai') updateData.tanggalDiambil = tanggalLokal()
+    // Selesai: hitung juga sampai kapan garansinya — yang garansinya masih
+    // berjalan memang disimpan di Hot (Garansi Berjalan), yang tanpa garansi
+    // menunggu dikirim ke Warm lewat Ruang Tunggu (lihat simpanArsip.js).
+    const snapPekerjaan = statusBaru === 'Selesai'
+      ? await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan')) : null
+    if (snapPekerjaan) {
+      updateData.garansiHinggaTanggal = hitungGaransiHinggaTanggal(snapPekerjaan.docs.map((p) => p.data()), updateData.tanggalDiambil)
+    }
     await updateDoc(doc(db, 'transaksi', trx.id), updateData)
     // Catat Margin Toko: hanya di sini (status baru saja jadi 'Selesai'),
     // dikunci ke tanggalDiambil (bukan tanggal transaksi berjalan). Ambil
     // rincian pekerjaan untuk menjumlahkan modalTF/modalCash.
-    if (statusBaru === 'Selesai') {
-      const snapPekerjaan = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
+    if (snapPekerjaan) {
       let modalTF = 0, modalCash = 0
       snapPekerjaan.docs.forEach((p) => {
         const d = p.data()
@@ -1897,7 +1932,7 @@ export default function Transaksi() {
       onPilih={setKelompokHp} jumlahUtama={tombolAktifHp.length} />
   )
   const trxRincianDiDaftar = rincianHp
-    ? (rincianWarm ? [...(daftarDiambil || []), ...(hasilCariArsip || [])] : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
+    ? (rincianArsip ? [...(daftarDiambil || []), ...(hasilCariArsip || [])] : daftarTransaksi).find((t) => t.id === rincianHp.id) : null
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
     ? (rincianLangsung?.id === rincianHp.id ? rincianLangsung.trx : trxRincianDiDaftar) || null
     : null
@@ -1910,7 +1945,7 @@ export default function Transaksi() {
     setRincianLangsung(null)
     // Keluar dari daftar tab ini, atau pindah ke kelompok lain (mis. Proses -> Selesai).
     // (Arsip "Sudah Diambil" hanya dibaca, jadi tidak ada pemberitahuan.)
-    if (t && !rincianWarm && (!trxRincianDiDaftar || judulKelompokHp(t.status) !== judulKelompokHp(statusAwal))) {
+    if (t && !rincianArsip && (!trxRincianDiDaftar || judulKelompokHp(t.status) !== judulKelompokHp(statusAwal))) {
       const nama = (t.namaPelanggan || '').trim()
       setToastHp({
         pesan: `${nama ? `${nama}: t` : 'T'}ransaksi pindah ke ${judulKelompokHp(t.status)}`,
@@ -1928,11 +1963,19 @@ export default function Transaksi() {
     if (!confirm('Klaim garansi / ulangi proses?\n\nTransaksi kembali ke Transaksi Aktif dengan status "Masih Proses" dan rinciannya bisa diedit lagi.')) return
     refKlaimHp.current = t.id
     try {
-      const dataHot = await bukaLagiDariWarmHot({ id: t.id })
+      let dataHot
+      if (rincianWarm) dataHot = await bukaLagiDariWarmHot({ id: t.id })
+      else {
+        // Garansi berjalan di Hot: balik Margin Toko + status "Masih Proses".
+        const dataTrx = { ...t }
+        delete dataTrx.id
+        await ulangStatusHot({ trx: t })
+        dataHot = { ...dataTrx, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '', garansiHinggaTanggal: '' }
+      }
       const r = ringkasanWarm[t.id]
       if (r) setRingkasanPekerjaan((prev) => ({ ...prev, [t.id]: r }))
       setRincianLangsung({ id: t.id, trx: { id: t.id, ...dataHot } })
-      setRincianHp((prev) => (prev && prev.id === t.id ? { ...prev, sumber: 'hot', dari: undefined } : prev))
+      setRincianHp((prev) => (prev && prev.id === t.id ? { ...prev, sumber: 'hot', arsip: false, dari: undefined } : prev))
       setHasilCariArsip((prev) => (prev ? prev.filter((x) => x.id !== t.id) : prev))
       muatUlangPekerjaanHp(t.id)
     } catch (e) {
@@ -2437,7 +2480,7 @@ export default function Transaksi() {
                     <button key={t.id} type="button"
                       onClick={() => {
                         muatRingkasanWarm([t.id])
-                        setRincianHp({ id: t.id, filter: filterStatus, statusAwal: t.status, sumber: 'warm', dari: 'garansi-habis' })
+                        setRincianHp({ id: t.id, filter: filterStatus, statusAwal: t.status, sumber: 'warm', arsip: true, dari: 'garansi-habis' })
                       }}
                       className="w-full text-left px-4 py-2.5 active:bg-gray-50">
                       <div className="flex items-center justify-between gap-2">
@@ -2468,16 +2511,18 @@ export default function Transaksi() {
       <SlotHp daftar={daftarSlotHp} grupPilih={modeDiambil ? null : pilihAktifHp} atas={barisKelompokHp}
         ringkasanPekerjaan={modeDiambil ? ringkasanWarm : ringkasanPekerjaan}
         onFokusTrx={modeDiambil ? muatRingkasanWarm : undefined}
-        onBukaRincian={(trx) => setRincianHp({ id: trx.id, filter: filterStatus, statusAwal: trx.status, sumber: modeDiambil ? 'warm' : 'hot' })} />
+        onBukaRincian={(trx) => setRincianHp(modeDiambil
+          ? { id: trx.id, filter: filterStatus, statusAwal: trx.status, sumber: trx._sumber || 'warm', arsip: true }
+          : { id: trx.id, filter: filterStatus, statusAwal: trx.status, sumber: 'hot' })} />
       )}
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp}
-          ringkasan={(rincianWarm ? ringkasanWarm : ringkasanPekerjaan)[trxRincianHp.id]}
+          ringkasan={(rincianArsip ? ringkasanWarm : ringkasanPekerjaan)[trxRincianHp.id]}
           onTutup={tutupRincianHp}
           // Arsip (sudah diambil) hanya dibaca; untuk mengubah, tekan
           // "Klaim Garansi / Ulangi Proses" (kembali ke Hot, lalu bisa diedit).
-          onEditBagian={rincianWarm ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
-          onKlaimGaransi={rincianWarm ? klaimGaransiHp : undefined} />
+          onEditBagian={rincianArsip ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
+          onKlaimGaransi={rincianArsip ? klaimGaransiHp : undefined} />
       )}
       {toastHp && (
         <div key={toastHp.kunci} role="status"

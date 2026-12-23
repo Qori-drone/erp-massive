@@ -5,7 +5,8 @@ import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
-import { collection, onSnapshot, getDocs, doc, updateDoc } from 'firebase/firestore'
+import { collection, onSnapshot, getDocs, doc, updateDoc, query, where } from 'firebase/firestore'
+import { sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
 import { useAuth } from '@/lib/auth'
 
 // Format tampilan teknisi disamakan dengan halaman Transaksi: "Jabatan Nama
@@ -73,7 +74,6 @@ const filterMemory = {
 export default function GaransiBerjalanPage() {
   const { user } = useAuth()
   const router = useRouter()
-  const [daftar, setDaftar] = useState([])
   const [filterToko, setFilterToko] = useState(filterMemory.filterToko)
   const [filterCek, setFilterCek] = useState(filterMemory.filterCek)
   const [cari, setCari] = useState(filterMemory.cari)
@@ -100,18 +100,35 @@ export default function GaransiBerjalanPage() {
     return () => unsub()
   }, [])
 
+  // Sejak 24 Des 2026 Selesai yang garansinya masih berjalan disimpan di Hot
+  // (lihat simpanArsip.js); Warm tetap ikut dibaca untuk data lama. Dua-duanya
+  // hanya membaca transaksi yang garansinya belum habis — bukan seluruh arsip.
+  const [daftarHot, setDaftarHot] = useState([])
+  const [daftarWarm, setDaftarWarm] = useState([])
   useEffect(() => {
-    const unsub = onSnapshot(collection(dbWarm, 'transaksi'), (snapshot) => {
-      setDaftar(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
-    })
-    return () => unsub()
+    sapuGaransiHabisKeWarm()
+    const hariIniWIB = tanggalLokal()
+    const ambil = (snap, sumber) => snap.docs.map((d) => ({ id: d.id, ...d.data(), _sumber: sumber }))
+      .filter((t) => t.status === 'Selesai')
+    const unsubHot = onSnapshot(query(collection(db, 'transaksi'), where('garansiHinggaTanggal', '>=', hariIniWIB)),
+      (snap) => setDaftarHot(ambil(snap, 'hot')), () => setDaftarHot([]))
+    const unsubWarm = onSnapshot(query(collection(dbWarm, 'transaksi'), where('garansiHinggaTanggal', '>=', hariIniWIB)),
+      (snap) => setDaftarWarm(ambil(snap, 'warm')), () => setDaftarWarm([]))
+    return () => { unsubHot(); unsubWarm() }
   }, [])
+  const daftar = useMemo(() => {
+    const peta = new Map()
+    daftarWarm.forEach((t) => peta.set(t.id, t))
+    daftarHot.forEach((t) => peta.set(t.id, t))
+    return [...peta.values()]
+  }, [daftarHot, daftarWarm])
 
   const hariIni = tanggalLokal()
+  const dbDari = (t) => (t._sumber === 'hot' ? db : dbWarm)
 
   const toggleDicek = async (t) => {
     try {
-      await updateDoc(doc(dbWarm, 'transaksi', t.id), { dicekGaransi: !t.dicekGaransi })
+      await updateDoc(doc(dbDari(t), 'transaksi', t.id), { dicekGaransi: !t.dicekGaransi })
     } catch (e) {
       alert(`Gagal menandai: ${e.message}`)
     }
@@ -123,7 +140,7 @@ export default function GaransiBerjalanPage() {
     if (pekerjaanMap[t.id]) return // sudah pernah diambil, tidak perlu fetch ulang
     setLoadingPekerjaanId(t.id)
     try {
-      const snap = await getDocs(collection(dbWarm, 'transaksi', t.id, 'pekerjaan'))
+      const snap = await getDocs(collection(dbDari(t), 'transaksi', t.id, 'pekerjaan'))
       setPekerjaanMap((prev) => ({ ...prev, [t.id]: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }))
     } catch (e) {
       setPekerjaanMap((prev) => ({ ...prev, [t.id]: [] }))
@@ -305,7 +322,7 @@ export default function GaransiBerjalanPage() {
             </div>
             <div className="border-t pt-1.5 flex justify-between items-center">
               <span className="text-xs text-gray-500">🏪 {t.kodeToko || '-'}</span>
-              <button onClick={() => router.push(`/transaksi/${t.id}?src=warm&from=garansi-berjalan`)}
+              <button onClick={() => router.push(`/transaksi/${t.id}?src=${t._sumber || 'warm'}&from=garansi-berjalan`)}
                 className="text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 hover:bg-gray-200">
                 🛠️ Lihat Detail
               </button>

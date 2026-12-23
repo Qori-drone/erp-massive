@@ -620,7 +620,7 @@ function PopupPengambilan({ trx, pekerjaan, onTutup, onNotaSelesai }) {
     if (!hasil.ok) { alert(hasil.pesan); return }
     onTutup()
     // Selesai & diambil: nota langsung dibuat & siap dikirim ke pelanggan.
-    if (statusBaru === 'Selesai') onNotaSelesai?.(trx.id)
+    if (statusBaru === 'Selesai') onNotaSelesai?.(trx.id, hasil.lokasi)
   })
 
   if (!bisaDiambil) {
