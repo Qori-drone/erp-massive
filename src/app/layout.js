@@ -156,7 +156,7 @@ function JudulPilihHp({ menu, aktif }) {
   )
 }
 // HP (akun toko): judul bar atas = nama toko. Diketuk -> popup identitas
-// toko (kode, alamat, WA, akun login) + tombol Keluar. Data toko dimuat saat
+// toko (kode, alamat, WA) + tombol Keluar. Data toko dimuat saat
 // popup pertama kali dibuka.
 const formatWaHp = (wa) => {
   const d = String(wa || '').replace(/\D/g, '')
@@ -207,10 +207,6 @@ function JudulTokoHp({ user, onLogout }) {
               <div className="flex gap-2">
                 <dt aria-label="WhatsApp" className="shrink-0">💬</dt>
                 <dd className="text-gray-700">{toko === null ? <span className="text-gray-400">Memuat…</span> : (formatWaHp(toko.wa || toko.noWa) || '-')}</dd>
-              </div>
-              <div className="flex gap-2">
-                <dt aria-label="Akun" className="shrink-0">👤</dt>
-                <dd className="text-gray-700">Login sebagai <b className="font-semibold">{user.username || '-'}</b></dd>
               </div>
             </dl>
             <button type="button" onClick={() => { tutupMenu(); onLogout() }}
@@ -290,12 +286,8 @@ const MENU_TOKO = [
 
 function NavbarToko({ user, onLogout, pathname }) {
   const navItems = MENU_TOKO
-  // Menu laci (sidebar) khusus tampilan HP.
-  const [laciTerbuka, setLaciTerbuka] = useState(false)
-  // Menu yang sedang aktif (halaman detail /transaksi/xxx tetap dianggap "Transaksi").
-  const menuAktif = navItems.find((item) => pathname === item.href || pathname.startsWith(item.href + '/'))
-  // Tampilan HP (< 768px): bar atas hanya berisi tombol ☰ + judul halaman;
-  // menu & tombol Keluar ada di laci (sidebar) yang dibuka lewat ☰.
+  // Tampilan HP (< 768px): bar atas berisi nama toko (diketuk -> identitas
+  // toko + Keluar) dan tombol +; pindah halaman lewat bar navigasi bawah.
   // Di desktop tampilan tetap sama seperti sebelumnya.
   return (
     <div className="px-2.5 md:px-4 bg-[#0f172a] border-b border-[#1e293b] max-md:bg-[#2563eb] max-md:border-b-0 max-md:shadow-[0_1px_4px_rgba(15,23,42,0.18)]" style={{
@@ -329,13 +321,9 @@ function NavbarToko({ user, onLogout, pathname }) {
         }}>Keluar</button>
       </div>
 
-      {/* HP: tombol ☰ + judul halaman */}
+      {/* HP: nama toko + tombol + */}
       <div className="md:hidden flex-1 min-w-0 flex items-center gap-2">
-        <button onClick={() => setLaciTerbuka(true)} aria-label="Buka menu"
-          className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-xl text-white active:bg-white/20">
-          ☰
-        </button>
-        <div className="min-w-0 flex flex-col justify-center leading-tight">
+        <div className="min-w-0 pl-3 flex flex-col justify-center leading-tight">
           {/* Judul = nama toko (pindah halaman lewat bar navigasi bawah). */}
           <JudulTokoHp user={user} onLogout={onLogout} />
           {/* Tempat halaman menaruh dropdown kecil di bawah judul (lihat SLOT_SUBJUDUL_HP) */}
@@ -344,47 +332,6 @@ function NavbarToko({ user, onLogout, pathname }) {
         <TombolTambahHp pathname={pathname} />
       </div>
 
-      {/* HP: laci menu dari kiri */}
-      {laciTerbuka && (
-        <div className="md:hidden fixed inset-0 z-[60]"
-          onClick={(e) => { if (e.target.closest('a')) setLaciTerbuka(false) }}>
-          <div className="absolute inset-0 bg-black/50" onClick={() => setLaciTerbuka(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 w-[240px] flex flex-col shadow-xl" style={{ background: '#0f172a' }}>
-            <div className="px-4 py-3 flex items-center justify-between gap-2" style={{ borderBottom: '1px solid #1e293b' }}>
-              <div className="min-w-0">
-                <div className="text-white font-bold text-sm">MASSIVE SERVICE</div>
-                <div className="text-[12px] truncate" style={{ color: '#64748b' }}>{user.nama} · {user.kodeToko}</div>
-              </div>
-              <button onClick={() => setLaciTerbuka(false)} aria-label="Tutup menu"
-                className="shrink-0 w-8 h-8 flex items-center justify-center rounded text-lg" style={{ color: '#94a3b8' }}>
-                ✕
-              </button>
-            </div>
-            <nav className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
-              {navItems.filter((item) => !MENU_DISEMBUNYIKAN_LACI_HP.includes(item.href)).map((item) => {
-                const aktif = item === menuAktif
-                return (
-                  <Link key={item.href} href={item.href} className="rounded-md px-3 py-2.5 text-sm font-medium" style={{
-                    textDecoration: 'none',
-                    background: aktif ? '#1e40af' : 'transparent',
-                    color: aktif ? 'white' : '#94a3b8',
-                  }}>
-                    {item.labelHp || item.label}
-                  </Link>
-                )
-              })}
-            </nav>
-            <div className="p-3" style={{ borderTop: '1px solid #1e293b' }}>
-              <button onClick={() => { setLaciTerbuka(false); onLogout() }}
-                className="w-full rounded-md py-2 text-sm font-medium" style={{
-                  background: 'none', border: '1px solid #374151', color: '#ef4444', cursor: 'pointer',
-                }}>
-                Keluar
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
     </div>
   )
 }
