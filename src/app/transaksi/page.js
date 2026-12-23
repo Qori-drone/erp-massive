@@ -845,8 +845,8 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
   }
 
   return (
-    <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
-      style={{ top: 'var(--tinggi-atas, 52px)' }}>
+    <div className="md:hidden fixed inset-x-0 z-10 flex flex-col bg-[#f1f5f9]"
+      style={{ top: 'var(--tinggi-atas, 52px)', bottom: 'var(--tinggi-bawah, 0px)' }}>
       {atas}
       <div className="relative flex-1 min-h-0 overflow-hidden"
         onTouchStart={mulaiGeserSamping} onTouchMove={geserSamping}
@@ -2368,8 +2368,8 @@ export default function Transaksi() {
 
       {/* HP: kartu model mesin slot + pop up rincian */}
       {modeArsipHabis ? (
-        <div className="md:hidden fixed inset-x-0 bottom-0 z-10 flex flex-col bg-[#f1f5f9]"
-          style={{ top: 'var(--tinggi-atas, 52px)' }}>
+        <div className="md:hidden fixed inset-x-0 z-10 flex flex-col bg-[#f1f5f9]"
+          style={{ top: 'var(--tinggi-atas, 52px)', bottom: 'var(--tinggi-bawah, 0px)' }}>
           {barisKelompokHp}
           <form className="shrink-0 px-3 pt-1.5 pb-2" onSubmit={(e) => { e.preventDefault(); cariArsipSekarang() }}>
             <div className="flex items-center gap-2 h-11 pl-3 pr-1 bg-white rounded-xl border border-gray-200 focus-within:border-blue-400">
@@ -2450,7 +2450,7 @@ export default function Transaksi() {
       )}
       {toastHp && (
         <div key={toastHp.kunci} role="status"
-          className="md:hidden fixed left-1/2 -translate-x-1/2 bottom-6 z-[80] max-w-[calc(100%-2rem)] w-max px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-[13px] font-medium shadow-lg text-center leading-snug">
+          className="md:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(var(--tinggi-bawah,0px)+1.5rem)] z-[80] max-w-[calc(100%-2rem)] w-max px-4 py-2.5 rounded-2xl bg-gray-900/90 text-white text-[13px] font-medium shadow-lg text-center leading-snug">
           {toastHp.pesan}
         </div>
       )}
