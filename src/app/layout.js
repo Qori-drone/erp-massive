@@ -82,7 +82,8 @@ function TombolTambahHp({ pathname }) {
 // halamannya sudah dibuat responsif.
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
-const HALAMAN_SIAP_HP = ['/login', '/transaksi', '/kas', '/setoran']
+// '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/kas', '/setoran']
 // Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
 // versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
 // Di desktop menu ini tetap ada.
