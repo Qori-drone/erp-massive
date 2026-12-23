@@ -88,6 +88,14 @@ const variasiHurufCari = (kata) => {
 const BATAS_PER_KUERI_ARSIP = 30
 const kueriAwalan = (kolom, awal) => query(collection(dbWarm, 'transaksi'),
   where(kolom, '>=', awal), where(kolom, '<', `${awal}\uf8ff`), limit(BATAS_PER_KUERI_ARSIP))
+// Urutan kartu HP: yang paling baru DIBUAT di atas. Data tidak menyimpan jam,
+// jadi urutannya diambil dari kode service (TOKO-YYYYMMDD-NNN-…: tanggal dibuat
+// + nomor urut hari itu); tanpa kode yang sesuai, pakai tanggal masuk.
+const kunciDibuat = (t) => {
+  const m = /-(\d{8})-(\d{3,})/.exec(t.kodeService || t.id || '')
+  return m ? `${m[1]}-${m[2].padStart(4, '0')}` : `${(t.tanggalMasuk || '').replace(/-/g, '')}-0000`
+}
+const urutTerbaruDibuat = (list) => [...list].sort((a, b) => kunciDibuat(b).localeCompare(kunciDibuat(a)))
 // Sisa hari garansi dari hari ini (WIB) sampai tanggal 'YYYY-MM-DD' (0 = habis hari ini).
 const sisaHariGaransi = (tgl) =>
   Math.round((Date.parse(`${tgl}T00:00:00Z`) - Date.parse(`${tanggalWIB()}T00:00:00Z`)) / 86400000)
@@ -2179,16 +2187,14 @@ export default function Transaksi() {
   // urutan desktop), Pending User, dan Pending Mitra.
   const kelompokAktifHp = filterStatus === 'Aktif'
     ? [
-        { ikon: '🔧', label: 'Proses', judul: 'Masih Proses', isi: [...kelompokAktif[0], ...kelompokAktif[1]] },
-        { ikon: '👤', label: 'Pending', judul: 'Pending User', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (User)') },
-        { ikon: '🤝', label: 'Pending', judul: 'Pending Mitra', isi: kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)') },
+        { ikon: '🔧', label: 'Proses', judul: 'Masih Proses', isi: urutTerbaruDibuat([...kelompokAktif[0], ...kelompokAktif[1]]) },
+        { ikon: '👤', label: 'Pending', judul: 'Pending User', isi: urutTerbaruDibuat(kelompokAktif[2].filter((t) => t.status === 'Pending (User)')) },
+        { ikon: '🤝', label: 'Pending', judul: 'Pending Mitra', isi: urutTerbaruDibuat(kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)')) },
         ...STATUS_BLM_DIAMBIL.map((st) => ({
           ikon: st === 'Selesai (Blm Diambil)' ? '✅' : '❌',
           label: 'Blm diambil',
           judul: labelFilterHp(st),
-          // Urutan sama seperti tab Selesai/Batal blm diambil sebelumnya: terbaru di atas.
-          isi: daftarTransaksi.filter((t) => t.status === st && cocokDasar(t))
-            .sort((a, b) => (b.tanggalMasuk || '').localeCompare(a.tanggalMasuk || '')),
+          isi: urutTerbaruDibuat(daftarTransaksi.filter((t) => t.status === st && cocokDasar(t))),
         })),
       ]
     : null
