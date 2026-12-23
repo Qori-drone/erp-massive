@@ -253,12 +253,14 @@ function JudulTokoHp({ user, onLogout }) {
   )
 }
 
-// HP: bar navigasi bawah untuk pindah halaman utama dengan sekali ketuk.
+// HP: bar navigasi bawah untuk pindah antar halaman bagian Transaksi
+// (Transaksi, Kas Opname, Setoran & Modal) dengan sekali ketuk. Hanya tampil
+// selama sedang di salah satu halaman itu — di Dashboard dan menu lain
+// (owner) bar ini tidak muncul; pindah bagian lewat menu ☰.
 // Disembunyikan saat sedang mengetik (keyboard terbuka) supaya tidak ikut naik
 // menutupi isian. Tingginya dibagikan lewat CSS var --tinggi-bawah supaya
 // elemen yang menempel di bawah (kartu Transaksi, dsb.) bergeser ke atasnya.
 const NAV_BAWAH_HP = [
-  { href: '/', label: 'Dashboard', ikon: 'M3 10.5L12 4l9 6.5V20a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z' },
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
   { href: '/kas', label: 'Kas Opname', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
   { href: '/setoran', label: 'Setoran & Modal', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
@@ -278,7 +280,8 @@ function NavBawahHp({ menu, pathname }) {
     document.addEventListener('focusout', keluar)
     return () => { clearTimeout(t); document.removeEventListener('focusin', masuk); document.removeEventListener('focusout', keluar) }
   }, [])
-  const tampil = item.length > 1 && !mengetik
+  const diBagianIni = item.some((n) => pathname === n.href || pathname.startsWith(n.href + '/'))
+  const tampil = item.length > 1 && diBagianIni && !mengetik
   useEffect(() => {
     const akar = document.documentElement
     akar.style.setProperty('--tinggi-bawah', tampil ? TINGGI_NAV_BAWAH : '0px')
@@ -289,7 +292,7 @@ function NavBawahHp({ menu, pathname }) {
     <nav aria-label="Navigasi utama"
       className="md:hidden fixed inset-x-0 bottom-0 z-40 flex bg-white border-t border-gray-200 shadow-[0_-1px_6px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]">
       {item.map((n) => {
-        const aktif = n.href === '/' ? pathname === '/' : (pathname === n.href || pathname.startsWith(n.href + '/'))
+        const aktif = pathname === n.href || pathname.startsWith(n.href + '/')
         return (
           <Link key={n.href} href={n.href} aria-current={aktif ? 'page' : undefined}
             className="group flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-0.5 [-webkit-tap-highlight-color:transparent]">
