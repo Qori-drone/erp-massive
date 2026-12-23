@@ -73,7 +73,9 @@ function TombolTambahHp({ pathname }) {
 // Halaman yang tampilannya sudah disesuaikan untuk HP — di HP zoom-nya dikunci
 // (lihat efek viewport di AppLayout). Tambahkan path lain di sini kalau
 // halamannya sudah dibuat responsif.
-const HALAMAN_SIAP_HP = ['/login', '/transaksi']
+// Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
+// tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
+const HALAMAN_SIAP_HP = ['/login', '/transaksi', '/kas', '/setoran']
 // Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
 // versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
 // Di desktop menu ini tetap ada.

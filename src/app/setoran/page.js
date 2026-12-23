@@ -298,11 +298,13 @@ export default function SetoranPusat() {
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-gray-100">
-      <div className="flex-1 overflow-hidden flex gap-3 p-2">
+    // HP (< 768px): dua panel disusun ke bawah dan halaman bisa digulir
+    // biasa; desktop tetap dua panel berdampingan setinggi layar.
+    <div className="h-screen flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:overflow-visible">
+      <div className="flex-1 overflow-hidden flex gap-3 p-2 max-md:flex-col max-md:overflow-visible">
 
         {/* Setoran ke Pusat */}
-        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px]">
+        <div className="flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 shrink-0 w-[420px] max-md:w-full max-md:overflow-visible">
           <div className="px-3 py-2.5 border-b shrink-0 flex items-center justify-between gap-2">
             <p className="font-semibold text-sm">Setoran ke Pusat</p>
             {!tokoLogin && (
@@ -316,7 +318,7 @@ export default function SetoranPusat() {
           </div>
           <div className="p-2.5 flex flex-col gap-3 overflow-y-auto">
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 max-md:grid-cols-2">
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Diinput oleh</label>
                 <select value={formSetoran.karyawan}
@@ -338,7 +340,7 @@ export default function SetoranPusat() {
                   onChange={(e) => setFormSetoran((f) => ({ ...f, tanggal: e.target.value }))}
                   className="border border-blue-200 bg-blue-50 rounded px-2.5 py-1.5 w-full text-sm font-medium text-blue-700 cursor-pointer" />
               </div>
-              <div>
+              <div className="max-md:col-span-2">
                 <label className="text-xs text-gray-500 mb-1 block">Jenis Setoran</label>
                 <select value={formSetoran.jenis}
                   onChange={(e) => setFormSetoran((f) => ({ ...f, jenis: e.target.value }))}
@@ -464,7 +466,7 @@ export default function SetoranPusat() {
         </div>
 
         {/* Modal dari Pusat */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0">
+        <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:flex-none max-md:overflow-visible">
           <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0 flex-wrap">
             <p className="font-semibold text-sm">Modal dari Pusat</p>
             <div className="flex items-center gap-1.5">
