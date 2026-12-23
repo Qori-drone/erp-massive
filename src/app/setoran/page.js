@@ -539,7 +539,8 @@ export default function SetoranPusat() {
                         <div className={`text-[11px] mt-0.5 ${warnaStatus}`}>
                           {statusLabel}{setoran && r.karyawan ? <span className="text-gray-400"> · {r.karyawan}</span> : null}
                         </div>
-                        {r.keterangan && <div className="text-[11px] text-gray-400">{r.keterangan}</div>}
+                        {/* Catatan otomatis hasil impor ("Import dari Google Sheet …") tidak ditampilkan. */}
+                        {r.keterangan && !/^import dari/i.test(r.keterangan.trim()) && <div className="text-[11px] text-gray-400">{r.keterangan}</div>}
                         {setoran && status === 'Rejected' && r.alasanReject && (
                           <div className="text-[11px] text-red-500">Alasan: {r.alasanReject}</div>
                         )}
