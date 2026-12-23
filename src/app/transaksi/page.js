@@ -7,7 +7,7 @@ import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { nomorWA, adaNomorHp, rapikanNoHp } from '@/lib/nomorWA'
 import PilihKelengkapan from '@/components/PilihKelengkapan'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
-import { STATUS_NOTA_TINGGAL } from '@/lib/aksiTransaksiHot'
+import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot } from '@/lib/aksiTransaksiHot'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import NotaModal from '@/components/NotaModal'
@@ -922,7 +922,12 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
 }
 
 // HP: pop up rincian satu kartu (dibuka dengan mengetuk kartu yang sedang fokus).
-function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, hrefDetail }) {
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi }) {
+  const [klaimProses, setKlaimProses] = useState(false)
+  const klaim = async () => {
+    setKlaimProses(true)
+    try { await onKlaimGaransi() } finally { setKlaimProses(false) }
+  }
   return (
     <div className="md:hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center px-3 py-6"
       onClick={onTutup}>
@@ -935,12 +940,12 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, hrefDetail }) {
           </button>
         </div>
         <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditBagian={onEditBagian} />
-        {hrefDetail && (
+        {onKlaimGaransi && (
           <div className="px-4 pb-4">
-            <a href={hrefDetail}
-              className="flex h-10 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-gray-700 active:bg-gray-50">
-              🛠️ Buka detail (klaim garansi / buka lagi)
-            </a>
+            <button onClick={klaim} disabled={klaimProses}
+              className="w-full flex h-10 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-gray-700 active:bg-gray-50 disabled:text-gray-400">
+              {klaimProses ? 'Memproses…' : '🛠️ Klaim Garansi / Ulangi Proses'}
+            </button>
           </div>
         )}
       </div>
@@ -1111,12 +1116,15 @@ export default function Transaksi() {
   const [rincianLangsung, setRincianLangsung] = useState(null) // { id, trx }
   const idRincianHp = rincianHp?.id
   const rincianWarm = rincianHp?.sumber === 'warm'
+  const refKlaimHp = useRef(null)
   useEffect(() => {
     if (!idRincianHp) return
     const unsub = onSnapshot(doc(rincianWarm ? dbWarm : db, 'transaksi', idRincianHp), (snap) => {
       if (snap.exists()) setRincianLangsung({ id: idRincianHp, trx: { id: snap.id, ...snap.data() } })
       // Dokumen hilang dari Hot (unit diambil -> pindah ke arsip): tutup rincian.
-      else { setRincianLangsung(null); setRincianHp(null) }
+      // Kecuali sedang Klaim Garansi / Ulangi Proses (Warm -> Hot): rincian
+      // tetap terbuka dan pindah ke versi Hot-nya.
+      else if (refKlaimHp.current !== idRincianHp) { setRincianLangsung(null); setRincianHp(null) }
     })
     return () => unsub()
   }, [idRincianHp, rincianWarm])
@@ -1911,6 +1919,28 @@ export default function Transaksi() {
     }
   }
   const trxEditBagianHp = editBagianHp && trxRincianHp?.id === editBagianHp.trxId ? trxRincianHp : null
+  // HP: Klaim Garansi / Ulangi Proses dari arsip (Garansi berjalan / habis):
+  // transaksi kembali ke Hot berstatus "Masih Proses", rincian tetap terbuka
+  // dan langsung bisa diedit (pensil per bagian muncul).
+  const klaimGaransiHp = async () => {
+    const t = trxRincianHp
+    if (!t) return
+    if (!confirm('Klaim garansi / ulangi proses?\n\nTransaksi kembali ke Transaksi Aktif dengan status "Masih Proses" dan rinciannya bisa diedit lagi.')) return
+    refKlaimHp.current = t.id
+    try {
+      const dataHot = await bukaLagiDariWarmHot({ id: t.id })
+      const r = ringkasanWarm[t.id]
+      if (r) setRingkasanPekerjaan((prev) => ({ ...prev, [t.id]: r }))
+      setRincianLangsung({ id: t.id, trx: { id: t.id, ...dataHot } })
+      setRincianHp((prev) => (prev && prev.id === t.id ? { ...prev, sumber: 'hot', dari: undefined } : prev))
+      setHasilCariArsip((prev) => (prev ? prev.filter((x) => x.id !== t.id) : prev))
+      muatUlangPekerjaanHp(t.id)
+    } catch (e) {
+      alert('Gagal klaim garansi / ulangi proses: ' + e.message + '\n\nSilakan coba lagi.')
+    } finally {
+      refKlaimHp.current = null
+    }
+  }
 
   const renderKartu = (trx) => {
           const ringkasan = ringkasanPekerjaan[trx.id]
@@ -2444,9 +2474,10 @@ export default function Transaksi() {
         <PopupRincianHp trx={trxRincianHp}
           ringkasan={(rincianWarm ? ringkasanWarm : ringkasanPekerjaan)[trxRincianHp.id]}
           onTutup={tutupRincianHp}
-          // Arsip (sudah diambil) hanya dibaca di sini; ubah/buka lagi lewat halaman detail.
+          // Arsip (sudah diambil) hanya dibaca; untuk mengubah, tekan
+          // "Klaim Garansi / Ulangi Proses" (kembali ke Hot, lalu bisa diedit).
           onEditBagian={rincianWarm ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
-          hrefDetail={rincianWarm ? `/transaksi/${trxRincianHp.id}?src=warm&from=${rincianHp.dari || 'garansi-berjalan'}` : undefined} />
+          onKlaimGaransi={rincianWarm ? klaimGaransiHp : undefined} />
       )}
       {toastHp && (
         <div key={toastHp.kunci} role="status"

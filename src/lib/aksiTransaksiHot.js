@@ -3,7 +3,8 @@
 //
 // PENTING: logika di sini SALINAN dari halaman detail transaksi
 // (src/app/transaksi/[id]/layout.js) — simpanPekerjaan, hapusPekerjaan,
-// simpanPembayaran, pindahKeWarm, handleUbahStatus, handleUlangStatus, buatPesan.
+// simpanPembayaran, pindahKeWarm, handleUbahStatus, handleUlangStatus,
+// bukaLagiDariWarm, buatPesan.
 // Halaman lama sengaja belum diubah. Selama keduanya masih dipakai, perubahan
 // aturan (keuangan harian, Margin Toko, pindah ke Warm, dsb) harus dilakukan di
 // KEDUA tempat supaya hasilnya tetap sama.
@@ -312,6 +313,48 @@ export async function ulangStatusHot({ trx }) {
     tanggalDone: '',
     tanggalDiambil: '',
   })
+}
+
+// Klaim Garansi / Ulangi Proses dari arsip Warm (HP): kebalikan pindahKeWarm.
+// SALINAN bukaLagiDariWarm di halaman detail, dengan dua beda kecil:
+// data transaksi dibaca ulang dari Warm (bukan dari state layar), dan
+// pekerjaan disalin LEBIH DULU — supaya begitu transaksinya muncul di daftar
+// Aktif, pekerjaannya sudah lengkap. Pastikan tersalin ke Hot, baru hapus dari
+// Warm; Margin Toko yang dicatat saat diambil dibalik pakai modal pekerjaan.
+// Return data transaksi versi Hot (tanpa id).
+export async function bukaLagiDariWarmHot({ id }) {
+  const snapTrx = await getDoc(doc(dbWarm, 'transaksi', id))
+  if (!snapTrx.exists()) throw new Error('Transaksi tidak ditemukan di arsip.')
+  const lama = snapTrx.data()
+  const snapPekerjaan = await getDocs(collection(dbWarm, 'transaksi', id, 'pekerjaan'))
+  const dataHot = { ...lama, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '', garansiHinggaTanggal: '' }
+
+  for (const p of snapPekerjaan.docs) {
+    await setDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id), p.data())
+  }
+  await setDoc(doc(db, 'transaksi', id), dataHot)
+  const cekHot = await getDoc(doc(db, 'transaksi', id))
+  if (!cekHot.exists()) throw new Error('Transaksi gagal tersalin ke data aktif (Hot).')
+  for (const p of snapPekerjaan.docs) {
+    await deleteDoc(doc(dbWarm, 'transaksi', id, 'pekerjaan', p.id))
+  }
+  await deleteDoc(doc(dbWarm, 'transaksi', id))
+
+  if ((lama.status === 'Selesai' || lama.status === 'Batal') && lama.tanggalDiambil) {
+    let modalTF = 0, modalCash = 0
+    snapPekerjaan.docs.forEach((p) => {
+      const d = p.data()
+      modalTF += Number(d.modalTF) || 0
+      modalCash += Number(d.modalCash) || 0
+    })
+    await catatDeltaMargin(lama.kodeToko, lama.tanggalDiambil, {
+      masukCash: -(Number(lama.bayarCash) || 0),
+      masukTF: -(Number(lama.nominalTF) || 0),
+      modalTF: -modalTF,
+      modalCash: -modalCash,
+    })
+  }
+  return dataHot
 }
 
 // ---------- Pesan WA ----------
