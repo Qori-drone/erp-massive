@@ -9,11 +9,11 @@ import { waktuWIB } from '@/lib/tanggal'
 
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
-  { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TRANSAKSI' },
-  { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TRANSAKSI' },
-  { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TRANSAKSI' },
-  { label: 'Garansi Berjalan', icon: '🛡️', href: '/garansi-berjalan', grup: 'TRANSAKSI' },
-  { label: 'Garansi Habis', icon: '⏰', href: '/garansi-habis', grup: 'TRANSAKSI' },
+  { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
+  { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
+  { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
+  { label: 'Garansi Berjalan', icon: '🛡️', href: '/garansi-berjalan', grup: 'TOKO' },
+  { label: 'Garansi Habis', icon: '⏰', href: '/garansi-habis', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
   { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
@@ -35,12 +35,12 @@ const menuOwner = [
 ]
 
 // Role "manajemen": TIDAK boleh mengurus operasional harian toko (grup
-// TRANSAKSI — Transaksi, Kas Opname) dan TIDAK boleh mengakses data
+// TOKO — Transaksi, Kas Opname) dan TIDAK boleh mengakses data
 // master (grup MASTER). Tapi grup OPERASIONAL, SDM, & FINANCE tetap
 // diberikan (menu di dalamnya sudah membatasi aksesnya sendiri-sendiri,
 // misal Kas Pusat otomatis jadi tampilan "Kas Operasional" untuk role ini).
 const menuManajemen = menuOwner.filter(
-  (item) => item.grup !== 'TRANSAKSI' && item.grup !== 'MASTER'
+  (item) => item.grup !== 'TOKO' && item.grup !== 'MASTER'
 )
 
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
