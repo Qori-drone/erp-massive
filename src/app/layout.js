@@ -84,10 +84,9 @@ const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Se
 // menunya sama dengan laci). Menu buatan sendiri (bukan <select> bawaan HP)
 // supaya muncul halus tepat di bawah judul — jelas asalnya dari mana.
 const DURASI_MENU_JUDUL = 160
-function JudulPilihHp({ menu, aktif }) {
-  const router = useRouter()
-  const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
-  // tampil = sedang dipasang di layar; buka = keadaan animasi (masuk/keluar).
+// Buka/tutup popup kecil di bawah judul dengan animasi masuk/keluar.
+// tampil = sedang dipasang di layar; buka = keadaan animasi (masuk/keluar).
+function useMenuJudul() {
   const [tampil, setTampil] = useState(false)
   const [buka, setBuka] = useState(false)
   const refTutup = useRef(0)
@@ -108,6 +107,15 @@ function JudulPilihHp({ menu, aktif }) {
     window.addEventListener('keydown', tombol)
     return () => window.removeEventListener('keydown', tombol)
   }, [tampil])
+  return { tampil, buka, bukaMenu, tutupMenu }
+}
+const KELAS_JUDUL_HP = 'min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-1 rounded-full text-left text-white font-bold text-[16px] tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20'
+const KELAS_POPUP_JUDUL_HP = 'md:hidden fixed left-2 top-[48px] z-[71] rounded-xl bg-white shadow-[0_10px_30px_rgba(15,23,42,0.22),0_2px_6px_rgba(15,23,42,0.12)] origin-top-left transition-[opacity,scale,translate] ease-out'
+
+function JudulPilihHp({ menu, aktif }) {
+  const router = useRouter()
+  const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
+  const { tampil, buka, bukaMenu, tutupMenu } = useMenuJudul()
   const pilih = (href) => {
     tutupMenu()
     if (href !== aktif?.href) router.push(href)
@@ -147,6 +155,75 @@ function JudulPilihHp({ menu, aktif }) {
     </>
   )
 }
+// HP (akun toko): judul bar atas = nama toko. Diketuk -> popup identitas
+// toko (kode, alamat, WA, akun login) + tombol Keluar. Data toko dimuat saat
+// popup pertama kali dibuka.
+const formatWaHp = (wa) => {
+  const d = String(wa || '').replace(/\D/g, '')
+  return d.startsWith('62') ? `0${d.slice(2)}` : d
+}
+function JudulTokoHp({ user, onLogout }) {
+  const { tampil, buka, bukaMenu, tutupMenu } = useMenuJudul()
+  const [toko, setToko] = useState(null) // null = belum dimuat
+  const refMuat = useRef(false)
+  const muatToko = async () => {
+    if (refMuat.current || !user.kodeToko) return
+    refMuat.current = true
+    try {
+      const [{ db }, fs] = await Promise.all([import('@/lib/firebase'), import('firebase/firestore')])
+      const snap = await fs.getDocs(fs.query(fs.collection(db, 'toko'), fs.where('kode', '==', user.kodeToko)))
+      setToko(snap.empty ? {} : snap.docs[0].data())
+    } catch {
+      refMuat.current = false
+      setToko({})
+    }
+  }
+  const nama = toko?.nama || user.nama || 'MASSIVE'
+  return (
+    <>
+      <button type="button" onClick={() => { if (tampil && buka) tutupMenu(); else { bukaMenu(); muatToko() } }}
+        aria-haspopup="dialog" aria-expanded={buka} aria-label="Identitas toko"
+        className={`${KELAS_JUDUL_HP} ${buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
+        {user.nama || 'MASSIVE'}
+      </button>
+      {tampil && (
+        <>
+          <div className="md:hidden fixed inset-0 z-[70]" aria-hidden="true" onClick={tutupMenu} />
+          <div role="dialog" aria-label="Identitas toko" style={{ transitionDuration: `${DURASI_MENU_JUDUL}ms` }}
+            className={`${KELAS_POPUP_JUDUL_HP} w-[min(20rem,calc(100vw-1rem))] p-4 ${
+              buka ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 -translate-y-1'}`}>
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="shrink-0 w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-lg">🏪</span>
+              <div className="min-w-0">
+                <div className="text-[16px] font-bold text-gray-900 leading-snug">{nama}</div>
+                <div className="text-[12px] text-gray-500">Kode toko · {user.kodeToko || '-'}</div>
+              </div>
+            </div>
+            <dl className="mt-3 flex flex-col gap-2 text-[13px]">
+              <div className="flex gap-2">
+                <dt aria-label="Alamat" className="shrink-0">📍</dt>
+                <dd className="text-gray-700 leading-snug">{toko === null ? <span className="text-gray-400">Memuat…</span> : (toko.alamat || '-')}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt aria-label="WhatsApp" className="shrink-0">💬</dt>
+                <dd className="text-gray-700">{toko === null ? <span className="text-gray-400">Memuat…</span> : (formatWaHp(toko.wa || toko.noWa) || '-')}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt aria-label="Akun" className="shrink-0">👤</dt>
+                <dd className="text-gray-700">Login sebagai <b className="font-semibold">{user.username || '-'}</b></dd>
+              </div>
+            </dl>
+            <button type="button" onClick={() => { tutupMenu(); onLogout() }}
+              className="mt-4 w-full h-10 rounded-lg border border-red-200 bg-red-50 text-red-600 text-[14px] font-semibold active:bg-red-100">
+              Keluar
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
 // HP: bar navigasi bawah untuk pindah halaman utama dengan sekali ketuk.
 // Disembunyikan saat sedang mengetik (keyboard terbuka) supaya tidak ikut naik
 // menutupi isian. Tingginya dibagikan lewat CSS var --tinggi-bawah supaya
@@ -259,10 +336,8 @@ function NavbarToko({ user, onLogout, pathname }) {
           ☰
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
-          <JudulPilihHp menu={navItems} aktif={menuAktif} />
-          {/* Nama toko kecil di bawah judul — supaya ingat data toko mana yang
-              sedang diinput/diedit. */}
-          {user.nama && <span className="text-[11px] leading-tight text-blue-100 truncate">{user.nama}</span>}
+          {/* Judul = nama toko (pindah halaman lewat bar navigasi bawah). */}
+          <JudulTokoHp user={user} onLogout={onLogout} />
           {/* Tempat halaman menaruh dropdown kecil di bawah judul (lihat SLOT_SUBJUDUL_HP) */}
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
         </div>
