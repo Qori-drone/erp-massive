@@ -342,7 +342,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
         <BarisHp label="Lama">{badgeHari || '-'}</BarisHp>
         <BarisHp label="Tgl masuk">{tglIndo(trx.tanggalMasuk)}</BarisHp>
         <BarisHp label="Kode service">{trx.kodeService || '-'}</BarisHp>
-        <BarisHp label="Penginput">{trx.karyawan || '-'}</BarisHp>
+        <BarisHp label="PIC">{trx.karyawan || '-'}</BarisHp>
       </BagianHp>
       <BagianHp judul="Pemilik" aksi={pensil('pemilik', 'Ubah pemilik')}>
         <BarisHp label="Nama"><b className="text-gray-900">{nama}</b></BarisHp>
@@ -1507,7 +1507,7 @@ export default function Transaksi() {
 
     // Jaga-jaga: kalau karyawan belum sempat terisi otomatis (misalnya form
     // langsung disimpan sebelum efek auto-pilih selesai jalan), hitung ulang
-    // defaultnya secara langsung di sini supaya "Diinput oleh" tidak kosong.
+    // defaultnya secara langsung di sini supaya "PIC" tidak kosong.
     const karyawanTerpilih = form.karyawan || hitungKaryawanDefault(form.kodeToko)
 
     // Gabungkan lagi jadi 1 string (mis. "1-2 hari") supaya kompatibel dengan
@@ -2024,7 +2024,7 @@ export default function Transaksi() {
                         {[trx.alamat, trx.kecamatan, trx.kabupaten].filter(Boolean).join(', ')}
                       </div>
                     )}
-                    <div className="md:hidden text-xs text-gray-400 -mt-1.5">👤 Diinput oleh {trx.karyawan || '-'}</div>
+                    <div className="md:hidden text-xs text-gray-400 -mt-1.5">👤 PIC {trx.karyawan || '-'}</div>
                     {(trx.riwayatKerusakan || trx.riwayatService || trx.hasilPengecekan || trx.analisaMesin ||
                       trx.estimasiPengerjaan || formatEstimasiBiaya(trx)) && (
                       <div className="bg-blue-50 rounded p-2 text-xs flex flex-col gap-0.5">
@@ -2109,7 +2109,7 @@ export default function Transaksi() {
                     </div>
                   ) : null}
                   <div className="border-t pt-1.5 flex justify-between items-center">
-                    {/* Nama penginput: di HP pindah ke dalam "Rincian" */}
+                    {/* PIC (penanggung jawab): di HP pindah ke dalam "Rincian" */}
                     <span className="hidden md:inline text-xs text-gray-500">👤 {trx.karyawan || '-'}</span>
                     {/* HP: tombol edit info dasar (pensil) di kiri Edit Eksekusi */}
                     <button onClick={() => mulaiEditTrx(trx)} title="Edit info dasar"
@@ -2150,7 +2150,7 @@ export default function Transaksi() {
             <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1">Transaksi</p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Diinput oleh</label>
+                <label className="text-xs text-gray-500 mb-1 block">PIC</label>
                 <select name="karyawan" value={form.karyawan}
                   onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
                   {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —

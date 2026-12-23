@@ -586,7 +586,7 @@ export default function KasOpname() {
 
               <div className="flex items-center justify-end gap-2 mt-1">
                 <div className="flex items-center max-md:flex-1 max-md:min-w-0 max-md:gap-1.5">
-                  <label className="text-xs text-gray-500 max-md:shrink-0">Diinput oleh:</label>
+                  <label className="text-xs text-gray-500 max-md:shrink-0">PIC:</label>
                   <select name="karyawan" value={form.karyawan}
                     onChange={handleChange} className="border border-gray-300 rounded px-2 py-1 text-sm text-left bg-white focus:outline-none focus:border-blue-400 cursor-pointer max-md:flex-1 max-md:min-w-0 max-md:py-2">
                     {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —

@@ -151,7 +151,7 @@ const OpsiJenis = () => (
 
 // HP: lembar popup dari bawah untuk input setoran baru & edit setoran.
 // Minimalis: jenis (pil, baris atas = keluar ke pusat, baris bawah = masuk
-// dari pusat) -> jumlah besar -> penginput & tanggal. Tanpa garis & label
+// dari pusat) -> jumlah besar -> PIC & tanggal. Tanpa garis & label
 // yang tidak perlu (isinya sudah menjelaskan); label tetap ada untuk pembaca layar.
 const KELAS_ISIAN_HP = 'w-full h-10 rounded-xl bg-gray-100 px-3 text-[14px]! text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-blue-200 transition-colors'
 function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup, onSimpan, labelSimpan, onHapus, sibuk }) {
