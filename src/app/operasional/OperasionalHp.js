@@ -1,0 +1,344 @@
+'use client'
+
+// Tampilan HP halaman Operasional (gaya sama dengan Pendapatan): pilihan toko
+// di bar atas, satu kartu ringkasan per bulan (total + per grup), lalu daftar
+// biaya per tanggal yang bisa dilipat. Input lewat tombol + di bar atas; ketuk
+// baris biaya untuk mengubah / menghapus. Desktop memakai tampilan di page.js.
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { db } from '@/lib/firebase'
+import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore'
+import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
+
+const BULAN_AWAL = '2025-01'
+const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const NAMA_BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+const SEMUA = '' // grup kosong = semua biaya
+
+const formatRp = (n) => `${n < 0 ? '-' : ''}Rp ${Math.abs(n || 0).toLocaleString('id-ID')}`
+const angka = (s) => Number(String(s || '').replace(/\D/g, '')) || 0
+const labelBulan = (b) => { const [y, m] = b.split('-').map(Number); return `${NAMA_BULAN_PANJANG[m - 1]} ${y}` }
+const labelTanggal = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${NAMA_BULAN[m - 1]}`
+}
+const geserBulan = (b, n) => {
+  const [y, m] = b.split('-').map(Number)
+  const i = y * 12 + (m - 1) + n
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+}
+const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
+const tanpaLangganan = () => () => {}
+
+function Ikon({ d, className }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className={className} aria-hidden="true">
+      <path d={d} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function Lembar({ judul, onTutup, onKembali, children }) {
+  return (
+    <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={onTutup}>
+      <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
+        className="w-full max-h-[88dvh] flex flex-col bg-white rounded-t-3xl shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-gray-200" />
+        <div className="shrink-0 flex items-center gap-2 mb-3">
+          {onKembali && (
+            <button type="button" onClick={onKembali} aria-label="Kembali" className="w-8 h-8 -ml-2 grid place-items-center rounded-full text-gray-500 active:bg-gray-100">
+              <Ikon d="M12.5 5l-5 5 5 5" className="w-4 h-4" />
+            </button>
+          )}
+          <p className="flex-1 min-w-0 truncate text-[16px] font-semibold text-gray-900">{judul}</p>
+          <button type="button" onClick={onTutup} aria-label="Tutup"
+            className="shrink-0 w-8 h-8 -mr-1 rounded-full bg-gray-100 grid place-items-center text-gray-500 active:bg-gray-200">
+            <Ikon d="M5.5 5.5l9 9M14.5 5.5l-9 9" className="w-4 h-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
+function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan }) {
+  const [f, setF] = useState(awal)
+  const [pilihKategori, setPilihKategori] = useState(false)
+  const [cari, setCari] = useState('')
+  const [sibuk, setSibuk] = useState(false)
+  const ubah = (x) => setF((p) => ({ ...p, ...x }))
+  const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
+
+  const simpan = async () => {
+    if (!bisa) return
+    setSibuk(true)
+    const data = {
+      kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori,
+      jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
+    }
+    try {
+      if (awal.id) await updateDoc(doc(db, 'biayaOperasional', awal.id), data)
+      else await addDoc(collection(db, 'biayaOperasional'), data)
+      onTersimpan(data)
+    } catch (e) {
+      setSibuk(false)
+      alert('Gagal menyimpan: ' + e.message)
+    }
+  }
+  const hapus = async () => {
+    if (!confirm(`Hapus biaya ${f.kategori} ${formatRp(awal.jumlah)}?`)) return
+    setSibuk(true)
+    try {
+      await deleteDoc(doc(db, 'biayaOperasional', awal.id))
+      onTutup()
+    } catch (e) {
+      setSibuk(false)
+      alert('Gagal menghapus: ' + e.message)
+    }
+  }
+
+  if (pilihKategori) {
+    const q = cari.trim().toLowerCase()
+    const cocok = daftarKategori.filter((k) => !q || `${k.nama} ${k.grup}`.toLowerCase().includes(q))
+    const perGrup = {}
+    cocok.forEach((k) => { (perGrup[`${k.grup}|${k.frekuensi}`] ||= []).push(k) })
+    return (
+      <Lembar judul="Pilih kategori" onTutup={onTutup} onKembali={() => setPilihKategori(false)}>
+        <input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari, misal: listrik" aria-label="Cari kategori"
+          className="shrink-0 h-11 px-3.5 rounded-xl bg-gray-100 outline-none" />
+        <div className="mt-2 h-[60dvh] overflow-y-auto overscroll-contain">
+          {Object.keys(perGrup).sort().map((g) => (
+            <div key={g} className="mt-2">
+              <p className="px-1 py-1 text-xs text-gray-400">
+                <span className="font-medium text-gray-500">{g.split('|')[0]}</span> · {g.split('|')[1]}
+              </p>
+              {perGrup[g].map((k) => (
+                <button key={k.id} type="button"
+                  onClick={() => { ubah({ kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi }); setPilihKategori(false); setCari('') }}
+                  className={`w-full px-3 py-2.5 rounded-lg text-left text-sm active:bg-gray-100 ${k.nama === f.kategori && k.frekuensi === f.frekuensi ? 'bg-blue-50 text-blue-600 font-medium' : 'text-gray-800'}`}>
+                  {k.nama}
+                </button>
+              ))}
+            </div>
+          ))}
+          {cocok.length === 0 && <p className="py-10 text-center text-sm text-gray-400">Kategori tidak ditemukan.</p>}
+        </div>
+      </Lembar>
+    )
+  }
+
+  return (
+    <Lembar judul={awal.id ? 'Ubah Biaya' : 'Biaya Baru'} onTutup={() => !sibuk && onTutup()}>
+      <div className="overflow-y-auto">
+        <div role="radiogroup" aria-label="Toko" className="flex gap-1.5">
+          {[...daftarToko.map((t) => t.kode), 'PUSAT'].map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={f.kodeToko === k} onClick={() => ubah({ kodeToko: k })}
+              className={`flex-1 h-10 rounded-xl text-sm ${f.kodeToko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>
+              {k === 'PUSAT' ? 'Pusat' : `Toko ${k}`}
+            </button>
+          ))}
+        </div>
+        <label className="mt-3 flex items-baseline gap-2 border-b border-gray-200 pb-1.5 focus-within:border-blue-500">
+          <span className="text-gray-400">Rp</span>
+          <input type="text" inputMode="numeric" aria-label="Jumlah" placeholder="0" value={angka(f.jumlah) ? angka(f.jumlah).toLocaleString('id-ID') : ''}
+            onChange={(e) => ubah({ jumlah: angka(e.target.value) })}
+            className="flex-1 min-w-0 bg-transparent outline-none text-[22px]! font-semibold tabular-nums text-gray-900" />
+        </label>
+        <div className="mt-2 divide-y divide-gray-100">
+          <button type="button" onClick={() => setPilihKategori(true)} aria-label="Kategori" className="w-full h-12 flex items-center gap-3 text-left">
+            <span className="shrink-0 w-24 text-sm text-gray-500">Kategori</span>
+            <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.kategori ? 'text-gray-900' : 'text-blue-600'}`}>{f.kategori || 'Pilih'}</span>
+            <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
+          </button>
+          <label className="h-12 flex items-center gap-3">
+            <span className="shrink-0 w-24 text-sm text-gray-500">Tanggal</span>
+            <input type="date" aria-label="Tanggal" value={f.tanggal} min={`${BULAN_AWAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })}
+              className="ml-auto min-w-0 bg-transparent outline-none text-sm! text-gray-900" />
+          </label>
+          <label className="h-12 flex items-center gap-3">
+            <span className="shrink-0 w-24 text-sm text-gray-500">Keterangan</span>
+            <input type="text" aria-label="Keterangan" placeholder="Opsional" value={f.keterangan} onChange={(e) => ubah({ keterangan: e.target.value })}
+              className="flex-1 min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
+          </label>
+        </div>
+        <div className="mt-3 flex gap-2">
+          {awal.id && (
+            <button type="button" onClick={hapus} disabled={sibuk} className="h-12 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50 active:bg-red-100">Hapus</button>
+          )}
+          <button type="button" onClick={simpan} disabled={!bisa}
+            className="flex-1 h-12 rounded-xl text-sm font-semibold bg-blue-600 text-white active:bg-blue-700 disabled:bg-gray-200 disabled:text-gray-400">
+            {sibuk ? 'Menyimpan…' : 'Simpan'}
+          </button>
+        </div>
+      </div>
+    </Lembar>
+  )
+}
+
+export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko, toko, setToko, bulan, setBulan, onKelolaKategori }) {
+  const [grup, setGrup] = useState(SEMUA)
+  const [terbuka, setTerbuka] = useState(() => new Set())
+  const [pilihBulan, setPilihBulan] = useState(false)
+  const [lembar, setLembar] = useState(null)
+  const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
+  const bulanIni = bulanWIB()
+  const tutupSemua = () => setTerbuka(new Set())
+  const gantiBulan = (b) => { setBulan(b); setGrup(SEMUA); tutupSemua(); setPilihBulan(false) }
+
+  // Tombol "+" di bar atas.
+  useEffect(() => {
+    const buka = () => setLembar({
+      kodeToko: toko === 'Semua' ? '' : toko, frekuensi: '', grup: '', kategori: '', jumlah: '', keterangan: '', tanggal: tanggalWIB(),
+    })
+    window.addEventListener('erp:operasional-baru', buka)
+    return () => window.removeEventListener('erp:operasional-baru', buka)
+  }, [toko])
+
+  const biaya = useMemo(() => (daftarBiaya || []).filter((b) =>
+    (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
+  const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
+  const perGrup = useMemo(() => {
+    const m = {}
+    biaya.forEach((b) => { m[b.grup] = (m[b.grup] || 0) + (b.jumlah || 0) })
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
+  }, [biaya])
+  // Grup yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
+  const grupAktif = perGrup.some(([g]) => g === grup) ? grup : SEMUA
+  const isi = grupAktif === SEMUA ? biaya : biaya.filter((b) => b.grup === grupAktif)
+  const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
+  const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
+  const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
+
+  const barisRingkas = (kunci, label, nilai) => {
+    const aktif = grupAktif === kunci
+    return (
+      <button key={kunci || 'total'} type="button" aria-pressed={aktif} onClick={() => { setGrup(kunci); tutupSemua() }}
+        className={`w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left text-sm ${kunci === SEMUA && perGrup.length ? 'border-b border-gray-100' : ''} ${aktif ? 'bg-blue-50/70' : 'active:bg-gray-50'}`}>
+        <span className={`min-w-0 truncate ${aktif ? 'text-blue-600 font-medium' : 'text-gray-500'}`}>{label}</span>
+        <span className={`shrink-0 tabular-nums ${kunci === SEMUA ? 'font-semibold' : 'font-medium'} ${aktif ? 'text-blue-600' : 'text-gray-900'}`}>{daftarBiaya ? formatRp(nilai) : '…'}</span>
+      </button>
+    )
+  }
+  const panah = 'w-10 h-10 grid place-items-center rounded-full text-gray-500 active:bg-gray-100 disabled:opacity-25'
+
+  const tahunList = []
+  for (let y = Number(bulanIni.slice(0, 4)); y >= Number(BULAN_AWAL.slice(0, 4)); y--) tahunList.push(y)
+
+  return (
+    <div className="md:hidden px-3 py-3">
+      {slotSubjudul && createPortal(
+        <span className="md:hidden relative inline-flex items-center max-w-full">
+          <select value={toko} onChange={(e) => { setToko(e.target.value); setGrup(SEMUA); tutupSemua() }} aria-label="Filter toko"
+            className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
+            <option value="Semua" className="text-gray-800">Semua Toko</option>
+            {daftarToko.map((t) => <option key={t.id} value={t.kode} className="text-gray-800">Toko {t.kode}</option>)}
+            <option value="PUSAT" className="text-gray-800">Pusat</option>
+          </select>
+          <Ikon d="M5 8l5 5 5-5" className="pointer-events-none absolute right-0 w-3 h-3 text-blue-100" />
+        </span>,
+        slotSubjudul,
+      )}
+
+      <div className="bg-white rounded-xl overflow-hidden">
+        <div className="pl-3.5 pr-1.5 pt-1 flex items-center justify-between">
+          <button type="button" aria-haspopup="dialog" aria-label={`Pilih bulan, sekarang ${labelBulan(bulan)}`} onClick={() => setPilihBulan(true)}
+            className="h-10 -ml-2 px-2 rounded-lg inline-flex items-center gap-1 text-[15px] font-semibold text-gray-900 active:bg-gray-100">
+            {labelBulan(bulan)}
+            <Ikon d="M5 8l5 5 5-5" className="w-3.5 h-3.5 text-gray-400" />
+          </button>
+          <div className="flex items-center">
+            <button type="button" aria-label="Bulan sebelumnya" disabled={bulan <= BULAN_AWAL} onClick={() => gantiBulan(geserBulan(bulan, -1))} className={panah}><Ikon d="M12.5 5l-5 5 5 5" className="w-4 h-4" /></button>
+            <button type="button" aria-label="Bulan berikutnya" disabled={bulan >= bulanIni} onClick={() => gantiBulan(geserBulan(bulan, 1))} className={panah}><Ikon d="M7.5 5l5 5-5 5" className="w-4 h-4" /></button>
+          </div>
+        </div>
+        {barisRingkas(SEMUA, 'Total Biaya', total)}
+        {perGrup.map(([g, n]) => barisRingkas(g, g, n))}
+      </div>
+
+      {daftarBiaya && isi.length === 0 ? (
+        <p className="py-10 text-sm text-gray-400 text-center">Belum ada biaya di {labelBulan(bulan)}.<br />Ketuk + di kanan atas untuk mencatat.</p>
+      ) : isi.length > 0 && (
+        <>
+          <div className="mt-4 mb-1.5 px-1 flex items-center justify-between gap-3">
+            <span className="min-w-0 truncate text-xs text-gray-400">{grupAktif || 'Semua biaya'} · {isi.length} catatan</span>
+            <button type="button" onClick={() => (adaTerbuka ? tutupSemua() : setTerbuka(new Set(kelompok.map((k) => k.tgl))))}
+              className="shrink-0 text-xs font-medium text-blue-600 active:opacity-60">{adaTerbuka ? 'Tutup semua' : 'Buka semua'}</button>
+          </div>
+          <div className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100" aria-label="Rincian biaya">
+            {kelompok.map((k) => {
+              const buka = terbuka.has(k.tgl)
+              return (
+                <section key={k.tgl}>
+                  <button type="button" onClick={() => alih(k.tgl)} aria-expanded={buka}
+                    className="w-full pl-3.5 pr-3 py-2.5 flex items-center gap-2 text-left active:bg-gray-50">
+                    <span className="flex-1 min-w-0 truncate text-sm text-gray-800">{labelTanggal(k.tgl)}<span className="text-gray-400"> · {k.baris.length}</span></span>
+                    <span className="shrink-0 text-sm font-medium tabular-nums text-gray-900">{formatRp(k.total)}</span>
+                    <Ikon d="M7.5 5l5 5-5 5" className={`w-4 h-4 shrink-0 text-gray-300 transition-transform ${buka ? 'rotate-90' : ''}`} />
+                  </button>
+                  {buka && (
+                    <ul className="bg-gray-50 py-1">
+                      {k.baris.map((b) => (
+                        <li key={b.id}>
+                          <button type="button" onClick={() => setLembar({ ...b, keterangan: b.keterangan || '' })}
+                            className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
+                            <span className="min-w-0">
+                              <span className="block text-[13px] text-gray-600 truncate">{b.kategori}</span>
+                              {(b.keterangan || toko === 'Semua') && (
+                                <span className="block text-xs text-gray-400 truncate">
+                                  {[toko === 'Semua' && (b.kodeToko === 'PUSAT' ? 'Pusat' : b.kodeToko), b.keterangan].filter(Boolean).join(' · ')}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(b.jumlah)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })}
+          </div>
+        </>
+      )}
+
+      <button type="button" onClick={onKelolaKategori} className="block mx-auto mt-4 px-3 py-2 text-xs text-gray-400 active:text-gray-600">Kelola kategori</button>
+
+      {pilihBulan && (
+        <Lembar judul="Pilih bulan" onTutup={() => setPilihBulan(false)}>
+          <div className="overflow-y-auto">
+            {tahunList.map((y) => (
+              <div key={y} className="mb-3">
+                <p className="px-1 mb-1 text-xs font-medium text-gray-400">{y}</p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {NAMA_BULAN.map((nm, i) => {
+                    const b = `${y}-${String(i + 1).padStart(2, '0')}`
+                    const aktif = b === bulan
+                    return (
+                      <button key={b} type="button" disabled={b > bulanIni} aria-pressed={aktif} aria-label={labelBulan(b)} onClick={() => gantiBulan(b)}
+                        className={`h-10 rounded-xl text-sm ${aktif ? 'bg-blue-600 text-white font-medium' : 'text-gray-700 active:bg-gray-100 disabled:text-gray-300'}`}>{nm}</button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Lembar>
+      )}
+      {lembar && (
+        <LembarBiaya awal={lembar} daftarToko={daftarToko} daftarKategori={daftarKategori} onTutup={() => setLembar(null)}
+          onTersimpan={(d) => {
+            // Tampilkan catatan yang baru disimpan: pindah ke bulan / toko-nya, buka tanggalnya.
+            setLembar(null); setBulan(d.tanggal.slice(0, 7)); setGrup(SEMUA)
+            if (toko !== 'Semua' && toko !== d.kodeToko) setToko(d.kodeToko)
+            setTerbuka(new Set([d.tanggal]))
+          }} />
+      )}
+    </div>
+  )
+}

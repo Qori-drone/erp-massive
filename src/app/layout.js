@@ -63,6 +63,7 @@ const SLOT_SUBJUDUL_HP = 'slot-subjudul-hp'
 const TOMBOL_TAMBAH_HP = {
   '/transaksi': { event: EVENT_TRANSAKSI_BARU, label: 'Transaksi Baru' },
   '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
+  '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
 }
 function TombolTambahHp({ pathname }) {
   const tombol = TOMBOL_TAMBAH_HP[pathname]
@@ -86,7 +87,7 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/kas', '/setoran']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/operasional', '/kas', '/setoran']
 // Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
 // versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
 // Di desktop menu ini tetap ada.

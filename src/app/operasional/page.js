@@ -2,6 +2,7 @@
 
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
+import OperasionalHp from './OperasionalHp'
 import { db } from '@/lib/firebase'
 import {
   collection,
@@ -147,6 +148,7 @@ export default function Operasional() {
   const [filterBulan, setFilterBulan] = useState(bulanWIB())
   const [filterToko, setFilterToko] = useState('Semua')
   const [filterFrekuensi, setFilterFrekuensi] = useState('Semua')
+  const [biayaTermuat, setBiayaTermuat] = useState(false)
   const [sudahImport, setSudahImport] = useState(false)
 
   const [form, setForm] = useState({
@@ -191,6 +193,7 @@ export default function Operasional() {
       query(collection(db, 'biayaOperasional'), orderBy('tanggal', 'desc')),
       (snap) => {
         setDaftarBiaya(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+        setBiayaTermuat(true)
       }
     )
 
@@ -352,8 +355,16 @@ const tambahKategori = async () => {
   )
 
   return (
-    <div className="p-8 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Biaya Operasional</h1>
+    <>
+    {/* HP: tampilan sendiri; "Kelola kategori" memakai tampilan di bawah. */}
+    {tab !== 'kategori' && (
+      <OperasionalHp daftarBiaya={biayaTermuat ? daftarBiaya : null} daftarKategori={daftarKategori} daftarToko={daftarToko}
+        toko={filterToko} setToko={setFilterToko} bulan={filterBulan} setBulan={setFilterBulan}
+        onKelolaKategori={() => { setTab('kategori'); window.scrollTo(0, 0) }} />
+    )}
+    <div className={`p-8 max-md:p-3 max-w-5xl mx-auto ${tab !== 'kategori' ? 'max-md:hidden' : ''}`}>
+      <h1 className="text-2xl font-bold mb-6 max-md:hidden">Biaya Operasional</h1>
+      <button type="button" onClick={() => setTab('input')} className="md:hidden mb-2 px-1 py-2 text-sm font-medium text-blue-600">‹ Kembali ke Operasional</button>
 
       {!sudahImport && (
         <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-4 mb-6">
@@ -367,7 +378,7 @@ const tambahKategori = async () => {
         </div>
       )}
 
-      <div className="flex gap-2 mb-6">
+      <div className="flex gap-2 mb-6 max-md:hidden">
         <button className={tabStyle('input')} onClick={() => setTab('input')}>Input Biaya</button>
         <button className={tabStyle('laporan')} onClick={() => setTab('laporan')}>Laporan</button>
         <button className={tabStyle('kategori')} onClick={() => setTab('kategori')}>Kelola Kategori</button>
@@ -590,7 +601,7 @@ const tambahKategori = async () => {
         <>
           <div className="bg-white shadow rounded-lg p-6 mb-6">
             <h2 className="text-lg font-semibold mb-4">Tambah Kategori Baru</h2>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 max-md:grid-cols-1 gap-3">
               <div>
                 <label className="text-sm text-gray-500 mb-1 block">Frekuensi</label>
                 <select value={formKat.frekuensi}
@@ -662,7 +673,7 @@ const tambahKategori = async () => {
                   <p className="font-semibold text-gray-700 mb-2">{g}</p>
                   <div className="flex flex-col gap-2">
                     {kategoriPerGrupDanFrek(frek, g).map((k) => (
-                      <div key={k.id} className="flex items-center gap-2 border rounded px-3 py-2">
+                      <div key={k.id} className="flex items-center gap-2 max-md:flex-wrap border max-md:border-gray-200 rounded px-3 py-2">
                         {editKatId === k.id ? (
                           <>
                             <select value={editKatData.frekuensi}
@@ -700,5 +711,6 @@ const tambahKategori = async () => {
         </>
       )}
     </div>
+    </>
   )
 }
