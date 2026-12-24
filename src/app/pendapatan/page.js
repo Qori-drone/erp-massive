@@ -12,7 +12,7 @@ import { db } from '@/lib/firebase'
 import { collection, doc, getDocs, onSnapshot } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 import { bulanWIB } from '@/lib/tanggal'
-import { KOLEKSI_REKAP, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
+import { KOLEKSI_REKAP, KOLEKSI_TANGGAL_DIAMBIL, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
 
 const JENIS = [
   { kunci: 'omsetCash', label: 'Omset Cash' },
@@ -43,16 +43,17 @@ const daftarBucket = () => {
   }
   return [BUCKET_BLM_DIAMBIL, ...out]
 }
-// Kode transaksi "QT-20261223-001-SonHaji" -> nama "Son Haji", tanggal dibuat "23 Des".
+// Kode transaksi "QT-20261223-001-SonHaji" -> nama "Son Haji" (+ kunci urut cadangan).
 const uraiKode = (kode) => {
   const b = kode.split('-')
   const t = /^\d{8}$/.test(b[1] || '') ? b[1] : ''
   const nama = b.slice(3).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
-  return {
-    nama: nama || kode,
-    urut: t ? `${t}-${(b[2] || '').padStart(4, '0')}` : '',
-    tgl: t ? `${Number(t.slice(6, 8))} ${NAMA_BULAN[Number(t.slice(4, 6)) - 1]} ${t.slice(0, 4)}` : '',
-  }
+  return { nama: nama || kode, urut: t ? `${t}-${(b[2] || '').padStart(4, '0')}` : '' }
+}
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+const labelTanggal = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${NAMA_BULAN[m - 1]}`
 }
 
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
@@ -82,7 +83,9 @@ export default function PendapatanPage() {
   }, [])
 
   const kodeToko = toko === 'Semua' ? (daftarToko || []) : [toko]
-  const kunciDok = kodeToko.flatMap((k) => Object.values(KOLEKSI_REKAP).map((kol) => `${kol}/${k}_${bucket}`))
+  // 5 dokumen rekap + 1 dokumen tanggal diambil per toko (BlmDiambil tanpa tanggal).
+  const koleksiDibaca = bucket === BUCKET_BLM_DIAMBIL ? Object.values(KOLEKSI_REKAP) : [...Object.values(KOLEKSI_REKAP), KOLEKSI_TANGGAL_DIAMBIL]
+  const kunciDok = kodeToko.flatMap((k) => koleksiDibaca.map((kol) => `${kol}/${k}_${bucket}`))
   const kunciGabung = kunciDok.join('|')
 
   // Dengarkan 5 dokumen rekap (per toko) untuk bulan terpilih.
@@ -105,12 +108,15 @@ export default function PendapatanPage() {
       kodeToko.forEach((k) => {
         const d = dok[`${KOLEKSI_REKAP[kunci]}/${k}_${bucket}`]
         if (!d) return
+        const tanggal = dok[`${KOLEKSI_TANGGAL_DIAMBIL}/${k}_${bucket}`] || {}
         Object.entries(d).forEach(([kode, nilai]) => {
           if (BUKAN_TRANSAKSI.has(kode) || typeof nilai !== 'number' || !nilai) return
-          baris.push({ kode, nilai, ...uraiKode(kode) })
+          const tgl = typeof tanggal[kode] === 'string' ? tanggal[kode] : ''
+          baris.push({ kode, nilai, tgl, ...uraiKode(kode) })
         })
       })
-      baris.sort((a, b) => b.urut.localeCompare(a.urut) || b.kode.localeCompare(a.kode))
+      // Terbaru diambil di atas; yang tanggalnya tidak tercatat paling bawah.
+      baris.sort((a, b) => (b.tgl || '0').localeCompare(a.tgl || '0') || b.urut.localeCompare(a.urut) || b.kode.localeCompare(a.kode))
       hasil[kunci] = { baris, total: baris.reduce((s, x) => s + x.nilai, 0) }
     })
     return hasil
@@ -185,17 +191,23 @@ export default function PendapatanPage() {
         <p className="py-10 text-sm text-gray-400 text-center">Belum ada data {pilihan.label.toLowerCase()} di {labelBucket(bucket, true).toLowerCase()}.</p>
       ) : (
         <>
-          <p className="mt-4 mb-1.5 px-1 text-xs text-gray-400">{isi.baris.length} transaksi</p>
-          <ul className="bg-white rounded-xl divide-y divide-gray-100 overflow-hidden" aria-label={`Rincian ${pilihan.label}`}>
-            {isi.baris.map((x) => (
-              <li key={x.kode} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-sm text-gray-900 truncate">{x.nama}</div>
-                  {x.tgl && <div className="text-[11px] text-gray-400">masuk {x.tgl}</div>}
-                </div>
-                <div className={`shrink-0 text-sm tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-700'}`}>{formatRp(x.nilai)}</div>
-              </li>
-            ))}
+          <p className="mt-4 px-1 text-xs text-gray-400">{isi.baris.length} transaksi</p>
+          {/* Dikelompokkan per tanggal unit diambil; tiap baris cukup nama + nominal. */}
+          <ul aria-label={`Rincian ${pilihan.label}`}>
+            {isi.baris.map((x, i) => {
+              const awalKelompok = i === 0 || isi.baris[i - 1].tgl !== x.tgl
+              const akhirKelompok = i === isi.baris.length - 1 || isi.baris[i + 1].tgl !== x.tgl
+              return (
+                <li key={x.kode}>
+                  {awalKelompok && x.tgl && <div className="mt-3 mb-1 px-1 text-xs font-medium text-gray-500">{labelTanggal(x.tgl)}</div>}
+                  {awalKelompok && !x.tgl && i > 0 && <div className="mt-3" />}
+                  <div className={`bg-white px-3.5 py-2.5 flex items-center justify-between gap-3 ${awalKelompok ? 'rounded-t-xl' : 'border-t border-gray-100'} ${akhirKelompok ? 'rounded-b-xl' : ''} ${i === 0 && !x.tgl ? 'mt-1.5' : ''}`}>
+                    <span className="min-w-0 text-sm text-gray-900 truncate">{x.nama}</span>
+                    <span className={`shrink-0 text-sm tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-700'}`}>{formatRp(x.nilai)}</span>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         </>
       )}

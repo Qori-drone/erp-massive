@@ -17,6 +17,10 @@
 // `total` (jumlah semua field transaksi), `kodeToko`, dan `bulan`.
 // Jadi rekap sebulan cukup dibaca dengan 1 dokumen.
 //
+// Pendamping: rekapTanggalDiambil/{kodeToko}_{YYYY-MM} — field = kode transaksi,
+// isi = tanggal unit diambil (YYYY-MM-DD). Dipakai halaman Pendapatan untuk
+// mengurutkan & mengelompokkan per tanggal diambil. Tidak ada untuk BlmDiambil.
+//
 // Dipanggil setiap kali ada perubahan yang mempengaruhi angkanya: simpan /
 // hapus pekerjaan, simpan pembayaran, unit diambil, klaim garansi / ulangi
 // proses — di HP (aksiTransaksiHot.js, simpanArsip.js) maupun desktop.
@@ -35,6 +39,7 @@ export const KOLEKSI_REKAP = {
   margin: 'rekapMargin',
 }
 const JENIS = Object.keys(KOLEKSI_REKAP)
+export const KOLEKSI_TANGGAL_DIAMBIL = 'rekapTanggalDiambil'
 export const BUCKET_BLM_DIAMBIL = 'BlmDiambil'
 
 // Bulan tempat sebuah transaksi dicatat: bulan unit diambil, atau BlmDiambil.
@@ -67,10 +72,21 @@ export async function sinkronRekapBulanan({ id, trx, pekerjaan, dbPekerjaan, buc
   const pindah = !!bucketLama && bucketLama !== bucket
   const refBaru = JENIS.map((j) => doc(db, KOLEKSI_REKAP[j], `${kodeToko}_${bucket}`))
   const refLama = pindah ? JENIS.map((j) => doc(db, KOLEKSI_REKAP[j], `${kodeToko}_${bucketLama}`)) : []
+  const tglDiambil = bucket !== BUCKET_BLM_DIAMBIL ? trx.tanggalDiambil : ''
+  const refTglBaru = tglDiambil ? doc(db, KOLEKSI_TANGGAL_DIAMBIL, `${kodeToko}_${bucket}`) : null
+  const refTglLama = pindah && bucketLama !== BUCKET_BLM_DIAMBIL ? doc(db, KOLEKSI_TANGGAL_DIAMBIL, `${kodeToko}_${bucketLama}`) : null
 
   await runTransaction(db, async (tx) => {
     const snapBaru = await Promise.all(refBaru.map((r) => tx.get(r)))
     const snapLama = await Promise.all(refLama.map((r) => tx.get(r)))
+    const snapTglBaru = refTglBaru ? await tx.get(refTglBaru) : null
+    const snapTglLama = refTglLama ? await tx.get(refTglLama) : null
+    if (snapTglLama?.exists() && snapTglLama.data()[id] !== undefined) {
+      tx.set(refTglLama, { [id]: deleteField() }, { merge: true })
+    }
+    if (snapTglBaru && (!snapTglBaru.exists() || snapTglBaru.data()[id] !== tglDiambil)) {
+      tx.set(refTglBaru, { kodeToko, bulan: bucket, [id]: tglDiambil }, { merge: true })
+    }
     snapLama.forEach((s, i) => {
       const lama = s.exists() ? s.data()[id] : undefined
       if (lama === undefined) return
