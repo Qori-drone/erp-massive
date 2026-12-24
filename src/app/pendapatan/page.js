@@ -183,26 +183,6 @@ export default function PendapatanPage() {
         <div className="text-sm border rounded-lg px-3 py-1.5 bg-white">{pilihToko('text-gray-700')}</div>
       </div>
 
-      {/* Bulan (bulan unit diambil): ‹ Januari 2026 › — ketuk namanya untuk memilih bulan lain */}
-      {(() => {
-        const i = urutanPanah.indexOf(bucket)
-        const panah = 'w-9 h-9 grid place-items-center rounded-full text-gray-500 active:bg-gray-200/70 disabled:opacity-25'
-        return (
-          <div className="flex items-center justify-between">
-            <button type="button" aria-label="Bulan sebelumnya" disabled={i <= 0} onClick={() => gantiBucket(urutanPanah[i - 1])} className={panah}>
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-4 h-4" aria-hidden="true"><path d="M12.5 5l-5 5 5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
-            <button type="button" aria-haspopup="dialog" aria-label={`Pilih bulan, sekarang ${labelBucket(bucket, true)}`} onClick={() => setPilihBulan(true)}
-              className="h-9 px-3 rounded-full inline-flex items-center gap-1 text-[15px] font-semibold text-gray-900 active:bg-gray-200/70">
-              {labelBucket(bucket, true)}
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-3.5 h-3.5 text-gray-400" aria-hidden="true"><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
-            <button type="button" aria-label="Bulan berikutnya" disabled={i >= urutanPanah.length - 1} onClick={() => gantiBucket(urutanPanah[i + 1])} className={panah}>
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-4 h-4" aria-hidden="true"><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
-          </div>
-        )
-      })()}
       {pilihBulan && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center" onClick={() => setPilihBulan(false)}>
           <div role="dialog" aria-label="Pilih bulan" onClick={(e) => e.stopPropagation()}
@@ -234,7 +214,29 @@ export default function PendapatanPage() {
       )}
 
       {/* Ringkasan bulan ini: satu kartu, satu baris per jenis — ketuk untuk melihat rinciannya */}
-      <div className="mt-1 bg-white rounded-xl overflow-hidden">
+      <div className="bg-white rounded-xl overflow-hidden">
+      {/* Judul kartu = bulan unit diambil; ketuk namanya untuk memilih bulan lain, ‹ › untuk geser */}
+      {(() => {
+        const i = urutanPanah.indexOf(bucket)
+        const panah = 'w-10 h-10 grid place-items-center rounded-full text-gray-500 active:bg-gray-100 disabled:opacity-25'
+        return (
+          <div className="pl-3.5 pr-1.5 pt-1 flex items-center justify-between">
+            <button type="button" aria-haspopup="dialog" aria-label={`Pilih bulan, sekarang ${labelBucket(bucket, true)}`} onClick={() => setPilihBulan(true)}
+              className="h-10 -ml-2 px-2 rounded-lg inline-flex items-center gap-1 text-[15px] font-semibold text-gray-900 active:bg-gray-100">
+              {labelBucket(bucket, true)}
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-3.5 h-3.5 text-gray-400" aria-hidden="true"><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            <div className="flex items-center">
+            <button type="button" aria-label="Bulan sebelumnya" disabled={i <= 0} onClick={() => gantiBucket(urutanPanah[i - 1])} className={panah}>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-4 h-4" aria-hidden="true"><path d="M12.5 5l-5 5 5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            <button type="button" aria-label="Bulan berikutnya" disabled={i >= urutanPanah.length - 1} onClick={() => gantiBucket(urutanPanah[i + 1])} className={panah}>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-4 h-4" aria-hidden="true"><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            </div>
+          </div>
+        )
+      })()}
         {JENIS.map((j) => {
           const aktif = j.kunci === jenis
           const total = rekap[j.kunci]?.total || 0
