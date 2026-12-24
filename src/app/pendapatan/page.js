@@ -12,7 +12,7 @@ import { db } from '@/lib/firebase'
 import { collection, doc, getDocs, onSnapshot } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 import { bulanWIB } from '@/lib/tanggal'
-import { KOLEKSI_REKAP, KOLEKSI_TANGGAL_DIAMBIL, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
+import { KOLEKSI_REKAP, BUCKET_BLM_DIAMBIL, bacaEntriRekap, bukanFieldTransaksi } from '@/lib/rekapBulanan'
 
 const JENIS = [
   { kunci: 'omsetCash', label: 'Omset Cash' },
@@ -24,7 +24,6 @@ const JENIS = [
 const BULAN_AWAL = '2026-01' // rekap mulai Januari 2026
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const NAMA_BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
-const BUKAN_TRANSAKSI = new Set(['kodeToko', 'bulan', 'total'])
 
 const formatRp = (n) => `${n < 0 ? '-' : ''}Rp ${Math.abs(n || 0).toLocaleString('id-ID')}`
 const labelBucket = (b, panjang) => {
@@ -83,9 +82,7 @@ export default function PendapatanPage() {
   }, [])
 
   const kodeToko = toko === 'Semua' ? (daftarToko || []) : [toko]
-  // 5 dokumen rekap + 1 dokumen tanggal diambil per toko (BlmDiambil tanpa tanggal).
-  const koleksiDibaca = bucket === BUCKET_BLM_DIAMBIL ? Object.values(KOLEKSI_REKAP) : [...Object.values(KOLEKSI_REKAP), KOLEKSI_TANGGAL_DIAMBIL]
-  const kunciDok = kodeToko.flatMap((k) => koleksiDibaca.map((kol) => `${kol}/${k}_${bucket}`))
+  const kunciDok = kodeToko.flatMap((k) => Object.values(KOLEKSI_REKAP).map((kol) => `${kol}/${k}_${bucket}`))
   const kunciGabung = kunciDok.join('|')
 
   // Dengarkan 5 dokumen rekap (per toko) untuk bulan terpilih.
@@ -108,11 +105,11 @@ export default function PendapatanPage() {
       kodeToko.forEach((k) => {
         const d = dok[`${KOLEKSI_REKAP[kunci]}/${k}_${bucket}`]
         if (!d) return
-        const tanggal = dok[`${KOLEKSI_TANGGAL_DIAMBIL}/${k}_${bucket}`] || {}
-        Object.entries(d).forEach(([kode, nilai]) => {
-          if (BUKAN_TRANSAKSI.has(kode) || typeof nilai !== 'number' || !nilai) return
-          const tgl = typeof tanggal[kode] === 'string' ? tanggal[kode] : ''
-          baris.push({ kode, nilai, tgl, ...uraiKode(kode) })
+        Object.entries(d).forEach(([kode, isiField]) => {
+          if (bukanFieldTransaksi(kode)) return
+          const { nominal, tanggalDiambil } = bacaEntriRekap(isiField)
+          if (!nominal) return
+          baris.push({ kode, nilai: nominal, tgl: tanggalDiambil, ...uraiKode(kode) })
         })
       })
       // Terbaru diambil di atas; yang tanggalnya tidak tercatat paling bawah.
@@ -125,6 +122,8 @@ export default function PendapatanPage() {
 
   const pilihan = JENIS.find((j) => j.kunci === jenis)
   const isi = rekap[jenis] || { baris: [], total: 0 }
+  const totalHari = {}
+  isi.baris.forEach((x) => { if (x.tgl) totalHari[x.tgl] = (totalHari[x.tgl] || 0) + x.nilai })
   const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...(daftarToko || []).map((k) => ({ value: k, label: `Toko ${k}` }))]
   const pilihToko = (kelas) => (
     <span className="relative inline-flex items-center max-w-full">
@@ -199,7 +198,12 @@ export default function PendapatanPage() {
               const akhirKelompok = i === isi.baris.length - 1 || isi.baris[i + 1].tgl !== x.tgl
               return (
                 <li key={x.kode}>
-                  {awalKelompok && x.tgl && <div className="mt-3 mb-1 px-1 text-xs font-medium text-gray-500">{labelTanggal(x.tgl)}</div>}
+                  {awalKelompok && x.tgl && (
+                    <div className="mt-3 mb-1 px-1 flex items-baseline justify-between text-xs font-medium text-gray-500">
+                      <span>{labelTanggal(x.tgl)}</span>
+                      <span className={`tabular-nums ${(totalHari[x.tgl] || 0) < 0 ? 'text-red-600' : ''}`}>{formatRp(totalHari[x.tgl] || 0)}</span>
+                    </div>
+                  )}
                   {awalKelompok && !x.tgl && i > 0 && <div className="mt-3" />}
                   <div className={`bg-white px-3.5 py-2.5 flex items-center justify-between gap-3 ${awalKelompok ? 'rounded-t-xl' : 'border-t border-gray-100'} ${akhirKelompok ? 'rounded-b-xl' : ''} ${i === 0 && !x.tgl ? 'mt-1.5' : ''}`}>
                     <span className="min-w-0 text-sm text-gray-900 truncate">{x.nama}</span>
