@@ -80,7 +80,7 @@ export default function PendapatanPage() {
   // Halaman ini khusus owner.
   useEffect(() => {
     if (user?.role === 'toko') router.replace('/transaksi')
-    else if (user?.role === 'manajemen') router.replace('/laporan')
+    else if (user?.role === 'manajemen') router.replace('/operasional')
   }, [user, router])
 
   useEffect(() => {

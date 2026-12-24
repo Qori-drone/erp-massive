@@ -6,6 +6,7 @@ import Link from 'next/link'
 import './globals.css'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { waktuWIB } from '@/lib/tanggal'
+import { fiturNonaktif } from '@/lib/fiturNonaktif'
 
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
@@ -435,6 +436,15 @@ function SidebarOwner({ user, onLogout, pathname, menu, expanded, setExpanded })
   )
 }
 
+function PesanNonaktif() {
+  return (
+    <div className="px-6 pt-24 text-center">
+      <h1 className="text-base font-semibold text-gray-900">Fitur ini sementara dimatikan</h1>
+      <p className="mt-1.5 text-sm text-gray-500">Akan dinyalakan lagi setelah diperbaiki. Datanya tetap aman.</p>
+    </div>
+  )
+}
+
 function AppLayout({ children }) {
   const { user, loading, logout } = useAuth()
   const pathname = usePathname()
@@ -499,7 +509,7 @@ function AppLayout({ children }) {
     const diblokir = pathTerlarangManajemen.some(
       (p) => pathname === p || pathname.startsWith(p + '/')
     )
-    if (diblokir) router.replace('/laporan')
+    if (diblokir) router.replace('/operasional')
   }, [user, pathname])
 
   const handleLogout = () => {
@@ -530,13 +540,14 @@ function AppLayout({ children }) {
       // (bawaan 52px) juga dipakai bagian atas halaman Transaksi yang sticky.
       <div style={{ minHeight: '100vh', background: '#f1f5f9' }}>
         <NavbarToko user={user} onLogout={handleLogout} pathname={pathname} />
-        <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]">{children}</main>
+        <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]">{fiturNonaktif(pathname) ? <PesanNonaktif /> : children}</main>
         <NavBawahHp menu={MENU_TOKO} pathname={pathname} />
       </div>
     )
   }
 
-  const menuUntukRole = user.role === 'manajemen' ? menuManajemen : menuOwner
+  // Fitur yang sementara dimatikan tidak tampil di menu (lihat lib/fiturNonaktif.js).
+  const menuUntukRole = (user.role === 'manajemen' ? menuManajemen : menuOwner).filter((m) => !fiturNonaktif(m.href))
   // Judul halaman untuk top bar HP — /transaksi/xxx tetap dianggap "Transaksi".
   const menuAktif = menuUntukRole.find((m) => m.href !== '/' && (pathname === m.href || pathname.startsWith(m.href + '/')))
     || menuUntukRole.find((m) => m.href === pathname)
@@ -575,7 +586,7 @@ function AppLayout({ children }) {
       {/* min-w-0 (khusus HP) supaya isi halaman tidak melebar keluar layar. */}
       <main className={`pt-[52px] md:pt-0 max-md:pb-[var(--tinggi-bawah,0px)] min-w-0 md:min-w-[auto] ${sidebarExpanded ? 'md:ml-[220px]' : 'md:ml-14'}`}
         style={{ flex: 1, minHeight: '100vh', transition: 'margin-left 0.2s ease' }}>
-        {children}
+        {fiturNonaktif(pathname) ? <PesanNonaktif /> : children}
       </main>
       <NavBawahHp menu={menuUntukRole} pathname={pathname} />
     </div>

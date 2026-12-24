@@ -8,7 +8,7 @@ import { tanggalWIB, jamWIB, formatTanggalID } from '@/lib/tanggal'
 // Halaman utama = Dashboard (menu "Dashboard" di sidebar desktop & bar bawah HP).
 // Untuk sementara isinya sambutan saja — TIDAK membaca data apa pun dari
 // Firestore. Akun toko tetap langsung diarahkan ke Transaksi, akun manajemen
-// ke Laporan (Transaksi itu operasional toko yang dibatasi untuknya).
+// ke Operasional (Transaksi itu operasional toko yang dibatasi untuknya).
 const sapaanWaktu = () => {
   const jam = Number(jamWIB(new Date(), { hour: '2-digit', hour12: false }).slice(0, 2))
   if (jam < 11) return 'Selamat pagi'
@@ -25,7 +25,7 @@ export default function HomePage() {
   useEffect(() => {
     if (loading) return
     if (!user) router.replace('/login')
-    else if (user.role === 'manajemen') router.replace('/laporan')
+    else if (user.role === 'manajemen') router.replace('/operasional')
     else if (user.role === 'toko') router.replace('/transaksi')
   }, [user, loading, router])
 
