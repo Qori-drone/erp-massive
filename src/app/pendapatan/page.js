@@ -15,11 +15,11 @@ import { bulanWIB } from '@/lib/tanggal'
 import { KOLEKSI_REKAP, BUCKET_BLM_DIAMBIL, bacaEntriRekap, bukanFieldTransaksi } from '@/lib/rekapBulanan'
 
 const JENIS = [
+  { kunci: 'margin', label: 'Margin' },
   { kunci: 'omsetCash', label: 'Omset Cash' },
   { kunci: 'omsetTF', label: 'Omset TF' },
   { kunci: 'modalCash', label: 'Modal Cash' },
   { kunci: 'modalTF', label: 'Modal TF' },
-  { kunci: 'margin', label: 'Margin' },
 ]
 const BULAN_AWAL = '2026-01' // rekap mulai Januari 2026
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -69,7 +69,7 @@ export default function PendapatanPage() {
   const [pilihBulan, setPilihBulan] = useState(false)
   const gantiBucket = (b) => { setBucket(b); tutupSemua(); setPilihBulan(false) }
   const [bucket, setBucket] = useState(() => bulanWIB())
-  const [jenis, setJenis] = useState('omsetCash')
+  const [jenis, setJenis] = useState('margin')
   const [dok, setDok] = useState({}) // `${koleksi}/${idDok}` -> data | null
   // Tanggal yang sedang dibuka. Bawaan semuanya tertutup; ganti bulan / jenis /
   // toko -> tertutup lagi.
@@ -242,7 +242,7 @@ export default function PendapatanPage() {
           const total = rekap[j.kunci]?.total || 0
           return (
             <button key={j.kunci} type="button" onClick={() => { setJenis(j.kunci); tutupSemua() }} aria-pressed={aktif}
-              className={`w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left text-sm ${j.kunci === 'margin' ? 'border-t border-gray-100' : ''} ${aktif ? 'bg-blue-50/70' : 'active:bg-gray-50'}`}>
+              className={`w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left text-sm ${j.kunci === 'margin' ? 'border-b border-gray-100' : ''} ${aktif ? 'bg-blue-50/70' : 'active:bg-gray-50'}`}>
               <span className={aktif ? 'text-blue-600 font-medium' : 'text-gray-500'}>{j.label}</span>
               <span className={`tabular-nums ${j.kunci === 'margin' ? 'font-semibold' : 'font-medium'} ${total < 0 ? 'text-red-600' : aktif ? 'text-blue-600' : 'text-gray-900'}`}>
                 {memuat ? '…' : formatRp(total)}
