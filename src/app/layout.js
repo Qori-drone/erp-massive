@@ -11,12 +11,12 @@ const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
   { label: 'Pendapatan', icon: '💹', href: '/pendapatan', grup: 'TOKO' },
+  { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Garansi Berjalan', icon: '🛡️', href: '/garansi-berjalan', grup: 'TOKO' },
   { label: 'Garansi Habis', icon: '⏰', href: '/garansi-habis', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
-  { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
   { label: 'Bahan Iklan FB', icon: '🎨', href: '/bahan-iklan-fb', grup: 'MARKETING' },
   { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'SDM' },
@@ -40,9 +40,11 @@ const menuOwner = [
 // master (grup MASTER). Tapi grup OPERASIONAL, SDM, & FINANCE tetap
 // diberikan (menu di dalamnya sudah membatasi aksesnya sendiri-sendiri,
 // misal Kas Pusat otomatis jadi tampilan "Kas Operasional" untuk role ini).
-const menuManajemen = menuOwner.filter(
-  (item) => item.grup !== 'TOKO' && item.grup !== 'MASTER'
-)
+// Halaman Operasional ada di grup TOKO untuk owner, tapi manajemen tetap boleh
+// membukanya — di menunya tetap tampil di grup OPERASIONAL.
+const menuManajemen = menuOwner
+  .map((item) => (item.href === '/operasional' ? { ...item, grup: 'OPERASIONAL' } : item))
+  .filter((item) => item.grup !== 'TOKO' && item.grup !== 'MASTER')
 
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
