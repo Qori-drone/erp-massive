@@ -593,7 +593,7 @@ function AppLayout({ children }) {
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
           <JudulPilihHp menu={menuUntukRole} aktif={menuAktif} />
-          <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
+          <div id={SLOT_SUBJUDUL_HP} className="relative -mt-[5px] leading-4 empty:hidden" />
         </div>
         <TombolTambahHp pathname={pathname} />
       </div>
