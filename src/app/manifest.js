@@ -9,12 +9,14 @@ export default function manifest() {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#0f172a',
-    theme_color: '#2563eb',
+    // Layar pembuka saat aplikasi dibuka: latar terang + logo MASSIVE (ikon
+    // 'any' yang transparan). Warna latar sama dengan LayarPembuka di layout.js.
+    background_color: '#f5f9ff',
+    theme_color: '#f5f9ff',
     lang: 'id',
     icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/pembuka-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/pembuka-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
       { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   }

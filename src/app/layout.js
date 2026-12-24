@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import Image from 'next/image'
 import './globals.css'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { waktuWIB } from '@/lib/tanggal'
@@ -520,13 +521,16 @@ function AppLayout({ children }) {
 
   if (loading) {
     return (
-      <div style={{
-        minHeight: '100vh', display: 'flex',
-        alignItems: 'center', justifyContent: 'center',
-        background: '#0f172a', color: 'white', fontSize: '14px',
-      }}>
-        Memuat...
-      </div>
+      <>
+        <LayarPembuka />
+        <div className="hidden md:flex" style={{
+          minHeight: '100vh',
+          alignItems: 'center', justifyContent: 'center',
+          background: '#0f172a', color: 'white', fontSize: '14px',
+        }}>
+          Memuat...
+        </div>
+      </>
     )
   }
 
@@ -589,6 +593,22 @@ function AppLayout({ children }) {
         {fiturNonaktif(pathname) ? <PesanNonaktif /> : children}
       </main>
       <NavBawahHp menu={menuUntukRole} pathname={pathname} />
+    </div>
+  )
+}
+
+// Layar pembuka HP: latar terang & logo di tengah, sama dengan layar pembuka
+// bawaan HP (background_color + ikon di manifest.js) supaya tidak berkedip gelap.
+function LayarPembuka() {
+  return (
+    <div role="status" aria-label="Memuat" className="md:hidden fixed inset-0 bg-[#f5f9ff]">
+      <Image src="/icons/logo-pembuka.png" alt="Massive Service Indonesia" width={600} height={251} priority unoptimized
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[51vw] h-auto" />
+      <div aria-hidden="true" className="absolute left-1/2 top-[calc(50%+19vw)] -translate-x-1/2 flex gap-2">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="w-2 h-2 rounded-full bg-[#2563eb] titik-pembuka" style={{ animationDelay: `${i * 0.16}s` }} />
+        ))}
+      </div>
     </div>
   )
 }
