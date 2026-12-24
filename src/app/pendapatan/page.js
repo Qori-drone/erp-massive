@@ -144,9 +144,16 @@ export default function PendapatanPage() {
     return baru
   })
   const barisTransaksi = (x) => (
-    <li key={x.kode} className="px-3.5 py-2.5 flex items-center justify-between gap-3 border-t border-gray-100 first:border-t-0">
+    <li key={x.kode} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
       <span className="min-w-0 text-sm text-gray-900 truncate">{x.nama}</span>
       <span className={`shrink-0 text-sm tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-700'}`}>{formatRp(x.nilai)}</span>
+    </li>
+  )
+  // Transaksi di dalam tanggal yang dibuka: menjorok & lebih ringan, tanpa garis.
+  const barisDalamTanggal = (x) => (
+    <li key={x.kode} className="pl-9 pr-9 py-1.5 flex items-center justify-between gap-3">
+      <span className="min-w-0 text-[13px] text-gray-600 truncate">{x.nama}</span>
+      <span className={`shrink-0 text-[13px] tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-600'}`}>{formatRp(x.nilai)}</span>
     </li>
   )
   const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...(daftarToko || []).map((k) => ({ value: k, label: `Toko ${k}` }))]
@@ -251,7 +258,7 @@ export default function PendapatanPage() {
       ) : (
         <>
           <div className="mt-4 mb-1.5 px-1 flex items-center justify-between">
-            <span className="text-xs text-gray-400">{isi.baris.length} transaksi</span>
+            <span className="text-xs text-gray-400">{pilihan.label} · {isi.baris.length} transaksi</span>
             {adaTanggal && (
               <button type="button" onClick={() => (adaYangTerbuka ? tutupSemua() : setTerbuka(new Set(kelompok.map((k) => k.tgl))))}
                 className="text-xs font-medium text-blue-600 active:opacity-60">
@@ -260,29 +267,30 @@ export default function PendapatanPage() {
             )}
           </div>
           {!adaTanggal ? (
-            <ul className="bg-white rounded-xl overflow-hidden" aria-label={`Rincian ${pilihan.label}`}>
+            <ul className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100" aria-label={`Rincian ${pilihan.label}`}>
               {isi.baris.map(barisTransaksi)}
             </ul>
           ) : (
-            // Per tanggal unit diambil: bawaan tertutup (tanggal + jumlah hari itu); ketuk untuk membuka.
-            <div className="space-y-2" aria-label={`Rincian ${pilihan.label}`}>
+            // Per tanggal unit diambil, semua dalam satu kartu: bawaan tertutup
+            // (tanggal · banyak transaksi + jumlah hari itu); ketuk untuk membuka.
+            <div className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100" aria-label={`Rincian ${pilihan.label}`}>
               {kelompok.map((k) => {
                 const buka = terbuka.has(k.tgl)
                 return (
-                  <section key={k.tgl || 'tanpa-tanggal'} className="bg-white rounded-xl overflow-hidden">
+                  <section key={k.tgl || 'tanpa-tanggal'}>
                     <button type="button" onClick={() => alihKelompok(k.tgl)} aria-expanded={buka} data-tanggal={k.tgl}
-                      className="w-full px-3.5 py-2.5 flex items-center gap-2 text-left active:bg-gray-50">
+                      className="w-full pl-3.5 pr-3 py-2.5 flex items-center gap-2 text-left active:bg-gray-50">
+                      <span className="flex-1 min-w-0 truncate text-sm text-gray-800">
+                        {k.tgl ? labelTanggal(k.tgl) : 'Tanpa tanggal'}
+                        <span className="text-gray-400"> · {k.baris.length}</span>
+                      </span>
+                      <span className={`shrink-0 text-sm font-medium tabular-nums ${k.total < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatRp(k.total)}</span>
                       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"
-                        className={`w-3.5 h-3.5 shrink-0 text-gray-400 transition-transform ${buka ? 'rotate-90' : ''}`}>
+                        className={`w-4 h-4 shrink-0 text-gray-300 transition-transform ${buka ? 'rotate-90' : ''}`}>
                         <path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      <span className="flex-1 min-w-0 truncate text-sm font-medium text-gray-800">
-                        {k.tgl ? labelTanggal(k.tgl) : 'Tanpa tanggal'}
-                        <span className="font-normal text-gray-400"> · {k.baris.length}</span>
-                      </span>
-                      <span className={`shrink-0 text-sm font-medium tabular-nums ${k.total < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatRp(k.total)}</span>
                     </button>
-                    {buka && <ul className="border-t border-gray-100">{k.baris.map(barisTransaksi)}</ul>}
+                    {buka && <ul className="bg-gray-50 py-1">{k.baris.map(barisDalamTanggal)}</ul>}
                   </section>
                 )
               })}
