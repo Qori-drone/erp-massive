@@ -141,7 +141,7 @@ function JudulPilihHp({ menu, aktif }) {
           menjaga posisi teks tetap sejajar. */}
       <button type="button" onClick={() => (tampil && buka ? tutupMenu() : bukaMenu())}
         aria-haspopup="menu" aria-expanded={buka} aria-label="Pindah halaman"
-        className={`min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-1 rounded-full text-left text-white font-bold text-[16px] tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20 ${
+        className={`min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-0.5 rounded-full text-left text-white font-bold text-[19px] leading-6 tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20 ${
           buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
         {aktif ? labelMenuHp(aktif) : 'MASSIVE'}
       </button>
@@ -595,8 +595,6 @@ function AppLayout({ children }) {
           <JudulPilihHp menu={menuUntukRole} aktif={menuAktif} />
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
         </div>
-        {/* Tempat halaman menaruh tombol kecil di kanan bar atas (mis. pilihan toko di Pendapatan) */}
-        <div id="slot-kanan-hp" className="ml-auto shrink-0 pr-1 empty:hidden" />
         <TombolTambahHp pathname={pathname} />
       </div>
       {menuHpTerbuka && (

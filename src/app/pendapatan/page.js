@@ -55,7 +55,7 @@ const labelTanggal = (iso) => {
   return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${NAMA_BULAN[m - 1]}`
 }
 
-const ambilSlotKanan = () => document.getElementById('slot-kanan-hp')
+const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
 
 export default function PendapatanPage() {
@@ -75,7 +75,7 @@ export default function PendapatanPage() {
   // toko -> tertutup lagi.
   const [terbuka, setTerbuka] = useState(() => new Set())
   const tutupSemua = () => setTerbuka(new Set())
-  const slotKanan = useSyncExternalStore(tanpaLangganan, ambilSlotKanan, () => null)
+  const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
 
   // Halaman ini khusus owner.
   useEffect(() => {
@@ -157,10 +157,10 @@ export default function PendapatanPage() {
     </li>
   )
   const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...(daftarToko || []).map((k) => ({ value: k, label: `Toko ${k}` }))]
-  const pilihToko = (kelas) => (
+  const pilihToko = (kelas, tebal = 'font-medium') => (
     <span className="relative inline-flex items-center max-w-full">
       <select value={toko} onChange={(e) => { setToko(e.target.value); tutupSemua() }} aria-label="Filter toko"
-        className={`appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-medium outline-none truncate ${kelas}`}>
+        className={`appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 outline-none truncate ${tebal} ${kelas}`}>
         {opsiToko.map((o) => <option key={o.value} value={o.value} className="text-gray-800">{o.label}</option>)}
       </select>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"
@@ -174,19 +174,10 @@ export default function PendapatanPage() {
 
   return (
     <div className="px-3 py-3 md:p-6 max-w-3xl mx-auto">
-      {/* HP: pilihan toko jadi tombol pil di kanan bar atas; judul cukup satu baris. */}
-      {slotKanan && createPortal(
-        <span className="md:hidden relative inline-flex items-center max-w-[150px] rounded-full bg-white/15 text-white active:bg-white/25">
-          <select value={toko} onChange={(e) => { setToko(e.target.value); tutupSemua() }} aria-label="Filter toko"
-            className="subjudul-hp h-8 pl-3 pr-7 rounded-full appearance-none [field-sizing:content] max-w-full bg-transparent font-medium outline-none truncate">
-            {opsiToko.map((o) => <option key={o.value} value={o.value} className="text-gray-800">{o.label}</option>)}
-          </select>
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 w-3 h-3">
-            <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>,
-        slotKanan,
+      {/* HP: pilihan toko tampil kecil di bawah judul bar atas. */}
+      {slotSubjudul && createPortal(
+        <div className="md:hidden flex items-center min-w-0">{pilihToko('subjudul-hp text-blue-100', 'font-normal')}</div>,
+        slotSubjudul,
       )}
       <div className="hidden md:flex items-center justify-between mb-4">
         <h1 className="text-xl font-bold">Pendapatan</h1>

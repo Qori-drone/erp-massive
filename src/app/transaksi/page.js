@@ -1081,7 +1081,7 @@ function PilihanHp({ value, onChange, opsi, ariaLabel }) {
   return (
     <span className="relative inline-flex items-center max-w-full">
       <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel}
-        className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-medium text-blue-100 outline-none truncate">
+        className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
         {opsi.map((o) => <option key={o.value} value={o.value} className="text-gray-800">{o.label}</option>)}
       </select>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"
