@@ -11,7 +11,7 @@ import {
   parseAngka, formatAngka, CATATAN_DONASI_DEFAULT,
   labelTeknisi, cocokkanTeknisi, formPekerjaanKosong,
   simpanPekerjaanHot, hapusPekerjaanHot,
-  migrasiPembayaran, hitungPembayaran, simpanPembayaranHot,
+  migrasiPembayaran, hitungPembayaran, simpanPembayaranHot, pembayaranTanpaVia,
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
@@ -510,10 +510,16 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
     return { ...x, slot }
   })
 
-  const simpan = () => jalankan(async () => {
-    await simpanPembayaranHot({ trx, pembayaran: p, totalBiaya })
-    onTutup()
-  })
+  // Nominal terisi tapi cara bayar belum dipilih: tidak disimpan, isiannya ditandai.
+  const [cekVia, setCekVia] = useState(false)
+  const slotTanpaVia = cekVia ? pembayaranTanpaVia(p.slot) : -1
+  const simpan = () => {
+    if (pembayaranTanpaVia(p.slot) >= 0) { setCekVia(true); return }
+    jalankan(async () => {
+      await simpanPembayaranHot({ trx, pembayaran: p, totalBiaya })
+      onTutup()
+    })
+  }
 
   const diskon = Number(p.diskon) || 0
   const lunas = sisaBayar <= 0 && kelebihanBayar <= 0
@@ -559,12 +565,13 @@ function PopupPembayaran({ trx, pekerjaan, onTutup }) {
             <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
               {isianRp(s.nominal, (v) => ubahSlot(i, 'nominal', v), `Nominal payment ${i + 1}`)}
               <select value={s.via} onChange={(e) => ubahSlot(i, 'via', e.target.value)} aria-label={`Via payment ${i + 1}`}
-                className={`${kelasInput} ${s.via ? '' : '!text-gray-400'}`}>
+                className={`${kelasInput} ${s.via ? '' : '!text-gray-400'} ${slotTanpaVia === i ? '!border-red-500' : ''}`}>
                 <option value="">Via…</option>
                 {VIA_BAYAR.map((v) => <option key={v} value={v}>{v}</option>)}
                 {s.via && !VIA_BAYAR.includes(s.via) && <option value={s.via}>{s.via}</option>}
               </select>
             </div>
+            {slotTanpaVia === i && <p role="alert" className="text-xs text-red-600">Pilih cara bayarnya dulu (Cash, QRIS, atau TF).</p>}
             <div className="relative min-w-0">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-gray-400 pointer-events-none">Tgl</span>
               <input type="date" value={s.tanggal} onChange={(e) => ubahSlot(i, 'tanggal', e.target.value)}

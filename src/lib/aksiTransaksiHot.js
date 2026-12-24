@@ -177,6 +177,11 @@ export const hitungPembayaran = (pembayaran, totalBiaya) => {
   }
 }
 
+// Pembayaran yang nominalnya diisi tapi cara bayarnya belum dipilih tidak
+// terhitung sebagai cash maupun TF — jadi tidak boleh disimpan.
+export const pembayaranTanpaVia = (slot) => (slot || []).findIndex((s) =>
+  (Number(parseAngka(s.nominal?.toString() || '0')) || 0) > 0 && !s.via)
+
 export async function simpanPembayaranHot({ trx, pembayaran, totalBiaya }) {
   const { kelebihanBayar } = hitungPembayaran(pembayaran, totalBiaya)
   const slotBersih = pembayaran.slot.map((s) => ({

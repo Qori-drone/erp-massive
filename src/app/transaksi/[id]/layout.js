@@ -8,6 +8,7 @@ import { dbCold } from '@/lib/firebase-cold'
 import { tanggalWIB, bulanWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { nomorWA } from '@/lib/nomorWA'
+import { pembayaranTanpaVia } from '@/lib/aksiTransaksiHot'
 import { tandaiDiambil } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import {
@@ -695,6 +696,8 @@ function TransaksiLayoutInner() {
 
   const simpanPembayaran = async () => {
     if (isReadOnly) { alert('Data arsip (Warm/Cold), tidak bisa diedit di sini.'); return }
+    const tanpaVia = pembayaranTanpaVia(pembayaran.slot)
+    if (tanpaVia >= 0) { alert(`Pilih dulu cara bayar (Via) untuk nominal ${tanpaVia + 1}: Cash, QRIS, atau TF.`); return }
     const slotBersih = pembayaran.slot.map((s) => ({
       nominal: Number(parseAngka(s.nominal?.toString() || '0')) || 0,
       via: s.via || '',
