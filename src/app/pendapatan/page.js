@@ -15,11 +15,11 @@ import { bulanWIB } from '@/lib/tanggal'
 import { KOLEKSI_REKAP, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
 
 const JENIS = [
-  { kunci: 'omsetCash', label: 'Omset Cash', ikon: '💵' },
-  { kunci: 'omsetTF', label: 'Omset TF', ikon: '💳' },
-  { kunci: 'modalCash', label: 'Modal Cash', ikon: '🧾' },
-  { kunci: 'modalTF', label: 'Modal TF', ikon: '🏦' },
-  { kunci: 'margin', label: 'Margin', ikon: '📈' },
+  { kunci: 'omsetCash', label: 'Omset Cash' },
+  { kunci: 'omsetTF', label: 'Omset TF' },
+  { kunci: 'modalCash', label: 'Modal Cash' },
+  { kunci: 'modalTF', label: 'Modal TF' },
+  { kunci: 'margin', label: 'Margin' },
 ]
 const BULAN_AWAL = '2026-01' // rekap mulai Januari 2026
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -50,7 +50,6 @@ const uraiKode = (kode) => {
   const nama = b.slice(3).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
   return {
     nama: nama || kode,
-    kodeSingkat: b.length > 3 ? b.slice(0, 3).join('-') : kode,
     urut: t ? `${t}-${(b[2] || '').padStart(4, '0')}` : '',
     tgl: t ? `${Number(t.slice(6, 8))} ${NAMA_BULAN[Number(t.slice(4, 6)) - 1]} ${t.slice(0, 4)}` : '',
   }
@@ -153,8 +152,8 @@ export default function PendapatanPage() {
           const aktif = b === bucket
           return (
             <button key={b} type="button" role="tab" aria-selected={aktif} onClick={() => setBucket(b)}
-              className={`shrink-0 h-9 px-3.5 rounded-full text-[13px] font-medium border transition-colors ${
-                aktif ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-600 active:bg-gray-50'}`}>
+              className={`shrink-0 h-8 px-3 rounded-full text-[13px] font-medium transition-colors ${
+                aktif ? 'bg-blue-600 text-white' : 'text-gray-500 active:bg-gray-200/70'}`}>
               {labelBucket(b)}
             </button>
           )
@@ -162,53 +161,44 @@ export default function PendapatanPage() {
       </div>
 
       {/* 5 tombol: total bulan ini per jenis */}
-      <div className="mt-3 grid grid-cols-2 md:grid-cols-5 gap-2">
+      <div className="mt-2 grid grid-cols-2 md:grid-cols-5 gap-2">
         {JENIS.map((j) => {
           const aktif = j.kunci === jenis
           const total = rekap[j.kunci]?.total || 0
           return (
             <button key={j.kunci} type="button" onClick={() => setJenis(j.kunci)} aria-pressed={aktif}
-              className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${j.kunci === 'margin' ? 'col-span-2 md:col-span-1' : ''} ${
-                aktif ? 'bg-blue-50 border-blue-500 ring-1 ring-blue-500' : 'bg-white border-gray-200 active:bg-gray-50'}`}>
-              <div className={`text-xs font-medium ${aktif ? 'text-blue-700' : 'text-gray-500'}`}>
-                <span aria-hidden="true">{j.ikon}</span> {j.label}
-              </div>
-              <div className={`mt-0.5 text-[15px] font-semibold tabular-nums ${total < 0 ? 'text-red-600' : 'text-gray-900'}`}>
+              className={`text-left rounded-xl bg-white px-3 py-2 transition-shadow ${j.kunci === 'margin' ? 'col-span-2 md:col-span-1' : ''} ${
+                aktif ? 'ring-[1.5px] ring-blue-500' : 'active:bg-gray-50'}`}>
+              <div className={`text-xs ${aktif ? 'text-blue-600 font-medium' : 'text-gray-500'}`}>{j.label}</div>
+              <div className={`text-[15px] font-semibold tabular-nums ${total < 0 ? 'text-red-600' : 'text-gray-900'}`}>
                 {memuat ? '…' : formatRp(total)}
               </div>
-              <div className="text-[11px] text-gray-400">{memuat ? '' : `${rekap[j.kunci]?.baris.length || 0} transaksi`}</div>
             </button>
           )
         })}
       </div>
 
-      {/* Rincian per transaksi */}
-      <div className="mt-4 bg-white rounded-xl shadow-sm overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-gray-100 flex items-baseline justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-semibold text-sm text-gray-900 truncate">{pilihan.label} · {labelBucket(bucket, true)}</div>
-            <div className="text-[11px] text-gray-400">{bucket === BUCKET_BLM_DIAMBIL ? 'Unit yang belum diambil' : 'Menurut tanggal unit diambil'}</div>
-          </div>
-          <div className={`shrink-0 text-sm font-semibold tabular-nums ${isi.total < 0 ? 'text-red-600' : 'text-gray-900'}`}>{memuat ? '' : formatRp(isi.total)}</div>
-        </div>
-        {memuat ? (
-          <p className="px-4 py-8 text-sm text-gray-400 text-center">Memuat…</p>
-        ) : isi.baris.length === 0 ? (
-          <p className="px-4 py-8 text-sm text-gray-400 text-center">Belum ada data {pilihan.label.toLowerCase()} di {labelBucket(bucket, true).toLowerCase()}.</p>
-        ) : (
-          <ul className="divide-y divide-gray-100" aria-label={`Rincian ${pilihan.label}`}>
+      {/* Rincian per transaksi (totalnya sudah ada di kartu di atas) */}
+      {memuat ? (
+        <p className="py-10 text-sm text-gray-400 text-center">Memuat…</p>
+      ) : isi.baris.length === 0 ? (
+        <p className="py-10 text-sm text-gray-400 text-center">Belum ada data {pilihan.label.toLowerCase()} di {labelBucket(bucket, true).toLowerCase()}.</p>
+      ) : (
+        <>
+          <p className="mt-4 mb-1.5 px-1 text-xs text-gray-400">{isi.baris.length} transaksi</p>
+          <ul className="bg-white rounded-xl divide-y divide-gray-100 overflow-hidden" aria-label={`Rincian ${pilihan.label}`}>
             {isi.baris.map((x) => (
-              <li key={x.kode} className="px-4 py-2.5 flex items-center justify-between gap-3">
+              <li key={x.kode} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-gray-900 truncate">{x.nama}</div>
-                  <div className="text-[11px] text-gray-400 truncate">{x.kodeSingkat}{x.tgl ? ` · masuk ${x.tgl}` : ''}</div>
+                  <div className="text-sm text-gray-900 truncate">{x.nama}</div>
+                  {x.tgl && <div className="text-[11px] text-gray-400">masuk {x.tgl}</div>}
                 </div>
-                <div className={`shrink-0 text-sm font-semibold tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatRp(x.nilai)}</div>
+                <div className={`shrink-0 text-sm tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-700'}`}>{formatRp(x.nilai)}</div>
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </>
+      )}
     </div>
   )
 }
