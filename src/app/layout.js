@@ -141,7 +141,7 @@ function JudulPilihHp({ menu, aktif }) {
           menjaga posisi teks tetap sejajar. */}
       <button type="button" onClick={() => (tampil && buka ? tutupMenu() : bukaMenu())}
         aria-haspopup="menu" aria-expanded={buka} aria-label="Pindah halaman"
-        className={`min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-0.5 rounded-full text-left text-white font-bold text-[17px] leading-[22px] tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20 ${
+        className={`min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-0.5 rounded-full text-left text-white font-bold text-[15px] leading-5 tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20 ${
           buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
         {aktif ? labelMenuHp(aktif) : 'MASSIVE'}
       </button>
@@ -593,7 +593,7 @@ function AppLayout({ children }) {
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
           <JudulPilihHp menu={menuUntukRole} aktif={menuAktif} />
-          <div id={SLOT_SUBJUDUL_HP} className="relative -mt-[4px] leading-4 empty:hidden" />
+          <div id={SLOT_SUBJUDUL_HP} className="relative -mt-[3px] leading-[14px] empty:hidden" />
         </div>
         <TombolTambahHp pathname={pathname} />
       </div>

@@ -81,7 +81,7 @@ body {
    16px di atas supaya tampil sebagai sub-judul. */
 @media (max-width: 767px) {
   select.subjudul-hp {
-    font-size: 12px !important;
-    line-height: 16px;
+    font-size: 11px !important;
+    line-height: 14px;
   }
 }
