@@ -64,6 +64,10 @@ export default function PendapatanPage() {
   const [daftarToko, setDaftarToko] = useState(null)
   const [toko, setToko] = useState('Semua')
   const bucketList = useMemo(() => daftarBucket(), [])
+  // Urutan panah ‹ ›: Jan 2026 … bulan ini, lalu "Belum diambil".
+  const urutanPanah = useMemo(() => [...bucketList.slice(1).reverse(), BUCKET_BLM_DIAMBIL], [bucketList])
+  const [pilihBulan, setPilihBulan] = useState(false)
+  const gantiBucket = (b) => { setBucket(b); tutupSemua(); setPilihBulan(false) }
   const [bucket, setBucket] = useState(() => bulanWIB())
   const [jenis, setJenis] = useState('omsetCash')
   const [dok, setDok] = useState({}) // `${koleksi}/${idDok}` -> data | null
@@ -172,33 +176,68 @@ export default function PendapatanPage() {
         <div className="text-sm border rounded-lg px-3 py-1.5 bg-white">{pilihToko('text-gray-700')}</div>
       </div>
 
-      {/* Bulan (bulan unit diambil) */}
-      <div className="-mx-3 px-3 md:mx-0 md:px-0 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="tablist" aria-label="Pilih bulan">
-        {bucketList.map((b) => {
-          const aktif = b === bucket
-          return (
-            <button key={b} type="button" role="tab" aria-selected={aktif} onClick={() => { setBucket(b); tutupSemua() }}
-              className={`shrink-0 h-8 px-3 rounded-full text-[13px] font-medium transition-colors ${
-                aktif ? 'bg-blue-600 text-white' : 'text-gray-500 active:bg-gray-200/70'}`}>
-              {labelBucket(b)}
+      {/* Bulan (bulan unit diambil): ‹ Januari 2026 › — ketuk namanya untuk memilih bulan lain */}
+      {(() => {
+        const i = urutanPanah.indexOf(bucket)
+        const panah = 'w-9 h-9 grid place-items-center rounded-full text-gray-500 active:bg-gray-200/70 disabled:opacity-25'
+        return (
+          <div className="flex items-center justify-between">
+            <button type="button" aria-label="Bulan sebelumnya" disabled={i <= 0} onClick={() => gantiBucket(urutanPanah[i - 1])} className={panah}>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-4 h-4" aria-hidden="true"><path d="M12.5 5l-5 5 5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
-          )
-        })}
-      </div>
+            <button type="button" aria-haspopup="dialog" aria-label={`Pilih bulan, sekarang ${labelBucket(bucket, true)}`} onClick={() => setPilihBulan(true)}
+              className="h-9 px-3 rounded-full inline-flex items-center gap-1 text-[15px] font-semibold text-gray-900 active:bg-gray-200/70">
+              {labelBucket(bucket, true)}
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-3.5 h-3.5 text-gray-400" aria-hidden="true"><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            <button type="button" aria-label="Bulan berikutnya" disabled={i >= urutanPanah.length - 1} onClick={() => gantiBucket(urutanPanah[i + 1])} className={panah}>
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" className="w-4 h-4" aria-hidden="true"><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </div>
+        )
+      })()}
+      {pilihBulan && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center" onClick={() => setPilihBulan(false)}>
+          <div role="dialog" aria-label="Pilih bulan" onClick={(e) => e.stopPropagation()}
+            className="w-full md:max-w-sm bg-white rounded-t-2xl md:rounded-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <button type="button" onClick={() => gantiBucket(BUCKET_BLM_DIAMBIL)} aria-pressed={bucket === BUCKET_BLM_DIAMBIL}
+              className={`w-full h-10 rounded-xl text-sm font-medium ${bucket === BUCKET_BLM_DIAMBIL ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 active:bg-gray-200'}`}>
+              Belum diambil
+            </button>
+            {[...new Set(bucketList.slice(1).map((b) => b.slice(0, 4)))].map((tahun) => (
+              <div key={tahun} className="mt-3">
+                <div className="px-1 mb-1.5 text-xs font-medium text-gray-400">{tahun}</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {NAMA_BULAN.map((nm, idx) => {
+                    const b = `${tahun}-${String(idx + 1).padStart(2, '0')}`
+                    const ada = bucketList.includes(b)
+                    const aktif = b === bucket
+                    return (
+                      <button key={b} type="button" disabled={!ada} onClick={() => gantiBucket(b)} aria-pressed={aktif} aria-label={`${NAMA_BULAN_PANJANG[idx]} ${tahun}`}
+                        className={`h-10 rounded-xl text-sm ${aktif ? 'bg-blue-600 text-white font-medium' : ada ? 'text-gray-700 active:bg-gray-100' : 'text-gray-300'}`}>
+                        {nm}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {/* 5 tombol: total bulan ini per jenis */}
-      <div className="mt-2 grid grid-cols-2 md:grid-cols-5 gap-2">
+      {/* Ringkasan bulan ini: satu kartu, satu baris per jenis — ketuk untuk melihat rinciannya */}
+      <div className="mt-1 bg-white rounded-xl overflow-hidden">
         {JENIS.map((j) => {
           const aktif = j.kunci === jenis
           const total = rekap[j.kunci]?.total || 0
           return (
             <button key={j.kunci} type="button" onClick={() => { setJenis(j.kunci); tutupSemua() }} aria-pressed={aktif}
-              className={`text-left rounded-xl bg-white px-3 py-2 transition-shadow ${j.kunci === 'margin' ? 'col-span-2 md:col-span-1' : ''} ${
-                aktif ? 'ring-[1.5px] ring-blue-500' : 'active:bg-gray-50'}`}>
-              <div className={`text-xs ${aktif ? 'text-blue-600 font-medium' : 'text-gray-500'}`}>{j.label}</div>
-              <div className={`text-[15px] font-semibold tabular-nums ${total < 0 ? 'text-red-600' : 'text-gray-900'}`}>
+              className={`w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left text-sm ${j.kunci === 'margin' ? 'border-t border-gray-100' : ''} ${aktif ? 'bg-blue-50/70' : 'active:bg-gray-50'}`}>
+              <span className={aktif ? 'text-blue-600 font-medium' : 'text-gray-500'}>{j.label}</span>
+              <span className={`tabular-nums ${j.kunci === 'margin' ? 'font-semibold' : 'font-medium'} ${total < 0 ? 'text-red-600' : aktif ? 'text-blue-600' : 'text-gray-900'}`}>
                 {memuat ? '…' : formatRp(total)}
-              </div>
+              </span>
             </button>
           )
         })}
