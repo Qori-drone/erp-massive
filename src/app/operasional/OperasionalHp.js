@@ -4,6 +4,8 @@
 // di bar atas, satu kartu ringkasan per bulan (total + per grup), lalu daftar
 // biaya per tanggal yang bisa dilipat. Input lewat tombol + di bar atas; ketuk
 // baris biaya untuk mengubah / menghapus. Desktop memakai tampilan di page.js.
+// Khusus biaya TOKO: biaya operasional pusat (kodeToko 'PUSAT') sengaja tidak
+// ikut di sini — nanti punya halaman & kategori sendiri.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
@@ -134,10 +136,10 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
     <Lembar judul={awal.id ? 'Ubah Biaya' : 'Biaya Baru'} onTutup={() => !sibuk && onTutup()}>
       <div className="overflow-y-auto">
         <div role="radiogroup" aria-label="Toko" className="flex gap-1.5">
-          {[...daftarToko.map((t) => t.kode), 'PUSAT'].map((k) => (
+          {daftarToko.map((t) => t.kode).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kodeToko === k} onClick={() => ubah({ kodeToko: k })}
               className={`flex-1 h-10 rounded-xl text-sm ${f.kodeToko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>
-              {k === 'PUSAT' ? 'Pusat' : `Toko ${k}`}
+              Toko {k}
             </button>
           ))}
         </div>
@@ -198,7 +200,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   }, [toko])
 
   const biaya = useMemo(() => (daftarBiaya || []).filter((b) =>
-    (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
+    b.kodeToko !== 'PUSAT' && (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
   const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
   const perGrup = useMemo(() => {
     const m = {}
@@ -237,7 +239,6 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
             <option value="Semua" className="text-gray-800">Semua Toko</option>
             {daftarToko.map((t) => <option key={t.id} value={t.kode} className="text-gray-800">Toko {t.kode}</option>)}
-            <option value="PUSAT" className="text-gray-800">Pusat</option>
           </select>
           <Ikon d="M5 8l5 5 5-5" className="pointer-events-none absolute right-0 w-3 h-3 text-blue-100" />
         </span>,
@@ -290,7 +291,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                               <span className="block text-[13px] text-gray-600 truncate">{b.kategori}</span>
                               {(b.keterangan || toko === 'Semua') && (
                                 <span className="block text-xs text-gray-400 truncate">
-                                  {[toko === 'Semua' && (b.kodeToko === 'PUSAT' ? 'Pusat' : b.kodeToko), b.keterangan].filter(Boolean).join(' · ')}
+                                  {[toko === 'Semua' && b.kodeToko, b.keterangan].filter(Boolean).join(' · ')}
                                 </span>
                               )}
                             </span>
