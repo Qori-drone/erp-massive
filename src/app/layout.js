@@ -595,6 +595,8 @@ function AppLayout({ children }) {
           <JudulPilihHp menu={menuUntukRole} aktif={menuAktif} />
           <div id={SLOT_SUBJUDUL_HP} className="empty:hidden" />
         </div>
+        {/* Tempat halaman menaruh tombol kecil di kanan bar atas (mis. pilihan toko di Pendapatan) */}
+        <div id="slot-kanan-hp" className="ml-auto shrink-0 pr-1 empty:hidden" />
         <TombolTambahHp pathname={pathname} />
       </div>
       {menuHpTerbuka && (
