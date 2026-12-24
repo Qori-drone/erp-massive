@@ -17,7 +17,7 @@ export default function manifest() {
     icons: [
       { src: '/icons/pembuka-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icons/pembuka-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/ikon-terang-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   }
 }

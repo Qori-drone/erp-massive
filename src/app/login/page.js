@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Image from 'next/image'
 import { db } from '@/lib/firebase'
 import { collection, query, where, getDocs } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
@@ -60,9 +61,14 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-8">
-        <div className="text-center mb-8">
+    <div className="min-h-screen bg-gray-900 max-md:min-h-dvh max-md:bg-[#f5f9ff] flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-xl max-md:rounded-3xl max-md:shadow-[0_8px_30px_rgba(37,99,235,0.10)] w-full max-w-sm p-8 max-md:p-6">
+        {/* HP: logo & warna sama dengan layar pembuka (LayarPembuka di layout.js). */}
+        <div className="md:hidden text-center mb-7 pt-2">
+          <Image src="/icons/logo-pembuka.png" alt="Massive Service Indonesia" width={600} height={251} priority unoptimized className="w-44 h-auto mx-auto" />
+          <p className="text-sm text-gray-500 mt-4">Silakan masuk untuk melanjutkan</p>
+        </div>
+        <div className="max-md:hidden text-center mb-8">
           <h1 className="text-2xl font-bold text-gray-800">MASSIVE SERVICE</h1>
           <p className="text-sm text-gray-400 mt-1">Enterprise Resource Planning</p>
         </div>
@@ -75,7 +81,7 @@ export default function Login() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="contoh: qt"
-              className="border rounded px-3 py-2 w-full focus:outline-none focus:border-blue-500"
+              className="border rounded px-3 py-2 w-full focus:outline-none focus:border-blue-500 max-md:rounded-xl max-md:border-gray-200 max-md:py-3"
               autoComplete="username"
             />
           </div>
@@ -86,7 +92,7 @@ export default function Login() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="border rounded px-3 py-2 w-full focus:outline-none focus:border-blue-500"
+              className="border rounded px-3 py-2 w-full focus:outline-none focus:border-blue-500 max-md:rounded-xl max-md:border-gray-200 max-md:py-3"
               autoComplete="current-password"
             />
           </div>
@@ -100,7 +106,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="bg-blue-600 text-white rounded px-4 py-2 hover:bg-blue-700 disabled:opacity-50 font-medium mt-2">
+            className="bg-blue-600 text-white rounded px-4 py-2 max-md:rounded-xl max-md:py-3 hover:bg-blue-700 disabled:opacity-50 font-medium mt-2">
             {loading ? 'Masuk...' : 'Masuk'}
           </button>
         </form>
