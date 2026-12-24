@@ -90,13 +90,10 @@ const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/kas', '/s
 // Di desktop menu ini tetap ada.
 const MENU_DISEMBUNYIKAN_HP = ['/garansi-berjalan', '/garansi-habis']
 // Laci (menu samping) HP lebih ringkas lagi: Kas Opname & Setoran & Modal
-// dibuka lewat judul halaman (dropdown), tidak perlu ada di laci.
+// dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
 const MENU_DISEMBUNYIKAN_LACI_HP = [...MENU_DISEMBUNYIKAN_HP, '/kas', '/setoran']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
-// HP: judul halaman di bar atas sekaligus tombol untuk pindah halaman (isi
-// menunya sama dengan laci). Menu buatan sendiri (bukan <select> bawaan HP)
-// supaya muncul halus tepat di bawah judul — jelas asalnya dari mana.
 const DURASI_MENU_JUDUL = 160
 // Buka/tutup popup kecil di bawah judul dengan animasi masuk/keluar.
 // tampil = sedang dipasang di layar; buka = keadaan animasi (masuk/keluar).
@@ -123,50 +120,15 @@ function useMenuJudul() {
   }, [tampil])
   return { tampil, buka, bukaMenu, tutupMenu }
 }
-const KELAS_JUDUL_HP = 'min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-1 rounded-full text-left text-white font-bold text-[16px] tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20'
 const KELAS_POPUP_JUDUL_HP = 'md:hidden fixed left-2 top-[48px] z-[71] rounded-xl bg-white shadow-[0_10px_30px_rgba(15,23,42,0.22),0_2px_6px_rgba(15,23,42,0.12)] origin-top-left transition-[opacity,scale,translate] ease-out'
 
-function JudulPilihHp({ menu, aktif }) {
-  const router = useRouter()
-  const daftar = menu.filter((m) => !MENU_DISEMBUNYIKAN_HP.includes(m.href))
-  const { tampil, buka, bukaMenu, tutupMenu } = useMenuJudul()
-  const pilih = (href) => {
-    tutupMenu()
-    if (href !== aktif?.href) router.push(href)
-  }
+// HP: judul halaman di bar atas — tulisan biasa (pindah halaman lewat bar
+// bawah atau laci ☰).
+function JudulHalamanHp({ aktif }) {
   return (
-    <>
-      {/* Efek tombol: kapsul lembut yang muncul/hilang beranimasi — sedikit
-          mengecil saat ditekan, latar tipis selama menu terbuka. -mx-3 + px-3
-          menjaga posisi teks tetap sejajar. */}
-      <button type="button" onClick={() => (tampil && buka ? tutupMenu() : bukaMenu())}
-        aria-haspopup="menu" aria-expanded={buka} aria-label="Pindah halaman"
-        className={`min-w-0 max-w-[calc(100%+1.5rem)] -mx-3 px-3 py-0.5 rounded-full text-left text-white font-bold text-[15px] leading-5 tracking-tight truncate [-webkit-tap-highlight-color:transparent] transition-[scale,background-color] duration-200 ease-out active:scale-[0.96] active:bg-white/20 ${
-          buka ? 'bg-white/[0.14]' : 'bg-white/0'}`}>
-        {aktif ? labelMenuHp(aktif) : 'MASSIVE'}
-      </button>
-      {tampil && (
-        <>
-          <div className="md:hidden fixed inset-0 z-[70]" aria-hidden="true" onClick={tutupMenu} />
-          <div role="menu" aria-label="Pindah halaman"
-            style={{ transitionDuration: `${DURASI_MENU_JUDUL}ms` }}
-            className={`md:hidden fixed left-2 top-[48px] z-[71] min-w-[210px] max-w-[calc(100vw-1rem)] max-h-[70vh] overflow-y-auto overscroll-contain py-1.5 rounded-xl bg-white shadow-[0_10px_30px_rgba(15,23,42,0.22),0_2px_6px_rgba(15,23,42,0.12)] origin-top-left transition-[opacity,scale,translate] ease-out ${
-              buka ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 -translate-y-1'}`}>
-            {daftar.map((m) => {
-              const dipilih = m.href === aktif?.href
-              return (
-                <button key={m.href} type="button" role="menuitem" onClick={() => pilih(m.href)}
-                  className={`w-full flex items-center justify-between gap-3 px-4 h-11 text-left text-[15px] active:bg-gray-100 ${
-                    dipilih ? 'font-semibold text-blue-700' : 'text-gray-800'}`}>
-                  <span className="truncate">{labelMenuHp(m)}</span>
-                  {dipilih && <span aria-hidden="true" className="shrink-0 text-blue-600">✓</span>}
-                </button>
-              )
-            })}
-          </div>
-        </>
-      )}
-    </>
+    <div className="min-w-0 py-0.5 text-white font-bold text-[15px] leading-5 tracking-tight truncate">
+      {aktif ? labelMenuHp(aktif) : 'MASSIVE'}
+    </div>
   )
 }
 // HP (akun toko): judul bar atas = nama toko. Diketuk -> popup identitas
@@ -592,7 +554,7 @@ function AppLayout({ children }) {
           ☰
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
-          <JudulPilihHp menu={menuUntukRole} aktif={menuAktif} />
+          <JudulHalamanHp aktif={menuAktif} />
           <div id={SLOT_SUBJUDUL_HP} className="relative -mt-[3px] leading-[14px] empty:hidden" />
         </div>
         <TombolTambahHp pathname={pathname} />
