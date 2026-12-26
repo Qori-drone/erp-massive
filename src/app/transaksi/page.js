@@ -924,7 +924,7 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
 }
 
 // HP: pop up rincian satu kartu (dibuka dengan mengetuk kartu yang sedang fokus).
-function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi }) {
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi, onHapus }) {
   const [klaimProses, setKlaimProses] = useState(false)
   const klaim = async () => {
     setKlaimProses(true)
@@ -950,6 +950,12 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi 
             </button>
           </div>
         )}
+        <div className="px-4 pb-3 -mt-1">
+          <button type="button" onClick={onHapus} disabled={klaimProses}
+            className="w-full h-10 rounded-lg text-[13px] text-red-600 active:bg-red-50 disabled:text-gray-300">
+            Hapus transaksi
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -1987,6 +1993,16 @@ export default function Transaksi() {
     }
   }
 
+  // HP: setelah transaksi dihapus dari rincian — tutup popup & beri tahu.
+  const selesaiHapusHp = (t) => {
+    setEditBagianHp(null)
+    setRincianHp(null)
+    setRincianLangsung(null)
+    setHasilCariArsip((prev) => (prev ? prev.filter((x) => x.id !== t.id) : prev))
+    const nama = (t.namaPelanggan || '').trim()
+    setToastHp({ pesan: `Transaksi${nama ? ` ${nama}` : ''} dihapus`, kunci: Date.now() })
+  }
+
   const renderKartu = (trx) => {
           const ringkasan = ringkasanPekerjaan[trx.id]
           const bayar = statusBayarLabel(trx, ringkasan)
@@ -2524,7 +2540,8 @@ export default function Transaksi() {
           // Arsip (sudah diambil) hanya dibaca; untuk mengubah, tekan
           // "Klaim Garansi / Ulangi Proses" (kembali ke Hot, lalu bisa diedit).
           onEditBagian={rincianArsip ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
-          onKlaimGaransi={rincianArsip ? klaimGaransiHp : undefined} />
+          onKlaimGaransi={rincianArsip ? klaimGaransiHp : undefined}
+          onHapus={() => setEditBagianHp({ jenis: 'hapus', trxId: trxRincianHp.id })} />
       )}
       {toastHp && (
         <div key={toastHp.kunci} role="status"
@@ -2540,6 +2557,7 @@ export default function Transaksi() {
         <EditBagianHp key={`${editBagianHp.jenis}-${editBagianHp.trxId}-${editBagianHp.pekerjaanId || ''}`}
           edit={editBagianHp} trx={trxEditBagianHp} ringkasan={ringkasanPekerjaan[trxEditBagianHp.id]}
           daftarKaryawan={daftarKaryawan}
+          sumber={rincianWarm ? 'warm' : 'hot'} onTerhapus={selesaiHapusHp}
           onTutup={() => setEditBagianHp(null)}
           onNotaSelesai={bukaNotaSelesaiHp}
           onPekerjaanBerubah={() => muatUlangPekerjaanHp(trxEditBagianHp.id)} />

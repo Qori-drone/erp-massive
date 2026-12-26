@@ -14,6 +14,8 @@ import {
   migrasiPembayaran, hitungPembayaran, simpanPembayaranHot, pembayaranTanpaVia,
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
+import { hapusTransaksi } from '@/lib/hapusTransaksi'
+import { useAuth } from '@/lib/auth'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { rapikanNoHp } from '@/lib/nomorWA'
 import PilihKelengkapan from '@/components/PilihKelengkapan'
@@ -43,7 +45,7 @@ const kelasDasar = 'border border-gray-300 rounded-lg px-3 py-1.5 leading-5 text
 const kelasInput = `${kelasDasar} w-full`
 
 // ---------- Kerangka popup ----------
-function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSimpan = 'bg-blue-600', menyimpan, children, bawahKiri }) {
+function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSimpan = 'bg-blue-600', labelProses = 'Menyimpan…', menyimpan, children, bawahKiri }) {
   return (
     <div className="md:hidden fixed inset-0 z-[60] bg-black/50 flex items-end" onClick={menyimpan ? undefined : onTutup}>
       <div className="lembar-edit w-full max-h-[92dvh] bg-white text-gray-900 rounded-t-2xl shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
@@ -62,7 +64,7 @@ function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSim
               className="flex-1 h-10 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">Batal</button>
             <button onClick={onSimpan} disabled={menyimpan}
               className={`flex-1 h-10 rounded-lg text-white text-sm font-semibold disabled:opacity-60 ${warnaSimpan}`}>
-              {menyimpan ? 'Menyimpan…' : labelSimpan}
+              {menyimpan ? labelProses : labelSimpan}
             </button>
           </div>
         )}
@@ -96,7 +98,7 @@ function Isian({ label, catatan, atas, div, children }) {
 
 // Jalankan simpan dengan penanda "Menyimpan…" & tangkap error supaya popup
 // tidak menggantung kalau koneksi bermasalah.
-function useSimpan() {
+function useSimpan(gagal = 'Gagal menyimpan') {
   const [menyimpan, setMenyimpan] = useState(false)
   const jalankan = async (fn) => {
     if (menyimpan) return
@@ -104,7 +106,7 @@ function useSimpan() {
     try {
       await fn()
     } catch (e) {
-      alert('Gagal menyimpan: ' + (e?.message || e))
+      alert(`${gagal}: ${e?.message || e}`)
     } finally {
       setMenyimpan(false)
     }
@@ -695,9 +697,41 @@ function PopupWA({ trx, onTutup }) {
   )
 }
 
+// ---------- Hapus transaksi (input dobel) ----------
+function PopupHapus({ trx, sumber, onTutup, onTerhapus }) {
+  const { user } = useAuth()
+  const [menghapus, jalankan] = useSimpan('Gagal menghapus')
+  const dibayar = (Number(trx.bayarCash) || 0) + (Number(trx.nominalTF) || 0)
+  const hapus = () => jalankan(async () => {
+    const { angkaBeres } = await hapusTransaksi({ id: trx.id, sumber, oleh: user?.nama || user?.username })
+    onTerhapus(trx)
+    if (!angkaBeres) alert('Transaksi sudah dihapus, tapi rekap keuangannya belum ikut berubah karena koneksi bermasalah. Beri tahu owner supaya angkanya dibetulkan.')
+  })
+  const baris = [['Pelanggan', trx.namaPelanggan || '-'], ['Unit', trx.merk || '-'], ['Kode service', trx.kodeService || trx.id], ['Status', trx.status || '-']]
+  return (
+    <LembarEdit judul="Hapus transaksi?" onTutup={onTutup} onSimpan={hapus} labelSimpan="Ya, hapus"
+      labelProses="Menghapus…" warnaSimpan="bg-red-600" menyimpan={menghapus}>
+      <div className="bg-gray-50 rounded-lg px-3 py-2.5 text-sm flex flex-col gap-1">
+        {baris.map(([label, isi]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <span className="shrink-0 text-gray-500">{label}</span>
+            <span className="min-w-0 text-right font-medium break-words">{isi}</span>
+          </div>
+        ))}
+      </div>
+      {dibayar > 0 && (
+        <p className="text-[13px] leading-relaxed text-red-700 bg-red-50 rounded-lg px-3 py-2">
+          Pembayaran <b>{formatRp(dibayar)}</b> ikut dikeluarkan dari omset.
+        </p>
+      )}
+      <p className="text-sm text-gray-600 leading-relaxed">Hapus hanya kalau transaksi ini tercatat dobel atau salah input.</p>
+    </LembarEdit>
+  )
+}
+
 // ---------- Pemilih popup ----------
-// edit = { jenis: 'pemilik' | 'unit' | 'pekerjaan' | 'pembayaran' | 'pengambilan' | 'wa', pekerjaanId? }
-export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah, onNotaSelesai }) {
+// edit = { jenis: 'pemilik' | 'unit' | 'pekerjaan' | 'pembayaran' | 'pengambilan' | 'wa' | 'hapus', pekerjaanId? }
+export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah, onNotaSelesai, sumber, onTerhapus }) {
   const pekerjaan = ringkasan?.pekerjaan || []
   if (edit.jenis === 'pemilik') return <PopupPemilik trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'unit') return <PopupUnit trx={trx} onTutup={onTutup} />
@@ -711,6 +745,7 @@ export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onT
   }
   if (edit.jenis === 'pembayaran') return <PopupPembayaran trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
   if (edit.jenis === 'pengambilan') return <PopupPengambilan trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} onNotaSelesai={onNotaSelesai} />
+  if (edit.jenis === 'hapus') return <PopupHapus trx={trx} sumber={sumber} onTutup={onTutup} onTerhapus={onTerhapus} />
   if (edit.jenis === 'wa') return <PopupWA trx={trx} onTutup={onTutup} />
   return null
 }
