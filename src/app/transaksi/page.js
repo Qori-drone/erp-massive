@@ -2071,7 +2071,7 @@ export default function Transaksi() {
 
       {/* Desktop: judul, cari, toko, tombol tambah, lalu tombol kategori yang
           sama dengan HP. Tetap menempel di atas saat kartu digulir. */}
-      <div className={`max-md:hidden sticky z-20 -mx-6 px-6 pt-4 pb-3 bg-[#f1f5f9] flex flex-col gap-3 ${isRoleToko ? 'top-[52px]' : 'top-0'}`}>
+      <div className="max-md:hidden sticky top-[52px] z-20 -mx-6 px-6 pt-4 pb-3 bg-[#f1f5f9] flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="shrink-0 mr-auto text-xl font-bold tracking-tight">Transaksi Service</h1>
           {!modeArsipHabis && (

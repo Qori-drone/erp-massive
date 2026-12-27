@@ -16,8 +16,6 @@ const menuOwner = [
   { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
-  { label: 'Garansi Berjalan', icon: '🛡️', href: '/garansi-berjalan', grup: 'TOKO' },
-  { label: 'Garansi Habis', icon: '⏰', href: '/garansi-habis', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
   { label: 'Bahan Iklan FB', icon: '🎨', href: '/bahan-iklan-fb', grup: 'MARKETING' },
@@ -90,13 +88,11 @@ function TombolTambahHp({ pathname }) {
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
 const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/operasional', '/kas', '/setoran']
-// Menu yang tidak ditampilkan di laci HP: isinya sudah ada di Transaksi Service
-// versi HP (tombol Garansi Berjalan / Garansi Habis di baris kelompok).
-// Di desktop menu ini tetap ada.
-const MENU_DISEMBUNYIKAN_HP = ['/garansi-berjalan', '/garansi-habis']
+// Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
+// sudah jadi tombol kategori di halaman Transaksi Service.
 // Laci (menu samping) HP lebih ringkas lagi: Kas Opname & Setoran & Modal
 // dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
-const MENU_DISEMBUNYIKAN_LACI_HP = [...MENU_DISEMBUNYIKAN_HP, '/kas', '/setoran']
+const MENU_DISEMBUNYIKAN_LACI_HP = ['/kas', '/setoran']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 const DURASI_MENU_JUDUL = 160
@@ -277,6 +273,35 @@ function NavBawahHp({ menu, pathname }) {
   )
 }
 
+// Desktop: tiga tombol yang sama dengan bar bawah HP, disusun mendatar di atas
+// halaman (ikon + tulisan sebaris). gelap = dipasang di bar biru akun toko.
+function TombolBagianDesktop({ menu, pathname, gelap = false }) {
+  return NAV_BAWAH_HP.filter((n) => menu.some((m) => m.href === n.href)).map((n) => {
+    const aktif = pathname === n.href || pathname.startsWith(n.href + '/')
+    const warna = gelap
+      ? (aktif ? 'bg-white text-blue-700 font-semibold' : 'text-white/85 font-medium hover:bg-white/15')
+      : (aktif ? 'bg-blue-100 text-blue-700 font-semibold' : 'text-gray-500 font-medium hover:bg-gray-100 hover:text-gray-700')
+    return (
+      <Link key={n.href} href={n.href} aria-current={aktif ? 'page' : undefined}
+        className={`shrink-0 h-9 px-3.5 flex items-center gap-2 rounded-full whitespace-nowrap text-[13px] transition-colors ${warna}`}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+          className="w-[18px] h-[18px]" aria-hidden="true"><path d={n.ikon} /></svg>
+        {n.label}
+      </Link>
+    )
+  })
+}
+// Desktop owner: bar putih 52px di atas ketiga halaman itu (sama tinggi dengan
+// bar akun toko, jadi posisi menempel di bawahnya sama untuk semua akun).
+function BarBagianDesktop({ menu, pathname }) {
+  if (!NAV_BAWAH_HP.some((n) => n.href === pathname)) return null
+  return (
+    <nav aria-label="Bagian toko" className="hidden md:flex sticky top-0 z-30 h-[52px] items-center gap-1 px-5 bg-white border-b border-gray-200">
+      <TombolBagianDesktop menu={menu} pathname={pathname} />
+    </nav>
+  )
+}
+
 const LEBAR_LAYOUT_HP = 360
 
 // Menu akun toko (bar atas desktop, laci & judul HP, bar navigasi bawah HP).
@@ -284,12 +309,9 @@ const MENU_TOKO = [
   { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
   { label: 'Kas Opname', href: '/kas' },
   { label: 'Setoran & Modal', href: '/setoran' },
-  { label: 'Garansi Berjalan', href: '/garansi-berjalan' },
-  { label: 'Garansi Habis', href: '/garansi-habis' },
 ]
 
 function NavbarToko({ user, onLogout, pathname }) {
-  const navItems = MENU_TOKO
   // Tampilan HP (< 768px): bar atas berisi nama toko (diketuk -> identitas
   // toko + Keluar) dan tombol +; pindah halaman lewat bar navigasi bawah.
   // Di desktop tampilan tetap sama seperti sebelumnya.
@@ -305,16 +327,7 @@ function NavbarToko({ user, onLogout, pathname }) {
 
       {/* Desktop: deretan menu seperti biasa */}
       <nav className="hidden md:flex flex-1 min-w-0 items-center gap-2">
-        {navItems.map((item) => (
-          <Link key={item.href} href={item.href} className="shrink-0 whitespace-nowrap" style={{
-            padding: '6px 14px', borderRadius: '6px',
-            fontSize: '13px', fontWeight: '500', textDecoration: 'none',
-            background: pathname === item.href ? 'white' : 'transparent',
-            color: pathname === item.href ? '#1d4ed8' : 'rgba(255,255,255,0.85)',
-          }}>
-            {item.label}
-          </Link>
-        ))}
+        <TombolBagianDesktop menu={MENU_TOKO} pathname={pathname} gelap />
       </nav>
       <div className="hidden md:flex shrink-0 items-center gap-3">
         <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: '12px' }}>{user.nama}</span>
@@ -590,6 +603,7 @@ function AppLayout({ children }) {
       {/* min-w-0 (khusus HP) supaya isi halaman tidak melebar keluar layar. */}
       <main className={`pt-[52px] md:pt-0 max-md:pb-[var(--tinggi-bawah,0px)] min-w-0 md:min-w-[auto] ${sidebarExpanded ? 'md:ml-[220px]' : 'md:ml-14'}`}
         style={{ flex: 1, minHeight: '100vh', transition: 'margin-left 0.2s ease' }}>
+        <BarBagianDesktop menu={menuUntukRole} pathname={pathname} />
         {fiturNonaktif(pathname) ? <PesanNonaktif /> : children}
       </main>
       <NavBawahHp menu={menuUntukRole} pathname={pathname} />
