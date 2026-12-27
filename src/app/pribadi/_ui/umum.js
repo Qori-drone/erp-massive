@@ -1,0 +1,48 @@
+'use client'
+
+// Bagian bersama halaman grup "Pribadi Owner" (Kas Terkini, Konsumsi Rumah
+// Tangga, Sumber Uang). Datanya di Firestore Hot, koleksi berawalan `pribadi`,
+// terpisah dari keuangan toko: tidak ikut laporan / rekap mana pun.
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { useAuth } from '@/lib/auth'
+
+export const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const NAMA_BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+export const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+export const angka = (s) => Number(String(s ?? '').replace(/\D/g, '')) || 0
+export const labelBulan = (b) => { const [y, m] = b.split('-').map(Number); return `${NAMA_BULAN_PANJANG[m - 1]} ${y}` }
+export const labelTanggal = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${NAMA_BULAN[m - 1]}`
+}
+export const geserBulan = (b, n) => {
+  const [y, m] = b.split('-').map(Number)
+  const i = y * 12 + (m - 1) + n
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`
+}
+
+// true hanya untuk owner; akun lain dikembalikan ke halamannya sendiri.
+export function useKhususOwner() {
+  const { user } = useAuth()
+  const router = useRouter()
+  const owner = user?.role === 'owner'
+  useEffect(() => { if (user && !owner) router.replace(user.role === 'toko' ? '/transaksi' : '/operasional') }, [user, owner, router])
+  return owner
+}
+
+export function Lembar({ judul, onTutup, children }) {
+  return (
+    <div className="fixed inset-0 z-[80] bg-black/50 flex items-end md:items-center md:justify-center" onClick={onTutup}>
+      <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
+        className="w-full md:max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl shadow-2xl px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center gap-2 mb-3">
+          <p className="flex-1 min-w-0 truncate text-[16px] font-semibold text-gray-900">{judul}</p>
+          <button type="button" onClick={onTutup} aria-label="Tutup" className="shrink-0 w-8 h-8 rounded-full bg-gray-100 text-gray-500">✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}

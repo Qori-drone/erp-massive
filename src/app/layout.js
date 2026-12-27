@@ -17,6 +17,9 @@ const menuOwner = [
   { label: 'Stok', icon: '📦', href: '/stok', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
+  { label: 'Kas Terkini', icon: '👛', href: '/pribadi/kas-terkini', grup: 'PRIBADI OWNER' },
+  { label: 'Konsumsi Rumah Tangga', icon: '🍚', href: '/pribadi/konsumsi', grup: 'PRIBADI OWNER' },
+  { label: 'Sumber Uang', icon: '💸', href: '/pribadi/sumber-uang', grup: 'PRIBADI OWNER' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
   { label: 'Bahan Iklan FB', icon: '🎨', href: '/bahan-iklan-fb', grup: 'MARKETING' },
@@ -45,12 +48,12 @@ const menuOwner = [
 // membukanya — di menunya tetap tampil di grup OPERASIONAL.
 const menuManajemen = menuOwner
   .map((item) => (item.href === '/operasional' ? { ...item, grup: 'OPERASIONAL' } : item))
-  .filter((item) => item.grup !== 'TOKO' && item.grup !== 'MASTER')
+  .filter((item) => item.grup !== 'TOKO' && item.grup !== 'MASTER' && item.grup !== 'PRIBADI OWNER')
 
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/pendapatan', '/stok', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/stok', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -66,6 +69,8 @@ const TOMBOL_TAMBAH_HP = {
   '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
   '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
   '/stok': { event: 'erp:stok-baru', label: 'Belanja Stok', hanyaOwner: true },
+  '/pribadi/konsumsi': { event: 'erp:konsumsi-baru', label: 'Pengeluaran Baru', hanyaOwner: true },
+  '/pribadi/sumber-uang': { event: 'erp:sumber-uang-baru', label: 'Uang Masuk Baru', hanyaOwner: true },
 }
 function TombolTambahHp({ pathname }) {
   const { user } = useAuth()
@@ -90,7 +95,7 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/operasional', '/stok', '/kas', '/setoran']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/operasional', '/stok', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
 // Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname & Setoran & Modal
