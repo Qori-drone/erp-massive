@@ -3,6 +3,7 @@
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import OperasionalHp from './OperasionalHp'
+import { akunBawaan, akunBiaya, bukanBeban, ringkasAkun } from '@/lib/akunOperasional'
 import { db } from '@/lib/firebase'
 import {
   collection,
@@ -251,6 +252,7 @@ const importDefault = async () => {
       frekuensi: form.frekuensi,
       grup: form.grup,
       kategori: form.kategori,
+      akun: akunBawaan(form),
       jumlah: Number(parseAngka(form.jumlah)),
       keterangan: form.keterangan,
       tanggal: form.tanggal,
@@ -296,13 +298,8 @@ const tambahKategori = async () => {
 
   const totalFiltered = filtered.reduce((s, b) => s + (b.jumlah || 0), 0)
 
-  const ringkasanGrup = [...new Set(filtered.map((b) => b.grup))]
-    .map((g) => ({
-      grup: g,
-      frekuensi: filtered.find((b) => b.grup === g)?.frekuensi || '',
-      total: filtered.filter((b) => b.grup === g).reduce((s, b) => s + (b.jumlah || 0), 0),
-    }))
-    .sort((a, b) => b.total - a.total)
+  const ringkasan = ringkasAkun(filtered)
+  const ringkasanAkun = [...ringkasan.beban, ...ringkasan.bukan].map(([akun, total]) => ({ akun, total }))
 
   const grouped = filtered.reduce((acc, b) => {
     if (!acc[b.tanggal]) acc[b.tanggal] = []
@@ -486,7 +483,7 @@ const tambahKategori = async () => {
                             <span className={`text-xs px-2 py-0.5 rounded font-medium ${frekuensiColor[b.frekuensi] || 'bg-gray-100 text-gray-500'}`}>
                               {b.frekuensi}
                             </span>
-                            <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">{b.grup}</span>
+                            <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">{akunBiaya(b)}</span>
                           </div>
                           <p className="font-medium text-sm">{b.kategori}</p>
                           {b.keterangan && <p className="text-xs text-gray-400">{b.keterangan}</p>}
@@ -513,23 +510,21 @@ const tambahKategori = async () => {
 
           <div className="bg-white shadow rounded-lg p-6 mb-6">
             <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-semibold">Ringkasan per Kategori</h2>
+              <h2 className="text-lg font-semibold">Ringkasan per Akun</h2>
               <p className="font-bold text-red-600 text-lg">{formatRp(totalFiltered)}</p>
             </div>
-            {ringkasanGrup.length === 0 ? (
+            {ringkasanAkun.length === 0 ? (
               <p className="text-gray-400 text-sm">Belum ada data.</p>
             ) : (
               <div className="flex flex-col gap-2">
-                {ringkasanGrup.map((g) => {
+                {ringkasanAkun.map((g) => {
                   const persen = totalFiltered > 0 ? Math.round((g.total / totalFiltered) * 100) : 0
                   return (
-                    <div key={g.grup}>
+                    <div key={g.akun}>
                       <div className="flex justify-between text-sm mb-1">
                         <div className="flex items-center gap-2">
-                          <span className={`text-xs px-2 py-0.5 rounded font-medium ${frekuensiColor[g.frekuensi] || ''}`}>
-                            {g.frekuensi}
-                          </span>
-                          <span className="font-medium">{g.grup}</span>
+                          <span className="font-medium">{g.akun}</span>
+                          {bukanBeban(g.akun) && <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">Bukan beban</span>}
                         </div>
                         <span className="text-red-600 font-bold">
                           {formatRp(g.total)}
@@ -553,7 +548,7 @@ const tambahKategori = async () => {
                   <th className="text-left px-4 py-3 border-b">Tanggal</th>
                   <th className="text-left px-4 py-3 border-b">Toko</th>
                   <th className="text-left px-4 py-3 border-b">Frekuensi</th>
-                  <th className="text-left px-4 py-3 border-b">Grup</th>
+                  <th className="text-left px-4 py-3 border-b">Akun</th>
                   <th className="text-left px-4 py-3 border-b">Kategori</th>
                   <th className="text-right px-4 py-3 border-b">Jumlah</th>
                 </tr>
@@ -573,7 +568,7 @@ const tambahKategori = async () => {
                           {b.frekuensi}
                         </span>
                       </td>
-                      <td className="px-4 py-2 text-xs text-blue-600">{b.grup}</td>
+                      <td className="px-4 py-2 text-xs text-blue-600">{akunBiaya(b)}</td>
                       <td className="px-4 py-2">
                         {b.kategori}
                         {b.keterangan && <span className="text-xs text-gray-400 ml-1">({b.keterangan})</span>}

@@ -1,7 +1,7 @@
 'use client'
 
 // Tampilan HP halaman Operasional (gaya sama dengan Pendapatan): pilihan toko
-// di bar atas, satu kartu ringkasan per bulan (total + per grup), lalu daftar
+// di bar atas, satu kartu ringkasan per bulan (total + per akun akuntansi, lihat lib/akunOperasional.js), lalu daftar
 // biaya per tanggal yang bisa dilipat. Input lewat tombol + di bar atas; ketuk
 // baris biaya untuk mengubah / menghapus. Desktop memakai tampilan di page.js.
 // Khusus biaya TOKO: biaya operasional pusat (kodeToko 'PUSAT') sengaja tidak
@@ -9,14 +9,16 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
-import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, deleteField, doc, updateDoc } from 'firebase/firestore'
+import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, akunBiaya, ringkasAkun } from '@/lib/akunOperasional'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 
 const BULAN_AWAL = '2025-01'
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const NAMA_BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
-const SEMUA = '' // grup kosong = semua biaya
+const SEMUA = '' // akun kosong = semua biaya
+const PERLU_CEK = '?' // hanya catatan yang masih perlu dilengkapi
 
 const formatRp = (n) => `${n < 0 ? '-' : ''}Rp ${Math.abs(n || 0).toLocaleString('id-ID')}`
 const angka = (s) => Number(String(s || '').replace(/\D/g, '')) || 0
@@ -79,10 +81,10 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
     setSibuk(true)
     const data = {
       kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori,
-      jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
+      akun: f.akun || akunBawaan(f), jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
     }
     try {
-      if (awal.id) await updateDoc(doc(db, 'biayaOperasional', awal.id), data)
+      if (awal.id) await updateDoc(doc(db, 'biayaOperasional', awal.id), awal.perluCek ? { ...data, perluCek: deleteField() } : data)
       else await addDoc(collection(db, 'biayaOperasional'), data)
       onTersimpan(data)
     } catch (e) {
@@ -104,9 +106,9 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
 
   if (pilihKategori) {
     const q = cari.trim().toLowerCase()
-    const cocok = daftarKategori.filter((k) => !q || `${k.nama} ${k.grup}`.toLowerCase().includes(q))
+    const cocok = daftarKategori.filter((k) => !q || `${k.nama} ${k.grup} ${akunBawaan(k)}`.toLowerCase().includes(q))
     const perGrup = {}
-    cocok.forEach((k) => { (perGrup[`${k.grup}|${k.frekuensi}`] ||= []).push(k) })
+    cocok.forEach((k) => { (perGrup[akunBawaan(k)] ||= []).push(k) })
     return (
       <Lembar judul="Pilih kategori" onTutup={onTutup} onKembali={() => setPilihKategori(false)}>
         <input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari, misal: listrik" aria-label="Cari kategori"
@@ -114,12 +116,10 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
         <div className="mt-2 h-[60dvh] overflow-y-auto overscroll-contain">
           {Object.keys(perGrup).sort().map((g) => (
             <div key={g} className="mt-2">
-              <p className="px-1 py-1 text-xs text-gray-400">
-                <span className="font-medium text-gray-500">{g.split('|')[0]}</span> · {g.split('|')[1]}
-              </p>
+              <p className="px-1 py-1 text-xs font-medium text-gray-500">{g}</p>
               {perGrup[g].map((k) => (
                 <button key={k.id} type="button"
-                  onClick={() => { ubah({ kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi }); setPilihKategori(false); setCari('') }}
+                  onClick={() => { ubah({ kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k) }); setPilihKategori(false); setCari('') }}
                   className={`w-full px-3 py-2.5 rounded-lg text-left text-sm active:bg-gray-100 ${k.nama === f.kategori && k.frekuensi === f.frekuensi ? 'bg-blue-50 text-blue-600 font-medium' : 'text-gray-800'}`}>
                   {k.nama}
                 </button>
@@ -155,6 +155,19 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
             <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.kategori ? 'text-gray-900' : 'text-blue-600'}`}>{f.kategori || 'Pilih'}</span>
             <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
           </button>
+          {f.kategori && (
+            <label className="h-12 flex items-center gap-3">
+              <span className="shrink-0 w-24 text-sm text-gray-500">Akun</span>
+              <span className="relative flex-1 min-w-0 flex items-center justify-end gap-3">
+                <select aria-label="Akun" value={f.akun || akunBawaan(f)} onChange={(e) => ubah({ akun: e.target.value })}
+                  className="appearance-none min-w-0 max-w-full bg-transparent outline-none truncate text-right text-sm! text-gray-900">
+                  <optgroup label="Beban">{AKUN_BEBAN.map((a) => <option key={a} value={a}>{a}</option>)}</optgroup>
+                  <optgroup label="Bukan beban">{AKUN_BUKAN_BEBAN.map((a) => <option key={a} value={a}>{a}</option>)}</optgroup>
+                </select>
+                <Ikon d="M5 8l5 5 5-5" className="pointer-events-none w-3.5 h-3.5 shrink-0 text-gray-300" />
+              </span>
+            </label>
+          )}
           <label className="h-12 flex items-center gap-3">
             <span className="shrink-0 w-24 text-sm text-gray-500">Tanggal</span>
             <input type="date" aria-label="Tanggal" value={f.tanggal} min={`${BULAN_AWAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })}
@@ -166,6 +179,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
               className="flex-1 min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
           </label>
         </div>
+        {awal.perluCek && <p className="mt-2 px-3 py-2 rounded-lg bg-amber-50 text-[13px] text-amber-800">Perlu dilengkapi: {awal.perluCek}</p>}
         <div className="mt-3 flex gap-2">
           {awal.id && (
             <button type="button" onClick={hapus} disabled={sibuk} className="h-12 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50 active:bg-red-100">Hapus</button>
@@ -202,14 +216,12 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const biaya = useMemo(() => (daftarBiaya || []).filter((b) =>
     b.kodeToko !== 'PUSAT' && (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
   const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
-  const perGrup = useMemo(() => {
-    const m = {}
-    biaya.forEach((b) => { m[b.grup] = (m[b.grup] || 0) + (b.jumlah || 0) })
-    return Object.entries(m).sort((a, b) => b[1] - a[1])
-  }, [biaya])
-  // Grup yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
-  const grupAktif = perGrup.some(([g]) => g === grup) ? grup : SEMUA
-  const isi = grupAktif === SEMUA ? biaya : biaya.filter((b) => b.grup === grupAktif)
+  const akun = useMemo(() => ringkasAkun(biaya), [biaya])
+  const perGrup = [...akun.beban, ...akun.bukan]
+  const perluCek = biaya.filter((b) => b.perluCek)
+  // Akun yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
+  const grupAktif = perGrup.some(([g]) => g === grup) || (grup === PERLU_CEK && perluCek.length) ? grup : SEMUA
+  const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => akunBiaya(b) === grupAktif)
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
@@ -226,6 +238,11 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
       </button>
     )
   }
+  const judulRingkas = (label, nilai) => (
+    <p className="px-3.5 pt-2.5 pb-0.5 flex items-center justify-between text-xs text-gray-400">
+      <span>{label}</span><span className="tabular-nums">{formatRp(nilai)}</span>
+    </p>
+  )
   const panah = 'w-10 h-10 grid place-items-center rounded-full text-gray-500 active:bg-gray-100 disabled:opacity-25'
 
   const tahunList = []
@@ -257,16 +274,25 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
             <button type="button" aria-label="Bulan berikutnya" disabled={bulan >= bulanIni} onClick={() => gantiBulan(geserBulan(bulan, 1))} className={panah}><Ikon d="M7.5 5l5 5-5 5" className="w-4 h-4" /></button>
           </div>
         </div>
-        {barisRingkas(SEMUA, 'Total Biaya', total)}
-        {perGrup.map(([g, n]) => barisRingkas(g, g, n))}
+        {barisRingkas(SEMUA, 'Total Pengeluaran', total)}
+        {akun.bukan.length > 0 && akun.beban.length > 0 && judulRingkas('Beban', akun.totalBeban)}
+        {akun.beban.map(([g, n]) => barisRingkas(g, g, n))}
+        {akun.bukan.length > 0 && judulRingkas('Bukan beban', akun.totalBukan)}
+        {akun.bukan.map(([g, n]) => barisRingkas(g, g, n))}
       </div>
+      {perluCek.length > 0 && (
+        <button type="button" aria-pressed={grupAktif === PERLU_CEK} onClick={() => { setGrup(grupAktif === PERLU_CEK ? SEMUA : PERLU_CEK); tutupSemua() }}
+          className={`mt-2 w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-[13px] text-amber-800 ${grupAktif === PERLU_CEK ? 'bg-amber-100 font-medium' : 'bg-amber-50 active:bg-amber-100'}`}>
+          <span>Perlu dilengkapi</span><span>{perluCek.length} catatan</span>
+        </button>
+      )}
 
       {daftarBiaya && isi.length === 0 ? (
         <p className="py-10 text-sm text-gray-400 text-center">Belum ada biaya di {labelBulan(bulan)}.<br />Ketuk + di kanan atas untuk mencatat.</p>
       ) : isi.length > 0 && (
         <>
           <div className="mt-4 mb-1.5 px-1 flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate text-xs text-gray-400">{grupAktif || 'Semua biaya'} · {isi.length} catatan</span>
+            <span className="min-w-0 truncate text-xs text-gray-400">{grupAktif === PERLU_CEK ? 'Perlu dilengkapi' : grupAktif || 'Semua pengeluaran'} · {isi.length} catatan</span>
             <button type="button" onClick={() => (adaTerbuka ? tutupSemua() : setTerbuka(new Set(kelompok.map((k) => k.tgl))))}
               className="shrink-0 text-xs font-medium text-blue-600 active:opacity-60">{adaTerbuka ? 'Tutup semua' : 'Buka semua'}</button>
           </div>
