@@ -513,7 +513,7 @@ export default function SetoranPusat() {
   return (
     // HP (< 768px): dua panel disusun ke bawah dan halaman bisa digulir
     // biasa; desktop tetap dua panel berdampingan setinggi layar.
-    <div className="h-[calc(100vh-52px)] flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:overflow-visible">
+    <div className="h-[calc(var(--layar)-52px)] flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:overflow-visible">
       <div className="flex-1 overflow-hidden flex gap-3 p-2 max-md:flex-col max-md:overflow-visible">
 
         {/* Setoran ke Pusat (desktop; di HP input lewat popup dari tombol + di bar atas) */}

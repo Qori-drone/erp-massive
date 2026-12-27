@@ -246,7 +246,7 @@ export default function BahanIklanFB() {
 
       {showAdd && (
         <div className="fixed inset-0 bg-slate-900/45 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 w-[420px] max-w-[92vw] max-h-[88vh] overflow-auto">
+          <div className="bg-white rounded-xl p-6 w-[420px] max-w-[92vw] max-h-[calc(var(--layar)*0.88)] overflow-auto">
             <h3 className="font-bold text-blue-900 mb-3">Tambah Bahan Iklan</h3>
 
             <label className="block text-xs font-bold text-gray-500 mt-3 mb-1">Gambar</label>

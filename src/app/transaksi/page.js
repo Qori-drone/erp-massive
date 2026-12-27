@@ -935,8 +935,10 @@ function GeserDesktop({ ringkas, onRingkas, terkunci, kartu, merk }) {
     if (!g || g.id !== e.pointerId) return
     // Tombol mouse sudah dilepas di luar jendela.
     if (e.pointerType === 'mouse' && !(e.buttons & 1)) { selesai(); return }
-    const dx = e.clientX - g.x0
-    const dy = e.clientY - g.y0
+    // Dibagi perbesaran halaman (globals.css) supaya kartu pas mengikuti kursor.
+    const zoom = refWadah.current?.currentCSSZoom || 1
+    const dx = (e.clientX - g.x0) / zoom
+    const dy = (e.clientY - g.y0) / zoom
     if (!g.arah) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
       g.arah = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'h' : 'v'
@@ -999,7 +1001,7 @@ function GeserDesktop({ ringkas, onRingkas, terkunci, kartu, merk }) {
   // Sisi yang tidak tampil bertinggi 0 supaya panjang halaman mengikuti sisi
   // yang sedang dilihat.
   return (
-    <div ref={refWadah} data-geser-desktop="" className="-mx-6 overflow-hidden touch-pan-y select-none min-h-[calc(100vh-200px)]"
+    <div ref={refWadah} data-geser-desktop="" className="-mx-6 overflow-hidden touch-pan-y select-none min-h-[calc(var(--layar)-200px)]"
       onPointerDown={mulai} onPointerMove={geser} onPointerUp={selesai} onPointerCancel={selesai}
       onDragStart={(e) => e.preventDefault()}
       onClickCapture={(e) => { if (refBaruGeser.current) { refBaruGeser.current = false; e.preventDefault(); e.stopPropagation() } }}>
@@ -1125,7 +1127,7 @@ const pisahEstimasiPengerjaan = (str) => {
 function WAModal({ judul, pesan, onKirim, onTutup }) {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-screen overflow-y-auto">
+      <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[var(--layar)] overflow-y-auto">
         <div className="p-4 border-b flex justify-between items-center">
           <h3 className="font-bold">{judul}</h3>
           <button onClick={onTutup} className="text-gray-400 hover:text-gray-600 text-xl">×</button>
@@ -1147,14 +1149,14 @@ function WAModal({ judul, pesan, onKirim, onTutup }) {
 // Desktop: tombol kategori yang sama dengan HP, sebaris dengan judul utuh.
 function TabKelompokDesktop({ tombol, pilih, onPilih, jumlahUtama }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       {tombol.map((t, i) => {
         const aktif = pilih === i
         return (
           <Fragment key={i}>
-            {i === jumlahUtama && <div aria-hidden="true" className="w-px h-5 mx-1.5 bg-gray-300" />}
+            {i === jumlahUtama && <div aria-hidden="true" className="w-px h-5 mx-1 bg-gray-300" />}
             <button type="button" disabled={t.jumlah === 0} onClick={() => onPilih(i)} aria-pressed={aktif}
-              className={`h-9 px-3 rounded-lg flex items-center gap-2 whitespace-nowrap text-[13px] border transition-colors disabled:opacity-40 ${
+              className={`h-9 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap text-[13px] border transition-colors disabled:opacity-40 ${
                 aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900'
                   : 'border-transparent text-gray-500 enabled:hover:bg-white/70 enabled:hover:text-gray-700'}`}>
               <span aria-hidden="true">{t.ikon}</span>
@@ -1977,7 +1979,7 @@ export default function Transaksi() {
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 max-sm:bg-black/50 md:bg-black/40 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
           onClick={batalForm}>
-        <div className="bg-white text-gray-900 md:[&_.border]:border-gray-300 md:[&_.border]:rounded-lg shadow-xl rounded-t-xl sm:rounded-lg md:rounded-xl p-4 md:p-6 sm:mb-4 w-full max-w-3xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
+        <div className="bg-white text-gray-900 md:[&_.border]:border-gray-300 md:[&_.border]:rounded-lg shadow-xl rounded-t-xl sm:rounded-lg md:rounded-xl p-4 md:p-6 sm:mb-4 w-full max-w-3xl max-h-[92vh] sm:max-h-[calc(var(--layar)*0.9)] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}>
           <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center -mb-1">
@@ -2278,7 +2280,7 @@ export default function Transaksi() {
         // Garansi Berjalan tampil ringkas (pekerjaannya baru dibaca saat dibuka).
         <GeserDesktop ringkas={ringkasDesktop} onRingkas={setRingkasDesktop} terkunci={!!trxRincianHp || showForm || !!notaHp}
           kartu={(
-          <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(310px,1fr))]">
+          <div className="grid gap-4 grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
             {kartuDesktop.map(({ trx }) => (
               <div key={trx.id} data-kartu-id={trx.id} role="button" tabIndex={0}
                 onClick={() => bukaRincian(trx)}

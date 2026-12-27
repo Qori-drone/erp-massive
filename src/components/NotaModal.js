@@ -94,7 +94,7 @@ export default function NotaModal({ trx, pekerjaan, toko, onTutup, judulHp }) {
     <div className="fixed inset-0 bg-black bg-opacity-60 md:bg-black/50 flex items-center justify-center z-50 p-4 max-md:z-[70]"
       onClick={onTutup}>
       <style>{NOTA_CSS}</style>
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[90vh] flex flex-col sm:flex-row overflow-hidden max-md:hidden"
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[calc(var(--layar)*0.9)] flex flex-col sm:flex-row overflow-hidden max-md:hidden"
         onClick={(e) => e.stopPropagation()}>
         {/* Gambar nota — tidak ada header di atasnya, dimaksimalkan penuh tinggi popup. */}
         <div className="flex-1 min-w-0 h-full overflow-y-auto bg-gray-50 p-3 flex justify-center items-start sm:border-r">

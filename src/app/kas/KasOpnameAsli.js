@@ -546,7 +546,7 @@ export default function KasOpnameAsli() {
   })
 
   return (
-    <div className="h-[calc(100vh-52px)] flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:min-h-[calc(100dvh-52px)] max-md:overflow-visible">
+    <div className="h-[calc(var(--layar)-52px)] flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:min-h-[calc(100dvh-52px)] max-md:overflow-visible">
       {/* HP: Input lalu Laporan bertumpuk ke bawah, halaman digulir biasa. */}
       <div className="flex-1 overflow-hidden flex gap-3 p-2 max-md:flex-col max-md:overflow-visible">
 

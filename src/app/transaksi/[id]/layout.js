@@ -129,7 +129,7 @@ function Modal({ judul, onTutup, children }) {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
       onClick={onTutup}>
-      <div className="bg-white rounded-t-xl sm:rounded-xl shadow-xl w-full max-w-xl max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
+      <div className="bg-white rounded-t-xl sm:rounded-xl shadow-xl w-full max-w-xl max-h-[92vh] sm:max-h-[calc(var(--layar)*0.9)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-between items-center px-5 py-3 border-b sticky top-0 bg-white">
           <h3 className="font-bold text-sm">{judul}</h3>
@@ -158,7 +158,7 @@ function WAModal({ judul, pesan, noHp, onTutup }) {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 max-sm:bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4"
       onClick={onTutup}>
-      <div className="bg-white rounded-t-xl sm:rounded-lg shadow-xl max-w-lg w-full max-h-[92vh] sm:max-h-[90vh] overflow-y-auto"
+      <div className="bg-white rounded-t-xl sm:rounded-lg shadow-xl max-w-lg w-full max-h-[92vh] sm:max-h-[calc(var(--layar)*0.9)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}>
         <div className="p-4">
           <div className="flex justify-between items-center mb-1.5">
@@ -392,7 +392,7 @@ function DropdownGarapan({
 // (Vercel) gagal/bail-out — dibungkus di sini lewat wrapper tipis ini.
 export default function TransaksiLayout() {
   return (
-    <Suspense fallback={<div className="h-screen flex items-center justify-center text-sm text-gray-400 bg-gray-100">Memuat...</div>}>
+    <Suspense fallback={<div className="h-[var(--layar)] flex items-center justify-center text-sm text-gray-400 bg-gray-100">Memuat...</div>}>
       <TransaksiLayoutInner />
     </Suspense>
   )
@@ -956,11 +956,11 @@ function TransaksiLayoutInner() {
   const previewMargin = previewBiayaDeal - previewModalTF - previewModalCash
 
   if (!transaksi) {
-    return <div className="h-screen flex items-center justify-center text-sm text-gray-400 bg-gray-100">Memuat...</div>
+    return <div className="h-[var(--layar)] flex items-center justify-center text-sm text-gray-400 bg-gray-100">Memuat...</div>
   }
 
   return (
-    <div className="min-h-screen md:h-screen flex flex-col md:overflow-hidden bg-gray-100">
+    <div className="min-h-[var(--layar)] md:h-[var(--layar)] flex flex-col md:overflow-hidden bg-gray-100">
       {waModal && (
         <WAModal judul={waModal.judul} pesan={waModal.pesan} noHp={waModal.noHp}
           onTutup={() => setWaModal(null)} />

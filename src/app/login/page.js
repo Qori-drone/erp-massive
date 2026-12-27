@@ -61,7 +61,7 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-900 max-md:min-h-dvh max-md:bg-[#f5f9ff] flex items-center justify-center p-4">
+    <div className="min-h-[var(--layar)] bg-gray-900 max-md:min-h-dvh max-md:bg-[#f5f9ff] flex items-center justify-center p-4">
       <div className="bg-white rounded-xl shadow-xl max-md:rounded-3xl max-md:shadow-[0_8px_30px_rgba(37,99,235,0.10)] w-full max-w-sm p-8 max-md:p-6">
         {/* HP: logo & warna sama dengan layar pembuka (LayarPembuka di layout.js). */}
         <div className="md:hidden text-center mb-7 pt-2">

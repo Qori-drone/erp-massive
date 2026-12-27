@@ -359,7 +359,7 @@ function SidebarOwner({ user, onLogout, pathname, menu, expanded, setExpanded })
   return (
     <div
       style={{
-        position: 'fixed', top: 0, left: 0, height: '100vh', zIndex: 50,
+        position: 'fixed', top: 0, left: 0, height: 'var(--layar)', zIndex: 50,
         width: expanded ? '220px' : '56px',
         background: '#0f172a', transition: 'width 0.2s ease',
         overflowX: 'hidden', overflowY: 'auto',
@@ -537,7 +537,7 @@ function AppLayout({ children }) {
       <>
         <LayarPembuka />
         <div className="hidden md:flex" style={{
-          minHeight: '100vh',
+          minHeight: 'var(--layar)',
           alignItems: 'center', justifyContent: 'center',
           background: '#0f172a', color: 'white', fontSize: '14px',
         }}>
@@ -555,7 +555,7 @@ function AppLayout({ children }) {
     return (
       // Bar menu atas setinggi 52px (HP & desktop). Variabel --tinggi-atas
       // (bawaan 52px) juga dipakai bagian atas halaman Transaksi yang sticky.
-      <div style={{ minHeight: '100vh', background: '#f1f5f9' }}>
+      <div style={{ minHeight: 'var(--layar)', background: '#f1f5f9' }}>
         <NavbarToko user={user} onLogout={handleLogout} pathname={pathname} />
         <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]">{fiturNonaktif(pathname) ? <PesanNonaktif /> : children}</main>
         <NavBawahHp menu={MENU_TOKO} pathname={pathname} />
@@ -570,7 +570,7 @@ function AppLayout({ children }) {
     || menuUntukRole.find((m) => m.href === pathname)
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#f1f5f9' }}>
+    <div style={{ display: 'flex', minHeight: 'var(--layar)', background: '#f1f5f9' }}>
       {/* Desktop (>= 768px): sidebar seperti biasa. */}
       <div className="hidden md:block">
         <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname} menu={menuUntukRole}
@@ -602,7 +602,7 @@ function AppLayout({ children }) {
 
       {/* min-w-0 (khusus HP) supaya isi halaman tidak melebar keluar layar. */}
       <main className={`pt-[52px] md:pt-0 max-md:pb-[var(--tinggi-bawah,0px)] min-w-0 md:min-w-[auto] ${sidebarExpanded ? 'md:ml-[220px]' : 'md:ml-14'}`}
-        style={{ flex: 1, minHeight: '100vh', transition: 'margin-left 0.2s ease' }}>
+        style={{ flex: 1, minHeight: 'var(--layar)', transition: 'margin-left 0.2s ease' }}>
         <BarBagianDesktop menu={menuUntukRole} pathname={pathname} />
         {fiturNonaktif(pathname) ? <PesanNonaktif /> : children}
       </main>

@@ -48,7 +48,7 @@ const kelasInput = `${kelasDasar} w-full`
 function LembarEdit({ judul, onTutup, onSimpan, labelSimpan = 'Simpan', warnaSimpan = 'bg-blue-600', labelProses = 'Menyimpan…', menyimpan, children, bawahKiri }) {
   return (
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-end md:items-center md:justify-center md:p-6" onClick={menyimpan ? undefined : onTutup}>
-      <div className="lembar-edit w-full md:max-w-lg max-h-[92dvh] bg-white text-gray-900 rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+      <div className="lembar-edit w-full md:max-w-lg max-h-[92dvh] md:max-h-full bg-white text-gray-900 rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="shrink-0 flex items-center justify-between px-4 pt-3 pb-2 border-b border-gray-100">
           <h3 className="font-bold text-[15px] text-gray-900">{judul}</h3>
           <button onClick={onTutup} disabled={menyimpan} aria-label="Tutup"

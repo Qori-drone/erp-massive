@@ -3,6 +3,20 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Tinggi layar penuh. Pakai ini, bukan 100vh, di tampilan desktop: vh tidak
+     ikut menyesuaikan perbesaran di bawah. */
+  --layar: 100vh;
+}
+
+/* Desktop: seluruh tampilan diperbesar supaya tulisan nyaman dibaca. HP dan
+   jendela sempit (< 1280px) tidak terpengaruh. */
+@media screen and (min-width: 1280px) {
+  html { zoom: 1.1; }
+  :root { --layar: calc(100vh / 1.1); }
+}
+@media screen and (min-width: 1536px) {
+  html { zoom: 1.2; }
+  :root { --layar: calc(100vh / 1.2); }
 }
 
 @theme inline {
