@@ -4,6 +4,7 @@
 // catatan baru di Hot (`pribadiKasTerkini`): { tanggal, dicatatPada, pecahan:
 // { kertas_100000: 2, koin_500: 3, ... },
 // rekening: { 'BRI Qori': 150000, ... }, totalTunai, totalRekening, total }.
+// deposito: { bank: { SeaBank: n }, crypto: { BTC: n }, toko: { QT: n } }, totalDeposito,
 // kredit: { 'SPayLater Qori': { limit, terpakai, sisaLimit, jatuhTempo } },
 // totalTerpakai — utang kartu kredit / paylater, TIDAK dihitung di total uang.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
@@ -13,9 +14,9 @@
 // sama; tanggal & dicatatPada tetap, ditambah diubahPada.
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { tanggalWIB, waktuWIB } from '@/lib/tanggal'
-import { hitungSelisih } from '@/lib/kasPribadi'
+import { hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
 import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 
 const PECAHAN = [
@@ -26,6 +27,12 @@ const PECAHAN = [
 const PEMILIK = ['Qori', 'Hanna']
 const BANK = [['BRI', PEMILIK], ['BCA', ['Qori']], ['SeaBank', PEMILIK], ['ShopeePay', PEMILIK], ['DANA', PEMILIK]]
 const REKENING = BANK.flatMap(([b, milik]) => milik.map((o) => `${b} ${o}`))
+// Pilihan deposito; daftar toko diambil dari koleksi `toko`.
+const JENIS_DEPOSITO = [
+  { jenis: 'bank', judul: 'Bank', opsi: ['SeaBank', 'BRI', 'BCA', 'Bank Jago', 'Bank Neo', 'blu BCA', 'BMT DM', 'Lain-lain'] },
+  { jenis: 'crypto', judul: 'Crypto', opsi: ['BTC', 'ETH', 'USDT', 'BNB', 'SOL', 'Lain-lain'], catatan: 'Isi modal yang disetor, bukan harga pasar.' },
+  { jenis: 'toko', judul: 'Toko' },
+]
 const KREDIT = DAFTAR_HUTANG
 const kunci = (bentuk, n) => `${bentuk.toLowerCase()}_${n}`
 const hitung = (isi) => PECAHAN.reduce((s, p) => s + p.nilai.reduce((t, n) => t + n * angka(isi[kunci(p.bentuk, n)]), 0), 0)
@@ -48,15 +55,16 @@ function Bagian({ judul, nilai, buka, onAlih, children }) {
   )
 }
 
-// Rincian satu catatan: cash, rekening, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
-function TigaJumlah({ r, className = '' }) {
+// Rincian satu catatan: cash, rekening, deposito, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
+function EmpatJumlah({ r, className = '' }) {
   const isi = [
     ['Cash', r.totalTunai ?? hitung(r.pecahan || {})],
     ['Rekening', r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + n, 0)],
+    ['Deposito', jumlahDeposito(r.deposito)],
     ['Hutang', r.totalTerpakai ?? 0],
   ]
   return (
-    <span className={`grid grid-cols-3 gap-2 text-xs ${className}`}>
+    <span className={`grid grid-cols-4 gap-1.5 text-xs ${className}`}>
       {isi.map(([label, n]) => (
         <span key={label} className="min-w-0">
           <span className="block text-gray-400">{label}</span>
@@ -101,6 +109,8 @@ export default function KasTerkiniPage() {
   const [isi, setIsi] = useState({})
   const [saldo, setSaldo] = useState({})
   const [kredit, setKredit] = useState({}) // { nama: { limit, terpakai, jatuhTempo } } — hanya yang diketik
+  const [depoDiubah, setDepoDiubah] = useState(null) // null = belum disentuh, ikut catatan terakhir
+  const [daftarToko, setDaftarToko] = useState([])
   const [riwayat, setRiwayat] = useState(null)
   const [gagal, setGagal] = useState(false)
   const [sibuk, setSibuk] = useState(false)
@@ -108,12 +118,16 @@ export default function KasTerkiniPage() {
   const [lihat, setLihat] = useState(null)
   const [bagian, setBagian] = useState('tunai') // yang sedang dibuka; satu per satu
   const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
-  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setUbah(null); setBagian('tunai') }
+  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setDepoDiubah(null); setUbah(null); setBagian('tunai') }
   const alih = (b) => setBagian((x) => (x === b ? '' : b))
   useEffect(() => {
     if (!owner) return
     return onSnapshot(query(collection(db, 'pribadiKasTerkini'), orderBy('dicatatPada', 'desc'), limit(60)),
       (s) => { setRiwayat(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setGagal(false) }, () => setGagal(true))
+  }, [owner])
+  useEffect(() => {
+    if (!owner) return
+    getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
   }, [owner])
   // Uang masuk & keluar sejak catatan kas terlama yang tampil.
   const sejak = riwayat?.length ? riwayat[riwayat.length - 1].tanggal : ''
@@ -130,7 +144,17 @@ export default function KasTerkiniPage() {
 
   const totalTunai = hitung(isi)
   const totalRekening = REKENING.reduce((s, n) => s + angka(saldo[n]), 0)
-  const total = totalTunai + totalRekening
+  const depoTerakhir = (riwayat || []).find((r) => r.deposito)?.deposito
+  const deposito = depoDiubah ?? (ubah ? {} : depoTerakhir) ?? {}
+  const totalDeposito = Object.values(deposito).reduce((s, x) => s + Object.values(x).reduce((t, n) => t + angka(n), 0), 0)
+  const ubahDeposito = (jenis, nama, v) => {
+    const x = { ...deposito[jenis] }
+    if (v === null) delete x[nama]
+    else x[nama] = v
+    setDepoDiubah({ ...deposito, [jenis]: x })
+    setInfo('')
+  }
+  const total = totalTunai + totalRekening + totalDeposito
   const isiKredit = (n, k) => kredit[n]?.[k] ?? (ubah || k === 'terpakai' ? '' : (riwayat || []).find((x) => x.kredit?.[n]?.[k])?.kredit[n][k] ?? '')
   const ubahKredit = (n, k, v) => { setKredit((x) => ({ ...x, [n]: { ...x[n], [k]: v } })); setInfo('') }
   const barisKredit = KREDIT.map((n) => {
@@ -138,7 +162,7 @@ export default function KasTerkiniPage() {
     return { n, limit, terpakai, jatuhTempo: isiKredit(n, 'jatuhTempo'), sisa: limit !== '' && terpakai !== '' ? angka(limit) - angka(terpakai) : null }
   })
   const totalTerpakai = barisKredit.reduce((s, b) => s + angka(b.terpakai), 0)
-  const terisi = [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
+  const terisi = depoDiubah !== null || [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
   const simpan = async () => {
     if (!terisi || sibuk) return
     setSibuk(true)
@@ -151,7 +175,10 @@ export default function KasTerkiniPage() {
         ...(b.sisa !== null ? { sisaLimit: b.sisa } : {}),
         ...(b.jatuhTempo.trim() ? { jatuhTempo: b.jatuhTempo.trim() } : {}),
       }]).filter(([, v]) => Object.keys(v).length))
-      const data = { pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai }
+      const dataDeposito = Object.fromEntries(Object.entries(deposito).map(([j, x]) => [j, Object.fromEntries(Object.entries(x).filter(([, v]) => angka(v)).map(([n, v]) => [n, angka(v)]))]).filter(([, x]) => Object.keys(x).length))
+      // Field deposito baru ditulis setelah fiturnya pernah dipakai (lihat lib/kasPribadi.js).
+      const pakaiDeposito = Object.keys(dataDeposito).length > 0 || (ubah ? !!ubah.deposito : !!depoTerakhir)
+      const data = { ...(pakaiDeposito ? { deposito: dataDeposito, totalDeposito } : {}), pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai }
       if (ubah) await updateDoc(doc(db, 'pribadiKasTerkini', ubah.id), { ...data, diubahPada: new Date().toISOString() })
       else await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), ...data })
       kosongkan()
@@ -168,6 +195,7 @@ export default function KasTerkiniPage() {
     setIsi(Object.fromEntries(Object.entries(lihat.pecahan || {}).filter(([, v]) => v).map(([k, v]) => [k, String(v)])))
     setSaldo(teks(lihat.rekening))
     setKredit(Object.fromEntries(Object.entries(lihat.kredit || {}).map(([n, v]) => [n, teks(v)])))
+    setDepoDiubah(lihat.deposito || null)
     setUbah(lihat)
     setLihat(null)
     setInfo('')
@@ -233,6 +261,37 @@ export default function KasTerkiniPage() {
         </div>
       </Bagian>
 
+      <Bagian judul="Deposito" nilai={totalDeposito} buka={bagian === 'deposito'} onAlih={() => alih('deposito')}>
+        <div className="flex flex-col gap-4">
+          {JENIS_DEPOSITO.map((j) => {
+            const isiJenis = Object.entries(deposito[j.jenis] || {})
+            const sisaOpsi = (j.opsi || daftarToko).filter((o) => !isiJenis.some(([n]) => n === o))
+            return (
+              <div key={j.jenis} role="group" aria-label={`Deposito ${j.judul}`}>
+                <p className="mb-1.5 text-xs text-gray-400">{j.judul}{j.catatan && isiJenis.length > 0 && ` · ${j.catatan}`}</p>
+                <div className="flex flex-col gap-1.5">
+                  {isiJenis.map(([n, v]) => (
+                    <div key={n} className="flex items-center gap-1">
+                      <span className="flex-1 min-w-0 truncate text-sm text-gray-700">{j.jenis === 'toko' ? `Toko ${n}` : n}</span>
+                      <span className="w-36 shrink-0"><input inputMode="numeric" aria-label={`Deposito ${j.judul} ${n}`} placeholder="0" value={ribuan(v)}
+                        onChange={(e) => ubahDeposito(j.jenis, n, e.target.value.replace(/\D/g, '').slice(0, 12))} className={`${kelasInput} text-right`} /></span>
+                      <button type="button" aria-label={`Hapus deposito ${j.judul} ${n}`} onClick={() => ubahDeposito(j.jenis, n, null)} className="w-8 h-10 shrink-0 text-gray-400 active:text-red-600">✕</button>
+                    </div>
+                  ))}
+                  {sisaOpsi.length > 0 && (
+                    <select aria-label={`Tambah deposito ${j.judul}`} value="" onChange={(e) => { if (e.target.value) ubahDeposito(j.jenis, e.target.value, '') }}
+                      className="w-full h-10 px-2.5 rounded-lg border border-dashed border-gray-300 bg-white text-sm! text-blue-600 outline-none">
+                      <option value="">+ Pilih {j.judul.toLowerCase()}</option>
+                      {sisaOpsi.map((o) => <option key={o} value={o}>{j.jenis === 'toko' ? `Toko ${o}` : o}</option>)}
+                    </select>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </Bagian>
+
       <Bagian judul="Hutang" nilai={totalTerpakai} buka={bagian === 'kredit'} onAlih={() => alih('kredit')}>
         <div className="divide-y divide-gray-100">
           {barisKredit.map((b) => (
@@ -272,7 +331,7 @@ export default function KasTerkiniPage() {
                       <span className="text-gray-600">{labelWaktu(r.dicatatPada)}</span>
                       <NilaiSelisih h={selisih?.[r.id]} />
                     </span>
-                    <TigaJumlah r={r} className="mt-1.5" />
+                    <EmpatJumlah r={r} className="mt-1.5" />
                   </button>
                 </li>
               ))}
@@ -290,7 +349,7 @@ export default function KasTerkiniPage() {
       {lihat && (
         <Lembar judul={labelWaktu(lihat.dicatatPada)} onTutup={() => setLihat(null)}>
           <Perhitungan h={selisih?.[lihat.id]} />
-          <TigaJumlah r={lihat} className="mb-2 px-3 py-2 rounded-lg bg-gray-50" />
+          <EmpatJumlah r={lihat} className="mb-2 px-3 py-2 rounded-lg bg-gray-50" />
           {PECAHAN.flatMap((p) => p.nilai.map((n) => [p.bentuk, n, lihat.pecahan?.[kunci(p.bentuk, n)] || 0])).filter((x) => x[2]).map(([b, n, q]) => (
             <p key={b + n} className="py-1.5 flex justify-between text-sm tabular-nums">
               <span className="text-gray-600">{b} {n.toLocaleString('id-ID')} × {q}</span><span className="text-gray-900">{formatRp(n * q)}</span>
@@ -299,6 +358,9 @@ export default function KasTerkiniPage() {
           {REKENING.filter((n) => lihat.rekening?.[n] !== undefined).map((n) => (
             <p key={n} className="py-1.5 flex justify-between text-sm tabular-nums"><span className="text-gray-600">{n}</span><span className="text-gray-900">{formatRp(lihat.rekening[n])}</span></p>
           ))}
+          {JENIS_DEPOSITO.flatMap((j) => Object.entries(lihat.deposito?.[j.jenis] || {}).map(([n, v]) => (
+            <p key={j.jenis + n} className="py-1.5 flex justify-between text-sm tabular-nums"><span className="text-gray-600">Deposito {j.jenis === 'toko' ? `Toko ${n}` : n}</span><span className="text-gray-900">{formatRp(v)}</span></p>
+          )))}
           {KREDIT.filter((n) => lihat.kredit?.[n]).map((n) => {
             const k = lihat.kredit[n]
             return (

@@ -11,6 +11,10 @@
 //
 // Rekening / hutang yang dikosongkan = tidak dicek, dianggap sesuai. Yang baru
 // pertama kali diisi jadi patokan awal, tidak dihitung sebagai selisih.
+// Deposito { bank, crypto, toko: { nama: nominal } } termasuk uang sendiri: uang
+// yang pindah dari rekening ke deposito bukan selisih. Deposito selalu disimpan
+// lengkap, jadi yang tidak ada di catatan = 0; catatan tanpa field `deposito`
+// berarti belum memakai fitur ini (isian pertama jadi patokan awal).
 // Catatan kas pertama tidak punya pembanding -> tidak punya selisih.
 
 const angka = (n) => Number(n) || 0
@@ -27,17 +31,20 @@ export const jamCatatan = (b) => new Date(waktuCatatan(b) + 7 * 3600e3).toISOStr
 
 export const jumlahCash = (r) => r.totalTunai ?? Object.entries(r.pecahan || {}).reduce((s, [k, q]) => s + angka(k.split('_')[1]) * angka(q), 0)
 
+export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s + Object.values(isi || {}).reduce((t, n) => t + angka(n), 0), 0)
+
 // -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }
 export function hitungSelisih(daftarKas, konsumsi, sumber) {
   const kas = [...daftarKas].sort((a, b) => a.dicatatPada.localeCompare(b.dicatatPada))
   const uangKeluar = konsumsi.map((b) => ({ ...b, t: waktuCatatan(b) }))
   const uangMasuk = sumber.map((b) => ({ ...b, t: waktuCatatan(b) }))
   const hasil = {}
-  let rek = {}, hut = {}, cash = 0, sejak = null
+  let rek = {}, hut = {}, cash = 0, depo = null, sejak = null
   kas.forEach((r) => {
     const t = Date.parse(r.dicatatPada)
     const rekBaru = { ...rek, ...(r.rekening || {}) }
     const hutBaru = { ...hut }
+    const depoBaru = r.deposito ? jumlahDeposito(r.deposito) : depo
     const terpakai = Object.fromEntries(Object.entries(r.kredit || {}).filter(([, v]) => v.terpakai !== undefined).map(([n, v]) => [n, v.terpakai]))
     if (sejak === null) {
       hasil[r.id] = null
@@ -57,12 +64,12 @@ export function hitungSelisih(daftarKas, konsumsi, sumber) {
         hutBaru[n] = nyata
       })
       Object.keys(terpakai).forEach((n) => { if (!(n in hut)) hutBaru[n] = terpakai[n] })
-      const sebelum = cash + Object.values(rek).reduce((s, n) => s + n, 0)
-      const tercatat = jumlahCash(r) + Object.keys(rek).reduce((s, n) => s + rekBaru[n], 0)
+      const sebelum = cash + (depo ?? 0) + Object.values(rek).reduce((s, n) => s + n, 0)
+      const tercatat = jumlahCash(r) + (depo === null ? 0 : depoBaru) + Object.keys(rek).reduce((s, n) => s + rekBaru[n], 0)
       const seharusnya = sebelum + masuk - keluar - bayarHutang
       hasil[r.id] = { sejak: new Date(sejak).toISOString(), sebelum, masuk, keluar, bayarHutang, hutangLebih, seharusnya, tercatat, selisih: tercatat - seharusnya - hutangLebih }
     }
-    rek = rekBaru; hut = hutBaru; cash = jumlahCash(r); sejak = t
+    rek = rekBaru; hut = hutBaru; cash = jumlahCash(r); depo = depoBaru; sejak = t
   })
   return hasil
 }

@@ -59,7 +59,7 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
   }
 
   return (
-    <Lembar judul={awal.id ? 'Ubah Catatan' : atur.judulBaru} onTutup={() => !sibuk && onTutup()}>
+    <Lembar judul={info ? `✓ ${info}` : awal.id ? 'Ubah Catatan' : atur.judulBaru} onTutup={() => !sibuk && onTutup()}>
       <div className="flex flex-col gap-3.5">
         <label className="flex items-baseline gap-2 border-b border-gray-200 pb-1.5 focus-within:border-blue-500">
           <span className="text-gray-400">Rp</span>
@@ -69,13 +69,20 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
         <input aria-label="Keterangan" placeholder={atur.contoh} value={f.keterangan || ''} onChange={(e) => ubah({ keterangan: e.target.value })} className={kelasInput} />
         <Pilihan label={atur.labelKategori} daftar={atur.kategori} nilai={f.kategori} onPilih={(kategori) => ubah({ kategori })} />
         {atur.metode && <Pilihan label="Dibayar pakai" daftar={atur.metode} nilai={f.metode} onPilih={(metode) => ubah({ metode, ...(metode === 'Hutang' ? { hutang: f.hutang || atur.hutang?.[0] } : {}) })} />}
-        {pakaiHutang && <Pilihan label="Hutang apa" daftar={atur.hutang} nilai={f.hutang} onPilih={(hutang) => ubah({ hutang })} />}
+        {/* Selalu tampil (abu-abu kalau bukan Hutang) supaya tinggi popup tidak naik turun. */}
+        {atur.hutang && (
+          <select aria-label="Hutang apa" value={pakaiHutang ? f.hutang || '' : ''} disabled={!pakaiHutang} onChange={(e) => ubah({ hutang: e.target.value })}
+            className={`${kelasInput} -mt-1.5 disabled:bg-gray-50 disabled:border-gray-100 disabled:text-gray-300 disabled:opacity-100`}>
+            <option value="" disabled>Hutang apa?</option>
+            {atur.hutang.map((h) => <option key={h} value={h}>{h}</option>)}
+          </select>
+        )}
         <div className="flex items-center gap-2">
           <span className="shrink-0 mr-1 text-[13px] text-gray-500">Waktu</span>
           <input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value, jam: e.target.value === tanggalWIB() ? jamSekarang() : '12:00' })} className={kelasInput} />
           <span className="w-28 shrink-0"><input type="time" aria-label="Jam" value={f.jam} onChange={(e) => ubah({ jam: e.target.value })} className={kelasInput} /></span>
         </div>
-        {info && <p role="status" className="text-[13px] text-green-700">✓ {info}</p>}
+        <p role="status" className="sr-only">{info}</p>
         <div className="flex gap-2">
           {awal.id
             ? <button type="button" onClick={hapus} disabled={sibuk} className="h-12 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus</button>
