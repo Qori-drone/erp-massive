@@ -216,9 +216,10 @@ function TombolIkonHp({ jenis, label, onClick, kecil }) {
   )
 }
 
-// Isi rincian transaksi (HP & desktop) di dalam popup. Susunan bagian:
-// Transaksi, Pemilik, Unit, Keluhan, Analisa, Pekerjaan, Payment, Pengambilan.
-function IsiRincian({ trx, ringkasan, onEditBagian }) {
+// Isi kartu transaksi khusus HP — ringkasan (tertutup) atau rincian (setelah
+// kartu diketuk). Susunan bagian: Transaksi, Pemilik, Unit, Pekerjaan,
+// Payment, Pengambilan.
+function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false }) {
   const pensil = (jenis, label) => onEditBagian && (
     <TombolIkonHp jenis="pensil" label={label} onClick={() => onEditBagian(jenis)} />
   )
@@ -230,6 +231,10 @@ function IsiRincian({ trx, ringkasan, onEditBagian }) {
   const totalBayar = pembayaran.reduce((s, p) => s + p.nominal, 0)
   const sudahDiambil = !!trx.tanggalDiambil
   const garansi = garansiTerlama(pekerjaan)
+  // Sudah diambil & masih garansi (mode "Sudah Diambil" di HP): pojok kanan
+  // kartu menampilkan sisa garansi, bukan lama di toko.
+  const sisaGaransi = ['Selesai', 'Batal'].includes(trx.status) && trx.garansiHinggaTanggal
+    ? sisaHariGaransi(trx.garansiHinggaTanggal) : null
   const pillStatus = (
     <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
       {trx.status}
@@ -239,6 +244,85 @@ function IsiRincian({ trx, ringkasan, onEditBagian }) {
     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>⏳ {formatLamaHari(hari)}</span>
   )
 
+  // ---------- RINGKASAN (kartu tertutup) ----------
+  if (!isExpand) {
+    return (
+      <div className="px-4 py-3 flex flex-col gap-2">
+        {/* Pemilik (nama) + Transaksi (lama sejak masuk, di pojok kanan) */}
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 text-[15px] font-semibold text-gray-800">{nama}</div>
+            {sisaGaransi !== null ? (
+              <span className={`shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                sisaGaransi <= 3 ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
+                🛡️ {sisaGaransi <= 0 ? 'Habis hari ini' : `${sisaGaransi} hari lagi`}
+              </span>
+            ) : hari !== null && (
+              <span title={formatLamaHari(hari)}
+                className={`shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>
+                ⏳ {formatLamaHariSingkat(hari)}
+              </span>
+            )}
+          </div>
+          {alamat && <div className="text-xs text-gray-500 mt-0.5">📍 {alamat}</div>}
+        </div>
+        {/* Unit */}
+        <div className="border-t border-gray-200 pt-2">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-sm font-semibold text-gray-800">{trx.merk || '-'}</span>
+            {pillStatus}
+          </div>
+          {trx.kerusakan && <div className={`text-xs text-gray-600 mt-0.5 ${ringkas ? 'line-clamp-1' : 'line-clamp-2'}`}>{trx.kerusakan}</div>}
+        </div>
+        {/* Pekerjaan & payment: dilipat (tinggi 0) di kartu slot
+            yang tidak sedang fokus. Animasi buka/tutupnya diatur SlotHp lewat
+            style.height. -mt-2 menetralkan gap flex saat terlipat. */}
+        <div data-lipat="" aria-hidden={ringkas || undefined}
+          className={`-mt-2 overflow-hidden ${ringkas ? 'h-0' : ''}`}>
+        <div>
+        {/* Pekerjaan (kelengkapan tidak ditampilkan di kartu — ada di rincian) */}
+        <div className="mt-2 border-t border-gray-200 pt-2 text-xs flex flex-col gap-0.5">
+          {!ringkasan ? (
+            <span className="text-gray-400">Memuat pekerjaan…</span>
+          ) : pekerjaan.length === 0 ? (
+            <span className="text-gray-400">Belum ada pekerjaan</span>
+          ) : (
+            <>
+              {pekerjaan.map((p) => (
+                <div key={p.id} className="flex justify-between gap-2">
+                  <span className="text-gray-700 truncate">• {p.subKategori || p.kategori || 'Pekerjaan'}</span>
+                  {Number(p.biayaDeal) > 0
+                    ? <span className="text-gray-700 shrink-0">{formatRp(p.biayaDeal)}</span>
+                    : <span className="text-gray-400 shrink-0">–</span>}
+                </div>
+              ))}
+              {pekerjaan.length > 1 && (
+                <div className="flex justify-between gap-2 font-semibold text-gray-900 border-t border-dashed border-gray-300 pt-1 mt-0.5">
+                  <span>Total biaya</span>
+                  {Number(ringkasan.totalBiaya) > 0
+                    ? <span>{formatRp(ringkasan.totalBiaya)}</span>
+                    : <span className="text-gray-400 font-normal">–</span>}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        {/* Payment + Pengambilan */}
+        <div className="mt-2 border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
+          <span className="text-gray-600">💰 Dibayar {totalBayar > 0
+            ? <b className="text-gray-900">{formatRp(totalBayar)}</b>
+            : <span className="text-gray-400">–</span>}</span>
+          <span className={sudahDiambil ? 'text-green-700 font-medium' : 'text-gray-500'}>
+            {sudahDiambil ? `✅ Diambil ${tglIndo(trx.tanggalDiambil)}` : '📦 Belum diambil'}
+          </span>
+        </div>
+        </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ---------- RINCIAN (kartu diketuk) ----------
   return (
     // Desktop: dua kolom (data unit di kiri, pekerjaan & uang di kanan).
     // Di HP pembungkus kolomnya "contents", jadi susunannya tetap satu kolom.
@@ -414,58 +498,6 @@ const jarakFokusSlot = (el, k) => {
 const GAYA_AWAL_REDUP_SLOT = { opacity: 0.55 }
 
 
-// Isi kartu transaksi, SATU komponen untuk HP dan desktop supaya tampilannya
-// selalu sama: nama, unit, keluhan, lalu pekerjaan & uangnya.
-// Yang sama di hampir semua kartu (alamat, "Masih Proses", belum diambil) tidak
-// ditulis; lengkapnya ada di rincian. Status hanya muncul untuk Diterima dan
-// Klaim Garansi, yang ikut di kategori Masih Proses.
-// ringkas (kartu slot HP yang tidak fokus): baris pekerjaan & uang dilipat;
-// animasi buka/tutupnya diatur SlotHp lewat tinggi [data-lipat].
-function IsiKartu({ trx, ringkasan, ringkas = false }) {
-  const garansi = ['Selesai', 'Batal'].includes(trx.status) && trx.garansiHinggaTanggal
-    ? sisaHariGaransi(trx.garansiHinggaTanggal) : null
-  const hari = garansi === null ? hariSejakMasuk(trx.tanggalMasuk) : null
-  const pekerjaan = ringkasan?.pekerjaan || []
-  const totalBiaya = Number(ringkasan?.totalBiaya) || 0
-  const { totalBayar, sisaBayar, biayaAkhir } = hitungPembayaran(migrasiPembayaran(trx), totalBiaya)
-  const statusLain = ['Diterima', 'Klaim Garansi'].includes(trx.status) ? trx.status : null
-  return (
-    <div className="flex-1 px-4 py-3.5 md:px-5 md:py-4 flex flex-col">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate text-[15px] font-semibold text-gray-900">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
-        {garansi !== null ? (
-          <span className={`shrink-0 text-xs ${garansi <= 3 ? 'font-medium text-amber-600' : 'text-gray-400'}`}>
-            {garansi <= 0 ? 'Habis hari ini' : `${garansi} hari lagi`}
-          </span>
-        ) : hari !== null && (
-          <span title={formatLamaHari(hari)}
-            className={`shrink-0 text-xs ${hari >= 7 ? 'font-medium text-red-600' : hari >= 3 ? 'font-medium text-amber-600' : 'text-gray-400'}`}>
-            {formatLamaHariSingkat(hari)}
-          </span>
-        )}
-      </div>
-      <div className="mt-0.5 text-[13px] text-gray-700 truncate">
-        {trx.merk || '-'}
-        {statusLain && <span className="text-blue-600"> · {statusLain}</span>}
-      </div>
-      {trx.kerusakan && <div className="mt-1.5 text-[13px] leading-snug text-gray-500 line-clamp-2">{trx.kerusakan}</div>}
-      <div data-lipat="" aria-hidden={ringkas || undefined} className={`mt-auto overflow-hidden ${ringkas ? 'h-0' : ''}`}>
-      {ringkasan && (pekerjaan.length > 0 || totalBayar > 0) && (
-        <div className="pt-3 flex max-md:flex-wrap gap-y-0.5 items-baseline justify-between gap-x-3 text-[13px]">
-          <span className="min-w-0 truncate text-gray-500">{pekerjaan.map((p) => p.subKategori || p.kategori || 'Pekerjaan').join(', ')}</span>
-          <span className="shrink-0 ml-auto text-gray-500">
-            {totalBayar > 0 && (totalBiaya > 0 && sisaBayar <= 0
-              ? <span className="text-green-600">Lunas </span>
-              : <>DP {formatRp(totalBayar)}{totalBiaya > 0 ? ' dari ' : ''}</>)}
-            {totalBiaya > 0 && <span className="font-semibold text-gray-900">{formatRp(biayaAkhir)}</span>}
-          </span>
-        </div>
-      )}
-      </div>
-    </div>
-  )
-}
-
 // Berapa kali daftar kartu disusun berulang supaya terasa berputar tanpa ujung.
 // Daftar pendek diulang lebih banyak supaya swipe cepat pun tidak mentok.
 const jumlahSalinanSlot = (n) => (n < 2 ? 1 : n >= 10 ? 3 : 2 * Math.ceil(10 / n) + 1)
@@ -503,12 +535,15 @@ function BarisTombolGeserHp({ tombol, pilih, onPilih, jumlahUtama }) {
               {gi === jumlahUtama && <div aria-hidden="true" className="shrink-0 w-px self-stretch my-1.5 mx-1 bg-gray-300" />}
               <button data-idx={gi} disabled={t.jumlah === 0} onClick={() => onPilih(gi)} aria-pressed={aktif}
                 title={t.judul} aria-label={t.jumlah == null ? t.judul : `${t.judul} (${t.jumlah})`}
-                className={`shrink-0 h-11 rounded-lg flex flex-col items-center justify-center gap-1 whitespace-nowrap transition-colors disabled:opacity-40 ${
+                className={`shrink-0 h-12 rounded-lg flex flex-col items-center justify-center gap-0.5 whitespace-nowrap border transition-colors disabled:opacity-40 ${
                   gi < jumlahUtama ? 'w-[calc((100vw-2.5rem)/5)] px-0' : 'px-3'} ${
-                  aktif ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500'
+                  aktif ? 'bg-white border-white shadow-sm text-gray-900' : 'bg-transparent border-gray-300 text-gray-500'
                 }`}>
-                {t.jumlah != null && <span className={`text-[14px] leading-none ${aktif ? 'text-blue-600' : 'text-gray-400'}`}>{t.jumlah}</span>}
-                <span className={`leading-none tracking-tight ${gi < jumlahUtama ? 'text-[11px]' : 'text-[13px]'}`}>{t.label}</span>
+                <span className="flex items-center gap-1 text-[13px] leading-none">
+                  <span aria-hidden="true">{t.ikon}</span>
+                  {t.jumlah != null && <span className={aktif ? 'font-semibold' : ''}>{t.jumlah}</span>}
+                </span>
+                <span className={`text-[11px] leading-none tracking-tight ${aktif ? 'font-medium' : ''}`}>{t.label}</span>
               </button>
             </Fragment>
           )
@@ -841,7 +876,7 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
                   )}
                   <div data-skala="" className="relative bg-white rounded-xl shadow-md overflow-hidden will-change-transform">
                     <div className={g === fokus ? '' : 'pointer-events-none'}>
-                      <IsiKartu trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} ringkas={!(buka.kunci === kunciDaftar && g === buka.g)} />
+                      <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} ringkas={!(buka.kunci === kunciDaftar && g === buka.g)} />
                     </div>
                     <div data-redup="" className="absolute inset-0 bg-slate-700 pointer-events-none" style={GAYA_AWAL_REDUP_SLOT} />
                   </div>
@@ -878,6 +913,53 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
       </div>
       </div>
       </div>
+    </div>
+  )
+}
+
+// Desktop: isi kartu minimalis — nama, unit, keluhan, lalu pekerjaan & uangnya.
+// Yang sama di hampir semua kartu (alamat, "Masih Proses", belum diambil) tidak
+// ditulis; lengkapnya ada di rincian. Status hanya muncul kalau berbeda dari
+// kategori yang sedang dibuka (mis. Diterima, Klaim Garansi).
+function IsiKartuDesktop({ trx, ringkasan, kategori }) {
+  const garansi = ['Selesai', 'Batal'].includes(trx.status) && trx.garansiHinggaTanggal
+    ? sisaHariGaransi(trx.garansiHinggaTanggal) : null
+  const hari = garansi === null ? hariSejakMasuk(trx.tanggalMasuk) : null
+  const pekerjaan = ringkasan?.pekerjaan || []
+  const totalBiaya = Number(ringkasan?.totalBiaya) || 0
+  const { totalBayar, sisaBayar, biayaAkhir } = hitungPembayaran(migrasiPembayaran(trx), totalBiaya)
+  const statusLain = garansi === null && trx.status !== kategori && judulKelompokHp(trx.status) === 'Masih Proses' ? trx.status : null
+  return (
+    <div className="flex-1 px-5 py-4 flex flex-col">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-[15px] font-semibold text-gray-900">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
+        {garansi !== null ? (
+          <span className={`shrink-0 text-xs ${garansi <= 3 ? 'font-medium text-amber-600' : 'text-gray-400'}`}>
+            {garansi <= 0 ? 'Habis hari ini' : `${garansi} hari lagi`}
+          </span>
+        ) : hari !== null && (
+          <span title={formatLamaHari(hari)}
+            className={`shrink-0 text-xs ${hari >= 7 ? 'font-medium text-red-600' : hari >= 3 ? 'font-medium text-amber-600' : 'text-gray-400'}`}>
+            {formatLamaHariSingkat(hari)}
+          </span>
+        )}
+      </div>
+      <div className="mt-0.5 text-[13px] text-gray-700 truncate">
+        {trx.merk || '-'}
+        {statusLain && <span className="text-blue-600"> · {statusLain}</span>}
+      </div>
+      {trx.kerusakan && <div className="mt-1.5 text-[13px] leading-snug text-gray-500 line-clamp-2">{trx.kerusakan}</div>}
+      {ringkasan && (pekerjaan.length > 0 || totalBayar > 0) && (
+        <div className="mt-auto pt-3 flex items-baseline justify-between gap-3 text-[13px]">
+          <span className="min-w-0 truncate text-gray-500">{pekerjaan.map((p) => p.subKategori || p.kategori || 'Pekerjaan').join(', ')}</span>
+          <span className="shrink-0 text-gray-500">
+            {totalBayar > 0 && (totalBiaya > 0 && sisaBayar <= 0
+              ? <span className="text-green-600">Lunas </span>
+              : <>DP {formatRp(totalBayar)}{totalBiaya > 0 ? ' dari ' : ''}</>)}
+            {totalBiaya > 0 && <span className="font-semibold text-gray-900">{formatRp(biayaAkhir)}</span>}
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -1030,7 +1112,7 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi,
             ✕
           </button>
         </div>
-        <IsiRincian trx={trx} ringkasan={ringkasan} onEditBagian={onEditBagian} />
+        <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditBagian={onEditBagian} />
         <div className="md:flex md:items-center md:gap-2 md:px-6 md:py-3 md:border-t md:border-gray-200">
         {onKlaimGaransi && (
           <div className="px-4 pb-4 md:p-0">
@@ -1799,11 +1881,12 @@ export default function Transaksi() {
   // urutan desktop), Pending User, dan Pending Mitra.
   const kelompokAktifHp = filterStatus === 'Aktif'
     ? [
-        { label: 'Proses', judul: 'Masih Proses', isi: urutTerbaruDibuat([...kelompokAktif[0], ...kelompokAktif[1]]) },
-        { label: 'User', judul: 'Pending User', isi: urutTerbaruDibuat(kelompokAktif[2].filter((t) => t.status === 'Pending (User)')) },
-        { label: 'Mitra', judul: 'Pending Mitra', isi: urutTerbaruDibuat(kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)')) },
+        { ikon: '🔧', label: 'Proses', judul: 'Masih Proses', isi: urutTerbaruDibuat([...kelompokAktif[0], ...kelompokAktif[1]]) },
+        { ikon: '👤', label: 'Pending', judul: 'Pending User', isi: urutTerbaruDibuat(kelompokAktif[2].filter((t) => t.status === 'Pending (User)')) },
+        { ikon: '🤝', label: 'Pending', judul: 'Pending Mitra', isi: urutTerbaruDibuat(kelompokAktif[2].filter((t) => t.status === 'Pending (Mitra)')) },
         ...STATUS_BLM_DIAMBIL.map((st) => ({
-          label: st === 'Selesai (Blm Diambil)' ? 'Selesai' : 'Batal',
+          ikon: st === 'Selesai (Blm Diambil)' ? '✅' : '❌',
+          label: 'Blm diambil',
           judul: labelFilterHp(st),
           isi: urutTerbaruDibuat(daftarTransaksi.filter((t) => t.status === st && cocokDasar(t))),
         })),
@@ -1815,8 +1898,8 @@ export default function Transaksi() {
     .filter((t) => t.garansiHinggaTanggal >= tanggalWIB() && cocokDasar(t))
     .sort((a, b) => (a.garansiHinggaTanggal || '').localeCompare(b.garansiHinggaTanggal || ''))
   const tombolDiambilHp = [
-    { label: 'Garansi Berjalan', judul: 'Garansi berjalan', jumlah: daftarDiambil ? daftarDiambilHp.length : null },
-    { label: 'Garansi Habis', judul: 'Garansi habis', jumlah: null },
+    { ikon: '🛡️', label: 'Garansi Berjalan', judul: 'Garansi berjalan', jumlah: daftarDiambil ? daftarDiambilHp.length : null },
+    { ikon: '⌛', label: 'Garansi Habis', judul: 'Garansi habis', jumlah: null },
   ]
   const modeArsipHabis = kelompokGaransiHp === 6
   const hasilArsip = (hasilCariArsip || [])
@@ -2249,7 +2332,7 @@ export default function Transaksi() {
                 {!modeDiambil && ringkasanPekerjaan[trx.id]?.adaRejected && (
                   <div className="px-5 pt-3 -mb-2 text-xs font-medium text-red-600">Ada TF yang ditolak</div>
                 )}
-                <IsiKartu trx={trx} ringkasan={modeDiambil ? null : ringkasanPekerjaan[trx.id]} />
+                <IsiKartuDesktop trx={trx} ringkasan={modeDiambil ? null : ringkasanPekerjaan[trx.id]} kategori={judulDipilih} />
               </div>
             ))}
           </div>
