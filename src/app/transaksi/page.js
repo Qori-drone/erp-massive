@@ -7,7 +7,7 @@ import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { nomorWA, adaNomorHp, rapikanNoHp } from '@/lib/nomorWA'
 import PilihKelengkapan from '@/components/PilihKelengkapan'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
-import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot } from '@/lib/aksiTransaksiHot'
+import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot, hitungPembayaran, migrasiPembayaran } from '@/lib/aksiTransaksiHot'
 import { hitungGaransiHinggaTanggal, sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import { db } from '@/lib/firebase'
@@ -247,7 +247,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
   // ---------- RINGKASAN (kartu tertutup) ----------
   if (!isExpand) {
     return (
-      <div className="px-4 py-3 flex flex-col gap-2 md:flex-1">
+      <div className="px-4 py-3 flex flex-col gap-2">
         {/* Pemilik (nama) + Transaksi (lama sejak masuk, di pojok kanan) */}
         <div>
           <div className="flex items-center justify-between gap-2">
@@ -278,10 +278,10 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
             yang tidak sedang fokus. Animasi buka/tutupnya diatur SlotHp lewat
             style.height. -mt-2 menetralkan gap flex saat terlipat. */}
         <div data-lipat="" aria-hidden={ringkas || undefined}
-          className={`-mt-2 overflow-hidden ${ringkas ? 'h-0' : 'md:flex-1 md:flex md:flex-col'}`}>
-        <div className="md:flex-1 md:flex md:flex-col">
+          className={`-mt-2 overflow-hidden ${ringkas ? 'h-0' : ''}`}>
+        <div>
         {/* Pekerjaan (kelengkapan tidak ditampilkan di kartu — ada di rincian) */}
-        <div className="mt-2 border-t border-gray-200 pt-2 md:pb-2 text-xs flex flex-col gap-0.5">
+        <div className="mt-2 border-t border-gray-200 pt-2 text-xs flex flex-col gap-0.5">
           {!ringkasan ? (
             <span className="text-gray-400">Memuat pekerjaan…</span>
           ) : pekerjaan.length === 0 ? (
@@ -308,7 +308,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
           )}
         </div>
         {/* Payment + Pengambilan */}
-        <div className="mt-2 md:mt-auto border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
+        <div className="mt-2 border-t border-gray-200 pt-2 flex justify-between items-center gap-2 text-xs">
           <span className="text-gray-600">💰 Dibayar {totalBayar > 0
             ? <b className="text-gray-900">{formatRp(totalBayar)}</b>
             : <span className="text-gray-400">–</span>}</span>
@@ -914,6 +914,53 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
   )
 }
 
+// Desktop: isi kartu minimalis — nama, unit, keluhan, lalu pekerjaan & uangnya.
+// Yang sama di hampir semua kartu (alamat, "Masih Proses", belum diambil) tidak
+// ditulis; lengkapnya ada di rincian. Status hanya muncul kalau berbeda dari
+// kategori yang sedang dibuka (mis. Diterima, Klaim Garansi).
+function IsiKartuDesktop({ trx, ringkasan, kategori }) {
+  const garansi = ['Selesai', 'Batal'].includes(trx.status) && trx.garansiHinggaTanggal
+    ? sisaHariGaransi(trx.garansiHinggaTanggal) : null
+  const hari = garansi === null ? hariSejakMasuk(trx.tanggalMasuk) : null
+  const pekerjaan = ringkasan?.pekerjaan || []
+  const totalBiaya = Number(ringkasan?.totalBiaya) || 0
+  const { totalBayar, sisaBayar, biayaAkhir } = hitungPembayaran(migrasiPembayaran(trx), totalBiaya)
+  const statusLain = garansi === null && trx.status !== kategori && judulKelompokHp(trx.status) === 'Masih Proses' ? trx.status : null
+  return (
+    <div className="flex-1 px-5 py-4 flex flex-col">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-[15px] font-semibold text-gray-900">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</span>
+        {garansi !== null ? (
+          <span className={`shrink-0 text-xs ${garansi <= 3 ? 'font-medium text-amber-600' : 'text-gray-400'}`}>
+            {garansi <= 0 ? 'Habis hari ini' : `${garansi} hari lagi`}
+          </span>
+        ) : hari !== null && (
+          <span title={formatLamaHari(hari)}
+            className={`shrink-0 text-xs ${hari >= 7 ? 'font-medium text-red-600' : hari >= 3 ? 'font-medium text-amber-600' : 'text-gray-400'}`}>
+            {formatLamaHariSingkat(hari)}
+          </span>
+        )}
+      </div>
+      <div className="mt-0.5 text-[13px] text-gray-700 truncate">
+        {trx.merk || '-'}
+        {statusLain && <span className="text-blue-600"> · {statusLain}</span>}
+      </div>
+      {trx.kerusakan && <div className="mt-1.5 text-[13px] leading-snug text-gray-500 line-clamp-2">{trx.kerusakan}</div>}
+      {ringkasan && (pekerjaan.length > 0 || totalBayar > 0) && (
+        <div className="mt-auto pt-3 flex items-baseline justify-between gap-3 text-[13px]">
+          <span className="min-w-0 truncate text-gray-500">{pekerjaan.map((p) => p.subKategori || p.kategori || 'Pekerjaan').join(', ')}</span>
+          <span className="shrink-0 text-gray-500">
+            {totalBayar > 0 && (totalBiaya > 0 && sisaBayar <= 0
+              ? <span className="text-green-600">Lunas </span>
+              : <>DP {formatRp(totalBayar)}{totalBiaya > 0 ? ' dari ' : ''}</>)}
+            {totalBiaya > 0 && <span className="font-semibold text-gray-900">{formatRp(biayaAkhir)}</span>}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // Desktop: dua tampilan bersebelahan seperti di HP — kartu lengkap dan ringkas
 // (tombol merk). Geser ke kiri -> ringkas, ke kanan -> kartu. Bisa dengan
 // menyeret mouse, usap dua jari di touchpad, layar sentuh, atau tombol ← →.
@@ -1001,7 +1048,7 @@ function GeserDesktop({ ringkas, onRingkas, terkunci, kartu, merk }) {
   // Sisi yang tidak tampil bertinggi 0 supaya panjang halaman mengikuti sisi
   // yang sedang dilihat.
   return (
-    <div ref={refWadah} data-geser-desktop="" className="-mx-6 overflow-hidden touch-pan-y select-none min-h-[calc(var(--layar)-200px)]"
+    <div ref={refWadah} data-geser-desktop="" className="-mx-6 overflow-hidden touch-pan-y select-none min-h-[calc(var(--layar)-160px)]"
       onPointerDown={mulai} onPointerMove={geser} onPointerUp={selesai} onPointerCancel={selesai}
       onDragStart={(e) => e.preventDefault()}
       onClickCapture={(e) => { if (refBaruGeser.current) { refBaruGeser.current = false; e.preventDefault(); e.stopPropagation() } }}>
@@ -1016,12 +1063,12 @@ function GeserDesktop({ ringkas, onRingkas, terkunci, kartu, merk }) {
 // Desktop: pilihan tampilan Kartu / Merk di ujung kanan baris kategori.
 function PilihTampilanDesktop({ ringkas, onRingkas }) {
   return (
-    <div role="group" aria-label="Tampilan" title="Bisa juga geser kiri / kanan" className="shrink-0 flex p-0.5 rounded-lg bg-gray-200/70">
-      {[[false, 'Kartu'], [true, 'Merk']].map(([nilai, label]) => (
-        <button key={label} type="button" onClick={() => onRingkas(nilai)} aria-pressed={ringkas === nilai}
-          className={`h-8 px-3 rounded-md text-[13px] transition-colors ${
-            ringkas === nilai ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
-          {label}
+    <div role="group" aria-label="Tampilan" className="shrink-0 flex">
+      {[[false, 'Kartu', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'], [true, 'Merk', 'M4 6h16M4 12h16M4 18h16']].map(([nilai, label, ikon]) => (
+        <button key={label} type="button" onClick={() => onRingkas(nilai)} aria-pressed={ringkas === nilai} aria-label={label}
+          title={`Tampilan ${label.toLowerCase()} (bisa juga geser kiri / kanan)`}
+          className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors ${ringkas === nilai ? 'text-blue-600' : 'text-gray-400 hover:text-gray-700'}`}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]" aria-hidden="true"><path d={ikon} /></svg>
         </button>
       ))}
     </div>
@@ -1156,15 +1203,10 @@ function TabKelompokDesktop({ tombol, pilih, onPilih, jumlahUtama }) {
           <Fragment key={i}>
             {i === jumlahUtama && <div aria-hidden="true" className="w-px h-5 mx-1 bg-gray-300" />}
             <button type="button" disabled={t.jumlah === 0} onClick={() => onPilih(i)} aria-pressed={aktif}
-              className={`h-9 px-2.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap text-[13px] border transition-colors disabled:opacity-40 ${
-                aktif ? 'bg-white border-white shadow-sm font-semibold text-gray-900'
-                  : 'border-transparent text-gray-500 enabled:hover:bg-white/70 enabled:hover:text-gray-700'}`}>
-              <span aria-hidden="true">{t.ikon}</span>
+              className={`h-9 px-3 rounded-lg flex items-center gap-1.5 whitespace-nowrap text-[13px] transition-colors disabled:opacity-40 ${
+                aktif ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500 enabled:hover:text-gray-900'}`}>
               {t.judul}
-              {t.jumlah != null && (
-                <span className={`min-w-5 px-1.5 py-0.5 rounded-full text-[11px] leading-none text-center font-semibold ${
-                  aktif ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-500'}`}>{t.jumlah}</span>
-              )}
+              {t.jumlah != null && <span className={aktif ? 'text-blue-600' : 'text-gray-400'}>{t.jumlah}</span>}
             </button>
           </Fragment>
         )
@@ -2172,30 +2214,28 @@ export default function Transaksi() {
       )}
 
 
-      {/* Desktop: judul, toko, tombol tambah, lalu tombol kategori yang
-          sama dengan HP. Tetap menempel di atas saat kartu digulir. */}
-      <div className="max-md:hidden sticky top-[52px] z-20 -mx-6 px-6 pt-4 pb-3 bg-[#f1f5f9] flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="shrink-0 mr-auto text-xl font-bold tracking-tight">Transaksi Service</h1>
+      {/* Desktop: satu baris — kategori di kiri; tampilan, toko, dan tombol tambah
+          di kanan. Tetap menempel di atas saat kartu digulir. */}
+      <div className="max-md:hidden sticky top-[52px] z-20 -mx-6 px-6 py-4 bg-[#f1f5f9] flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="sr-only">Transaksi Service</h1>
+        {tombolAktifHp && (
+          <TabKelompokDesktop tombol={[...tombolAktifHp, ...tombolDiambilHp]} pilih={kelompokGaransiHp ?? pilihAktifHp}
+            onPilih={setKelompokHp} jumlahUtama={tombolAktifHp.length} />
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {!modeArsipHabis && <PilihTampilanDesktop ringkas={ringkasDesktop} onRingkas={setRingkasDesktop} />}
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)} aria-label="Filter toko"
-              className="h-10 shrink-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-400">
+              className="h-9 rounded-lg bg-transparent px-2 text-[13px] text-gray-600 outline-none hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-400">
               <option value="Semua">Semua Toko</option>
               {daftarToko.map((t) => <option key={t.id} value={t.kode}>Toko {t.kode}</option>)}
             </select>
           )}
           <button type="button" onClick={() => setShowForm(true)}
-            className="h-10 shrink-0 px-4 rounded-lg bg-[#2563eb] text-white text-sm font-semibold hover:bg-blue-700">
+            className="h-9 px-3.5 rounded-lg bg-[#2563eb] text-white text-[13px] font-semibold hover:bg-blue-700">
             + Transaksi Baru
           </button>
         </div>
-        {tombolAktifHp && (
-          <div className="flex items-start justify-between gap-3">
-            <TabKelompokDesktop tombol={[...tombolAktifHp, ...tombolDiambilHp]} pilih={kelompokGaransiHp ?? pilihAktifHp}
-              onPilih={setKelompokHp} jumlahUtama={tombolAktifHp.length} />
-            {!modeArsipHabis && <PilihTampilanDesktop ringkas={ringkasDesktop} onRingkas={setRingkasDesktop} />}
-          </div>
-        )}
       </div>
 
       {/* HP: kartu model mesin slot + pop up rincian */}
@@ -2287,9 +2327,9 @@ export default function Transaksi() {
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaRincian(trx) } }}
                 className="flex flex-col bg-white rounded-xl shadow-sm cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-500">
                 {!modeDiambil && ringkasanPekerjaan[trx.id]?.adaRejected && (
-                  <div className="px-4 pt-2 -mb-1 text-xs font-medium text-red-600">⚠ Ada TF yang ditolak</div>
+                  <div className="px-5 pt-3 -mb-2 text-xs font-medium text-red-600">Ada TF yang ditolak</div>
                 )}
-                <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} ringkas={modeDiambil} />
+                <IsiKartuDesktop trx={trx} ringkasan={modeDiambil ? null : ringkasanPekerjaan[trx.id]} kategori={judulDipilih} />
               </div>
             ))}
           </div>
