@@ -43,6 +43,8 @@ const labelWaktu = (iso) => waktuWIB(new Date(iso), { day: 'numeric', month: 'sh
 const ribuan = (v) => (v === '' || v === undefined ? '' : angka(v).toLocaleString('id-ID'))
 const kelasInput = 'w-full min-w-0 h-9 bg-transparent border-b border-gray-200 text-[15px]! text-gray-900 tabular-nums outline-none focus:border-blue-600 placeholder:text-gray-300'
 
+const teksTempo = (t) => (/^\d{1,2}$/.test(t) ? `tgl ${t}` : t)
+
 // Rincian satu catatan: cash, rekening, deposito, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
 function EmpatJumlah({ r, className = '' }) {
   const isi = [
@@ -75,72 +77,67 @@ function NilaiSelisih({ h }) {
     </span>
   )
 }
-function Perhitungan({ h }) {
-  if (!h) return <p className="mb-2 text-[13px] text-gray-500">{h === null ? 'Catatan awal, jadi patokan untuk selisih berikutnya.' : 'Menghitung…'}</p>
-  const baris = [
-    ['Uang di catatan sebelumnya', h.sebelum, ''], ['Sumber Uang', h.masuk, '+'], ['Konsumsi (Cash & TF/QRIS)', h.keluar, '−'],
-    h.bayarHutang && ['Bayar hutang', h.bayarHutang, '−'], ['Uang seharusnya', h.seharusnya, '', true], ['Uang tercatat', h.tercatat, '', true],
-    h.hutangLebih && ['Hutang yang belum dicatat', h.hutangLebih, '−'],
-  ].filter(Boolean)
+// Tab dengan jumlah di bawah namanya. Dipakai formulir & rincian catatan.
+// daftar: [kunci, label, nilai, kelasWarna?]; nilai boleh angka atau teks.
+function TabKas({ aktif, onPilih, daftar }) {
   return (
-    <div className="mb-3 px-3 py-2 rounded-lg bg-gray-50 text-[13px]">
-      {baris.map(([label, n, tanda, tebal]) => (
-        <p key={label} className={`py-0.5 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : 'text-gray-600'}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{tanda && n ? tanda : ''}{formatRp(n)}</span></p>
+    <div role="tablist" aria-label="Bagian kas" className="shrink-0 mx-4 mb-3 flex border-b border-gray-100">
+      {daftar.map(([k, label, n, warna]) => (
+        <button key={k} type="button" role="tab" aria-selected={aktif === k} onClick={() => onPilih(k)}
+          className={`flex-1 min-w-0 -mb-px pb-2 border-b-2 text-center ${aktif === k ? 'border-blue-600' : 'border-transparent'}`}>
+          <span className={`block text-[13px] ${aktif === k ? 'font-semibold text-blue-600' : 'text-gray-500'}`}>{label}</span>
+          <span className={`block truncate text-[11px] tabular-nums ${warna || (n ? 'text-gray-500' : 'text-gray-300')}`}>{typeof n === 'number' ? n.toLocaleString('id-ID') : n}</span>
+        </button>
       ))}
-      <p className="mt-1 pt-1.5 border-t border-gray-200 text-right text-sm"><NilaiSelisih h={h} /></p>
     </div>
   )
 }
 
-// Isi satu catatan, dikelompokkan: judul + jumlah, lalu barisnya yang rapat.
-function Kelompok({ judul, jumlah, merah, children }) {
+// Rincian satu catatan tersimpan: tab Selisih, Cash, Rekening, Deposito, Hutang.
+function BarisRincian({ label, nilai, kecil, tebal }) {
   return (
-    <section aria-label={`Rincian ${judul}`} className="py-2.5 border-t border-gray-100">
-      <p className="flex justify-between gap-3 text-sm font-semibold text-gray-900"><span>{judul}</span><span className={`tabular-nums ${merah ? 'text-red-600' : ''}`}>{formatRp(jumlah)}</span></p>
-      {children}
-    </section>
+    <div className="py-2 border-b border-gray-100 last:border-0 text-sm">
+      <p className={`flex justify-between gap-3 ${tebal ? 'font-semibold text-gray-900' : 'text-gray-600'}`}><span className="min-w-0">{label}</span><span className={`shrink-0 tabular-nums ${tebal ? '' : 'text-gray-900'}`}>{nilai}</span></p>
+      {kecil && <p className="mt-0.5 text-xs text-gray-400 tabular-nums">{kecil}</p>}
+    </div>
   )
 }
-const BarisRincian = ({ label, nilai, kecil }) => (
-  <div className="mt-1 text-[13px] leading-5">
-    <p className="flex justify-between gap-3 tabular-nums text-gray-600"><span className="min-w-0 truncate">{label}</span><span className="shrink-0">{nilai}</span></p>
-    {kecil && <p className="text-[11px] leading-4 text-gray-400 tabular-nums">{kecil}</p>}
-  </div>
-)
-function RincianKas({ r }) {
-  const angkaTeks = (n) => n.toLocaleString('id-ID')
-  const pecahan = PECAHAN.flatMap((p) => p.nilai.map((n) => ({ koin: p.bentuk === 'Koin', n, q: r.pecahan?.[kunci(p.bentuk, n)] || 0 }))).filter((x) => x.q)
-  const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined)
+function LembarRincian({ r, h, onTutup, bawah }) {
+  const [tab, setTab] = useState('selisih')
+  const teks = (n) => n.toLocaleString('id-ID')
+  const cash = r.totalTunai ?? hitung(r.pecahan || {})
+  const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined).map((n) => [n, r.rekening[n]])
+  const jumlahRekening = rekening.reduce((s, [, v]) => s + v, 0)
   const deposito = JENIS_DEPOSITO.flatMap((j) => Object.entries(r.deposito?.[j.jenis] || {}).map(([n, v]) => [j.jenis === 'toko' ? `Toko ${n}` : n, v]))
-  const hutang = KREDIT.filter((n) => r.kredit?.[n]).map((n) => [n, r.kredit[n]])
+  const jumlahDepo = jumlahDeposito(r.deposito)
+  const hutang = r.totalTerpakai ?? 0
+  const n = h?.selisih
+  const baris = {
+    selisih: h ? [
+      ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
+      h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], ['Uang seharusnya', teks(h.seharusnya), '', true], ['Uang tercatat', teks(h.tercatat), '', true],
+      h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
+    ].filter(Boolean) : [['Total uang', teks(cash + jumlahRekening + jumlahDepo)], ['Hutang', teks(hutang)], ['Uang dikurangi hutang', teks(cash + jumlahRekening + jumlahDepo - hutang), '', true]],
+    tunai: PECAHAN.flatMap((p) => p.nilai.map((x) => [p.bentuk, x, r.pecahan?.[kunci(p.bentuk, x)] || 0])).filter((x) => x[2])
+      .map(([b, x, q]) => [`${teks(x)}${b === 'Koin' && x === 1000 ? ' koin' : ''} × ${q}`, teks(x * q)]),
+    rekening: rekening.map(([a, v]) => [a, teks(v)]),
+    deposito: deposito.map(([a, v]) => [a, teks(v)]),
+    hutang: KREDIT.filter((a) => r.kredit?.[a]).map((a) => {
+      const k = r.kredit[a]
+      return [a, k.terpakai === undefined ? 'belum diisi' : k.terpakai === 0 ? <span className="text-gray-400">tidak digunakan</span> : teks(k.terpakai),
+        [k.sisaLimit !== undefined ? `Sisa limit ${teks(k.sisaLimit)}` : k.limit !== undefined && `Limit ${teks(k.limit)}`, k.jatuhTempo && `Jatuh tempo ${teksTempo(k.jatuhTempo)}`].filter(Boolean).join(' · ')]
+    }),
+  }[tab]
   return (
-    <>
-      <Kelompok judul="Cash" jumlah={r.totalTunai ?? hitung(r.pecahan || {})}>
-        {pecahan.length > 0 && (
-          <p className="mt-1 grid grid-cols-3 gap-x-2 gap-y-0.5 text-[13px] leading-5 tabular-nums text-gray-600">
-            {pecahan.map((x) => <span key={`${x.koin}${x.n}`} className="whitespace-nowrap">{angkaTeks(x.n)}{x.koin && x.n === 1000 ? ' koin' : ''} <span className="text-gray-400">×</span> {x.q}</span>)}
-          </p>
-        )}
-      </Kelompok>
-      {rekening.length > 0 && (
-        <Kelompok judul="Rekening" jumlah={rekening.reduce((s, n) => s + r.rekening[n], 0)}>
-          {rekening.map((n) => <BarisRincian key={n} label={n} nilai={angkaTeks(r.rekening[n])} />)}
-        </Kelompok>
-      )}
-      {deposito.length > 0 && (
-        <Kelompok judul="Deposito" jumlah={jumlahDeposito(r.deposito)}>
-          {deposito.map(([n, v], i) => <BarisRincian key={i} label={n} nilai={angkaTeks(v)} />)}
-        </Kelompok>
-      )}
-      {hutang.length > 0 && (
-        <Kelompok judul="Hutang" jumlah={r.totalTerpakai ?? 0} merah={r.totalTerpakai > 0}>
-          {hutang.map(([n, k]) => (
-            <BarisRincian key={n} label={n} nilai={k.terpakai === undefined ? 'belum diisi' : k.terpakai === 0 ? <span className="text-gray-400">tidak digunakan</span> : angkaTeks(k.terpakai)}
-              kecil={[k.sisaLimit !== undefined ? `Sisa limit ${angkaTeks(k.sisaLimit)}` : k.limit !== undefined && `Limit ${angkaTeks(k.limit)}`, k.jatuhTempo && `Jatuh tempo ${k.jatuhTempo}`].filter(Boolean).join(' · ')} />
-          ))}
-        </Kelompok>
-      )}
-    </>
+    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[31.5rem]" bawah={bawah}
+      atas={<TabKas aktif={tab} onPilih={setTab} daftar={[
+        ['selisih', 'Selisih', h === undefined ? '…' : h === null ? 'awal' : `${n < 0 ? '−' : n > 0 ? '+' : ''}${teks(Math.abs(n))}`, !h ? 'text-gray-400' : n === 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-amber-700'],
+        ['tunai', 'Cash', cash], ['rekening', 'Rekening', jumlahRekening], ['deposito', 'Deposito', jumlahDepo], ['hutang', 'Hutang', hutang, hutang ? 'text-red-600' : ''],
+      ]} />}>
+      {baris.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Tidak ada isinya.</p>
+        : baris.map(([label, nilai, kecil, tebal], i) => <BarisRincian key={i} label={label} nilai={nilai} kecil={kecil} tebal={tebal} />)}
+      {tab === 'selisih' && h === null && <p className="mt-3 text-[13px] text-gray-400">Catatan awal, jadi patokan. Selisih muncul mulai catatan berikutnya.</p>}
+    </Lembar>
   )
 }
 
@@ -157,8 +154,9 @@ export default function KasTerkiniPage() {
   const [lihat, setLihat] = useState(null)
   const [bagian, setBagian] = useState('tunai') // tab yang sedang dibuka
   const [formulir, setFormulir] = useState(false)
+  const [aturKredit, setAturKredit] = useState('') // hutang yang limit & jatuh temponya sedang diubah
   const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
-  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setDepoDiubah(null); setUbah(null); setBagian('tunai'); setFormulir(false) }
+  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setDepoDiubah(null); setUbah(null); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
   // Menutup formulir baru: isian disimpan sementara. Menutup saat mengubah = batal.
   const tutupFormulir = () => { if (sibuk) return; if (ubah) kosongkan(); else setFormulir(false) }
   useEffect(() => {
@@ -207,7 +205,7 @@ export default function KasTerkiniPage() {
     const sebelumnya = (riwayat || []).find((x) => (!ubah || x.dicatatPada < ubah.dicatatPada) && x.kredit?.[n]?.terpakai !== undefined)?.kredit[n].terpakai
     const diketik = isiKredit(n, 'terpakai')
     const terpakai = diketik === '' && !sebelumnya ? '0' : diketik // nilai yang dipakai & disimpan
-    return { n, limit, terpakai, diketik, jatuhTempo: isiKredit(n, 'jatuhTempo'), sisa: limit !== '' && terpakai !== '' ? angka(limit) - angka(terpakai) : null }
+    return { n, limit, terpakai, diketik, sebelumnya, jatuhTempo: isiKredit(n, 'jatuhTempo'), sisa: limit !== '' && terpakai !== '' ? angka(limit) - angka(terpakai) : null }
   })
   const totalTerpakai = barisKredit.reduce((s, b) => s + angka(b.terpakai), 0)
   const terisi = depoDiubah !== null || [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
@@ -282,15 +280,7 @@ export default function KasTerkiniPage() {
       {formulir && (
         <Lembar judul={ubah ? `Ubah ${labelWaktu(ubah.dicatatPada)}` : 'Catat Kas'} onTutup={tutupFormulir} tinggi="h-[31.5rem]"
           atas={(
-            <div role="tablist" aria-label="Bagian kas" className="shrink-0 mx-4 mb-3 grid grid-cols-4 border-b border-gray-100">
-              {[['tunai', 'Cash', totalTunai], ['rekening', 'Rekening', totalRekening], ['deposito', 'Deposito', totalDeposito], ['hutang', 'Hutang', totalTerpakai]].map(([k, label, n]) => (
-                <button key={k} type="button" role="tab" aria-selected={bagian === k} onClick={() => setBagian(k)}
-                  className={`min-w-0 -mb-px pb-2 border-b-2 text-center ${bagian === k ? 'border-blue-600' : 'border-transparent'}`}>
-                  <span className={`block text-[13px] ${bagian === k ? 'font-semibold text-blue-600' : 'text-gray-500'}`}>{label}</span>
-                  <span className={`block truncate text-[11px] tabular-nums ${n ? 'text-gray-500' : 'text-gray-300'}`}>{n.toLocaleString('id-ID')}</span>
-                </button>
-              ))}
-            </div>
+            <TabKas aktif={bagian} onPilih={setBagian} daftar={[['tunai', 'Cash', totalTunai], ['rekening', 'Rekening', totalRekening], ['deposito', 'Deposito', totalDeposito], ['hutang', 'Hutang', totalTerpakai]]} />
           )}
           bawah={(
             <div className="flex items-center gap-3">
@@ -374,44 +364,48 @@ export default function KasTerkiniPage() {
         </div>
           </>)}
           {bagian === 'hutang' && (<>
-        <div>
-          {barisKredit.map((b) => (
-            <div key={b.n} role="group" aria-label={b.n} className="pb-4 last:pb-0">
-              <p className="mb-1 flex items-baseline justify-between gap-2">
-                <span className="text-sm font-medium text-gray-800">{b.n}</span>
-                <span className="text-xs text-gray-400">Sisa limit <span data-sisa className={`tabular-nums ${b.sisa === null ? '' : b.sisa < 0 ? 'text-sm font-medium text-red-600' : 'text-sm font-medium text-gray-900'}`}>{b.sisa === null ? '-' : b.sisa.toLocaleString('id-ID')}</span></span>
-              </p>
-              <div className="grid grid-cols-3 gap-4">
-                {[['limit', 'Limit'], ['terpakai', 'Terpakai']].map(([k, label]) => (
-                  <label key={k} className="min-w-0">
-                    <span className="block text-xs text-gray-400">{label}</span>
-                    <input inputMode="numeric" aria-label={`${label} ${b.n}`} placeholder="0" value={ribuan(k === 'terpakai' ? b.diketik : b[k])}
-                      onChange={(e) => ubahKredit(b.n, k, e.target.value.replace(/\D/g, '').slice(0, 12))} className={`${kelasInput} text-right`} />
-                  </label>
-                ))}
-                <label className="min-w-0">
-                  <span className="block text-xs text-gray-400">Jatuh tempo</span>
-                  <input aria-label={`Jatuh tempo ${b.n}`} placeholder="tiap tgl 5" value={b.jatuhTempo} maxLength={60}
-                    onChange={(e) => ubahKredit(b.n, 'jatuhTempo', e.target.value)} className={kelasInput} />
-                </label>
+        <p className="mb-1 text-right text-xs text-gray-400">Terpakai</p>
+        {barisKredit.map((b) => {
+          const atur = aturKredit === b.n
+          return (
+            <div key={b.n} role="group" aria-label={b.n} className="mb-4">
+              <div className="flex items-center gap-4">
+                <span className="flex-1 min-w-0 truncate text-sm text-gray-900">{b.n}</span>
+                <span className="w-32 shrink-0"><input inputMode="numeric" aria-label={`Terpakai ${b.n}`} placeholder="0" value={ribuan(b.diketik)}
+                  onChange={(e) => ubahKredit(b.n, 'terpakai', e.target.value.replace(/\D/g, '').slice(0, 12))} className={`${kelasInput} text-right`} /></span>
               </div>
+              <div className="mt-1 flex justify-between gap-3 text-xs">
+                <button type="button" aria-label={`Atur ${b.n}`} aria-expanded={atur} onClick={() => setAturKredit(atur ? '' : b.n)} className="min-w-0 truncate py-0.5 text-left text-blue-600">
+                  {atur ? 'Selesai' : b.limit === '' && !b.jatuhTempo ? 'Isi limit & jatuh tempo' : [b.limit !== '' && `Limit ${ribuan(b.limit)}`, b.jatuhTempo.trim() && teksTempo(b.jatuhTempo.trim())].filter(Boolean).join(' · ')}
+                </button>
+                {b.sisa !== null ? <span className={`shrink-0 py-0.5 tabular-nums ${b.sisa < 0 ? 'text-red-600' : 'text-gray-400'}`}>Sisa <span data-sisa>{b.sisa.toLocaleString('id-ID')}</span></span>
+                  : b.diketik === '' && b.sebelumnya > 0 && <span className="shrink-0 py-0.5 tabular-nums text-gray-400">Sebelumnya {ribuan(b.sebelumnya)}</span>}
+              </div>
+              {atur && (
+                <div className="mt-2 grid grid-cols-2 gap-6">
+                  {[['limit', 'Limit', '0'], ['jatuhTempo', 'Jatuh tempo', 'tgl 5']].map(([k, label, contoh]) => (
+                    <label key={k} className="min-w-0">
+                      <span className="block text-xs text-gray-400">{label}</span>
+                      <input inputMode={k === 'limit' ? 'numeric' : undefined} aria-label={`${label} ${b.n}`} placeholder={contoh} maxLength={60} value={k === 'limit' ? ribuan(b.limit) : b.jatuhTempo}
+                        onChange={(e) => ubahKredit(b.n, k, k === 'limit' ? e.target.value.replace(/\D/g, '').slice(0, 12) : e.target.value)} className={kelasInput} />
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
-        </div>
+          )
+        })}
           </>)}
         </Lembar>
       )}
       {lihat && (
-        <Lembar judul={labelWaktu(lihat.dicatatPada)} onTutup={() => setLihat(null)}
+        <LembarRincian key={lihat.id} r={lihat} h={selisih?.[lihat.id]} onTutup={() => setLihat(null)}
           bawah={(
           <div className="flex gap-2">
             <button type="button" onClick={hapus} className="h-11 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus</button>
             <button type="button" onClick={mulaiUbah} className="flex-1 h-11 rounded-xl text-sm font-semibold text-white bg-blue-600">Ubah</button>
           </div>
-          )}>
-          <Perhitungan h={selisih?.[lihat.id]} />
-          <RincianKas r={lihat} />
-        </Lembar>
+          )} />
       )}
     </div>
   )
