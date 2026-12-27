@@ -14,7 +14,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
 import { tanggalWIB, waktuWIB } from '@/lib/tanggal'
-import { Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
+import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 
 const PECAHAN = [
   { bentuk: 'Kertas', nilai: [100000, 75000, 50000, 20000, 10000, 5000, 2000, 1000] },
@@ -24,7 +24,7 @@ const PECAHAN = [
 const PEMILIK = ['Qori', 'Hanna']
 const BANK = [['BRI', PEMILIK], ['BCA', ['Qori']], ['SeaBank', PEMILIK], ['ShopeePay', PEMILIK], ['DANA', PEMILIK]]
 const REKENING = BANK.flatMap(([b, milik]) => milik.map((o) => `${b} ${o}`))
-const KREDIT = ['Kartu Kredit Honest', 'SPayLater Qori', 'SPayLater Hanna']
+const KREDIT = DAFTAR_HUTANG
 const kunci = (bentuk, n) => `${bentuk.toLowerCase()}_${n}`
 const hitung = (isi) => PECAHAN.reduce((s, p) => s + p.nilai.reduce((t, n) => t + n * angka(isi[kunci(p.bentuk, n)]), 0), 0)
 const labelWaktu = (iso) => waktuWIB(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

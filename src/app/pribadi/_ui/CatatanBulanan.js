@@ -4,7 +4,7 @@
 // dan Sumber Uang; bedanya hanya koleksi, daftar kategori, dan metode bayar.
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
-import { addDoc, collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { Lembar, angka, formatRp, geserBulan, labelBulan, labelTanggal, useKhususOwner } from './umum'
 
@@ -28,7 +28,8 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
   const [sibuk, setSibuk] = useState(false)
   const [info, setInfo] = useState('')
   const ubah = (x) => { setF((p) => ({ ...p, ...x })); setInfo('') }
-  const bisa = angka(f.nominal) > 0 && f.kategori && f.tanggal && !sibuk
+  const pakaiHutang = !!atur.hutang && f.metode === 'Hutang'
+  const bisa = angka(f.nominal) > 0 && f.kategori && f.tanggal && !sibuk && (!pakaiHutang || f.hutang)
 
   const jalankan = async (fn) => {
     setSibuk(true)
@@ -38,8 +39,9 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
     const data = {
       tanggal: f.tanggal, kategori: f.kategori, keterangan: (f.keterangan || '').trim(), nominal: angka(f.nominal),
       ...(atur.metode ? { metode: f.metode } : {}),
+      ...(pakaiHutang ? { hutang: f.hutang } : {}),
     }
-    if (awal.id) await updateDoc(doc(db, atur.koleksi, awal.id), data)
+    if (awal.id) await updateDoc(doc(db, atur.koleksi, awal.id), awal.hutang && !pakaiHutang ? { ...data, hutang: deleteField() } : data)
     else await addDoc(collection(db, atur.koleksi), { ...data, dicatatPada: new Date().toISOString() })
     onTersimpan(data)
     if (!lagi) { onTutup(); return }
@@ -62,7 +64,8 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
         </label>
         <input aria-label="Keterangan" placeholder={atur.contoh} value={f.keterangan || ''} onChange={(e) => ubah({ keterangan: e.target.value })} className={kelasInput} />
         <Pilihan label={atur.labelKategori} daftar={atur.kategori} nilai={f.kategori} onPilih={(kategori) => ubah({ kategori })} />
-        {atur.metode && <Pilihan label="Dibayar pakai" daftar={atur.metode} nilai={f.metode} onPilih={(metode) => ubah({ metode })} />}
+        {atur.metode && <Pilihan label="Dibayar pakai" daftar={atur.metode} nilai={f.metode} onPilih={(metode) => ubah({ metode, ...(metode === 'Hutang' ? { hutang: f.hutang || atur.hutang?.[0] } : {}) })} />}
+        {pakaiHutang && <Pilihan label="Hutang apa" daftar={atur.hutang} nilai={f.hutang} onPilih={(hutang) => ubah({ hutang })} />}
         <label className="flex items-center gap-3">
           <span className="shrink-0 text-[13px] text-gray-500">Tanggal</span>
           <input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} />
@@ -152,7 +155,7 @@ export default function CatatanBulanan({ atur }) {
                       <button type="button" onClick={() => setLembar(b)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
                         <span className="min-w-0">
                           <span className="block truncate text-sm text-gray-900">{b.keterangan || b.kategori}</span>
-                          <span className="block truncate text-xs text-gray-400">{[b.keterangan && b.kategori, b.metode].filter(Boolean).join(' · ')}</span>
+                          <span className="block truncate text-xs text-gray-400">{[b.keterangan && b.kategori, b.hutang ? `Hutang: ${b.hutang}` : b.metode].filter(Boolean).join(' · ')}</span>
                         </span>
                         <span className="shrink-0 text-sm font-medium tabular-nums text-gray-900">{formatRp(b.nominal)}</span>
                       </button>

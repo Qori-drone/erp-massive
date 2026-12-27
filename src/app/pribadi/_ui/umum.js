@@ -10,6 +10,9 @@ import { useAuth } from '@/lib/auth'
 export const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const NAMA_BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+// Dipakai Kas Terkini (bagian Hutang) & Konsumsi (dibayar pakai Hutang). Nama =
+// data di Firestore, jangan diubah tanpa memindahkan datanya.
+export const DAFTAR_HUTANG = ['Kartu Kredit Honest', 'SPayLater Qori', 'SPayLater Hanna']
 export const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 export const angka = (s) => Number(String(s ?? '').replace(/\D/g, '')) || 0
 export const labelBulan = (b) => { const [y, m] = b.split('-').map(Number); return `${NAMA_BULAN_PANJANG[m - 1]} ${y}` }
