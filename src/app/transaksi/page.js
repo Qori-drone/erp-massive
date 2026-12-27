@@ -958,13 +958,6 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi,
             </button>
           </div>
         )}
-        {/* Desktop: halaman lengkap tetap bisa dibuka (Nota Done / Cancel, dsb.). */}
-        {onEditBagian && (
-          <a href={`/transaksi/${trx.id}`}
-            className="hidden md:flex h-10 px-4 items-center rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50">
-            Nota &amp; halaman lengkap
-          </a>
-        )}
         <div className="px-4 pb-3 -mt-1 md:p-0 md:mt-0 md:ml-auto">
           <button type="button" onClick={onHapus} disabled={klaimProses}
             className="w-full h-10 md:px-3 md:hover:bg-red-50 rounded-lg text-[13px] text-red-600 active:bg-red-50 disabled:text-gray-300">
@@ -1247,7 +1240,7 @@ export default function Transaksi() {
   // data satu tahun penuh, bukan cuma satu bulan.
   const [filterBulan, setFilterBulan] = useState(Number(tanggalLokal().slice(5, 7)))
   const [filterTahun, setFilterTahun] = useState(Number(tanggalLokal().slice(0, 4)))
-  const [searchQuery, setSearchQuery] = useState('')
+
   const [waModal, setWaModal] = useState(null)
   const [editingTrxId, setEditingTrxId] = useState(null)
   const karyawanDipilihManual = useRef(false)
@@ -1686,13 +1679,7 @@ export default function Transaksi() {
   // Selesai/Batal arsip): status lain menyusul di belakang dengan urutan
   // aslinya (dari query, tanggalMasuk terbaru dulu). Diurutkan berdasarkan
   // tanggal masuk (paling lama dulu) untuk status yang lagi berjalan.
-  const cocokDasar = (t) => {
-    const cocokToko = filterToko === 'Semua' || t.kodeToko === filterToko
-    const q = searchQuery.toLowerCase()
-    const cocokSearch = !q || [t.namaPelanggan, t.noHp, t.kodeService, t.merk, t.kerusakan]
-      .some((v) => v?.toLowerCase().includes(q))
-    return cocokToko && cocokSearch
-  }
+  const cocokDasar = (t) => filterToko === 'Semua' || t.kodeToko === filterToko
 
   const urutTanggalMasuk = (list) => [...list].sort((a, b) =>
     (a.tanggalMasuk || '').localeCompare(b.tanggalMasuk || ''))
@@ -2069,25 +2056,11 @@ export default function Transaksi() {
       )}
 
 
-      {/* Desktop: judul, cari, toko, tombol tambah, lalu tombol kategori yang
+      {/* Desktop: judul, toko, tombol tambah, lalu tombol kategori yang
           sama dengan HP. Tetap menempel di atas saat kartu digulir. */}
       <div className="max-md:hidden sticky top-[52px] z-20 -mx-6 px-6 pt-4 pb-3 bg-[#f1f5f9] flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="shrink-0 mr-auto text-xl font-bold tracking-tight">Transaksi Service</h1>
-          {!modeArsipHabis && (
-            <label className="flex items-center gap-2 h-10 flex-1 min-w-56 max-w-md pl-3 pr-1 bg-white rounded-lg border border-gray-200 focus-within:border-blue-400">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4 shrink-0 text-gray-400" aria-hidden="true">
-                <circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" />
-              </svg>
-              <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama, no HP, kode, merk, kerusakan" aria-label="Cari transaksi"
-                className="flex-1 min-w-0 text-sm outline-none bg-transparent placeholder:text-gray-400" />
-              {searchQuery && (
-                <button type="button" onClick={() => setSearchQuery('')} aria-label="Hapus pencarian"
-                  className="w-8 h-8 shrink-0 rounded-md text-gray-400 hover:bg-gray-100">✕</button>
-              )}
-            </label>
-          )}
           {!isRoleToko && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)} aria-label="Filter toko"
               className="h-10 shrink-0 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-400">
@@ -2181,7 +2154,7 @@ export default function Transaksi() {
         onBukaRincian={bukaRincian} />
       ) : kartuDesktop.length === 0 ? (
         <p className="py-16 text-center text-sm text-gray-400">
-          {modeDiambil && daftarDiambil === null ? 'Memuat…' : searchQuery ? `Tidak ada transaksi yang cocok dengan “${searchQuery}”.` : 'Belum ada transaksi.'}
+          {modeDiambil && daftarDiambil === null ? 'Memuat…' : 'Belum ada transaksi.'}
         </p>
       ) : (
         // Desktop: kartu yang sama dengan HP, disusun berkolom mengikuti lebar layar.
