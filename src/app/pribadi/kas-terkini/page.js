@@ -46,6 +46,25 @@ function Bagian({ judul, nilai, buka, onAlih, children }) {
   )
 }
 
+// Rincian satu catatan: cash, rekening, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
+function TigaJumlah({ r, className = '' }) {
+  const isi = [
+    ['Cash', r.totalTunai ?? hitung(r.pecahan || {})],
+    ['Rekening', r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + n, 0)],
+    ['Hutang', r.totalTerpakai ?? 0],
+  ]
+  return (
+    <span className={`grid grid-cols-3 gap-2 text-xs ${className}`}>
+      {isi.map(([label, n]) => (
+        <span key={label} className="min-w-0">
+          <span className="block text-gray-400">{label}</span>
+          <span className={`block truncate tabular-nums ${label === 'Hutang' && n ? 'text-red-600' : 'text-gray-700'}`}>{n.toLocaleString('id-ID')}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export default function KasTerkiniPage() {
   const owner = useKhususOwner()
   const [isi, setIsi] = useState({})
@@ -128,7 +147,7 @@ export default function KasTerkiniPage() {
           <button type="button" onClick={kosongkan} disabled={sibuk} className="shrink-0 h-9 px-3 rounded-lg font-medium active:bg-amber-100">Batal</button>
         </div>
       )}
-      <Bagian judul="Tunai" nilai={totalTunai} buka={bagian === 'tunai'} onAlih={() => alih('tunai')}>
+      <Bagian judul="Cash" nilai={totalTunai} buka={bagian === 'tunai'} onAlih={() => alih('tunai')}>
         {PECAHAN.map((p) => (
           <div key={p.bentuk} role="group" aria-label={p.bentuk} className="mt-1 first:mt-0">
             <p className="mb-1.5 text-xs text-gray-400">{p.bentuk}</p>
@@ -172,7 +191,7 @@ export default function KasTerkiniPage() {
         </div>
       </Bagian>
 
-      <Bagian judul="Kredit terpakai" nilai={totalTerpakai} buka={bagian === 'kredit'} onAlih={() => alih('kredit')}>
+      <Bagian judul="Hutang" nilai={totalTerpakai} buka={bagian === 'kredit'} onAlih={() => alih('kredit')}>
         <div className="divide-y divide-gray-100">
           {barisKredit.map((b) => (
             <div key={b.n} role="group" aria-label={b.n} className="py-3 first:pt-0 last:pb-0">
@@ -206,9 +225,12 @@ export default function KasTerkiniPage() {
             <ul aria-label="Catatan tersimpan" className="mb-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
               {riwayat.map((r) => (
                 <li key={r.id}>
-                  <button type="button" onClick={() => setLihat(r)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left text-sm active:bg-gray-50">
-                    <span className="text-gray-600">{labelWaktu(r.dicatatPada)}</span>
-                    <span className="font-medium tabular-nums text-gray-900">{formatRp(r.total)}</span>
+                  <button type="button" onClick={() => setLihat(r)} className="block w-full px-3.5 py-2.5 text-left text-sm active:bg-gray-50">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="text-gray-600">{labelWaktu(r.dicatatPada)}</span>
+                      <span className="font-semibold tabular-nums text-gray-900">{formatRp(r.total)}</span>
+                    </span>
+                    <TigaJumlah r={r} className="mt-1.5" />
                   </button>
                 </li>
               ))}
@@ -226,6 +248,7 @@ export default function KasTerkiniPage() {
       {lihat && (
         <Lembar judul={formatRp(lihat.total)} onTutup={() => setLihat(null)}>
           <p className="-mt-2 mb-2 text-[13px] text-gray-500">{labelWaktu(lihat.dicatatPada)}</p>
+          <TigaJumlah r={lihat} className="mb-2 px-3 py-2 rounded-lg bg-gray-50" />
           {PECAHAN.flatMap((p) => p.nilai.map((n) => [p.bentuk, n, lihat.pecahan?.[kunci(p.bentuk, n)] || 0])).filter((x) => x[2]).map(([b, n, q]) => (
             <p key={b + n} className="py-1.5 flex justify-between text-sm tabular-nums">
               <span className="text-gray-600">{b} {n.toLocaleString('id-ID')} × {q}</span><span className="text-gray-900">{formatRp(n * q)}</span>
