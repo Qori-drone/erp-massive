@@ -35,17 +35,21 @@ export function useKhususOwner() {
   return owner
 }
 
-export function Lembar({ judul, onTutup, children }) {
+// atas / bawah: bagian yang diam (mis. tab, tombol). tinggi: kelas tinggi tetap,
+// supaya popup tidak naik turun saat isinya berganti.
+export function Lembar({ judul, onTutup, atas, bawah, tinggi = '', children }) {
   return (
     <div className="fixed inset-0 z-[80] bg-black/50 flex items-end md:items-center md:justify-center" onClick={onTutup}>
       <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-white rounded-t-3xl md:rounded-2xl shadow-2xl">
+        className={`${tinggi} w-full md:max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-white rounded-t-3xl md:rounded-2xl shadow-2xl`}>
         <div className="shrink-0 px-4 pt-4 pb-3 flex items-center gap-2">
           <p className="flex-1 min-w-0 truncate text-[16px] font-semibold text-gray-900">{judul}</p>
           <button type="button" onClick={onTutup} aria-label="Tutup" className="shrink-0 w-8 h-8 rounded-full bg-gray-100 text-gray-500">✕</button>
         </div>
         {/* Judul & tombol tutup tetap di tempat; hanya isinya yang digulir. */}
-        <div className="min-h-0 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
+        {atas}
+        <div className={`flex-1 min-h-0 overflow-y-auto px-4 ${bawah ? 'pb-3' : 'pb-[calc(1rem+env(safe-area-inset-bottom))]'}`}>{children}</div>
+        {bawah && <div className="shrink-0 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">{bawah}</div>}
       </div>
     </div>
   )

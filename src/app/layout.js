@@ -69,6 +69,7 @@ const TOMBOL_TAMBAH_HP = {
   '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
   '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
   '/stok': { event: 'erp:stok-baru', label: 'Belanja Stok', hanyaOwner: true },
+  '/pribadi/kas-terkini': { event: 'erp:kas-terkini-baru', label: 'Catat Kas', hanyaOwner: true },
   '/pribadi/konsumsi': { event: 'erp:konsumsi-baru', label: 'Pengeluaran Baru', hanyaOwner: true },
   '/pribadi/sumber-uang': { event: 'erp:sumber-uang-baru', label: 'Uang Masuk Baru', hanyaOwner: true },
 }
