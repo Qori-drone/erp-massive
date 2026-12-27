@@ -8,10 +8,11 @@
 // totalTerpakai — utang kartu kredit / paylater, TIDAK dihitung di total uang.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
 // Rekening yang dikosongkan tidak ikut disimpan (beda dengan saldo 0).
-// Belum ada rumus / selisih.
+// Belum ada rumus / selisih. Mengubah catatan: isinya dimuat ke formulir yang
+// sama; tanggal & dicatatPada tetap, ditambah diubahPada.
 import { Fragment, useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
 import { tanggalWIB, waktuWIB } from '@/lib/tanggal'
 import { Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 
@@ -56,6 +57,8 @@ export default function KasTerkiniPage() {
   const [info, setInfo] = useState('')
   const [lihat, setLihat] = useState(null)
   const [bagian, setBagian] = useState('tunai') // yang sedang dibuka; satu per satu
+  const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
+  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setUbah(null); setBagian('tunai') }
   const alih = (b) => setBagian((x) => (x === b ? '' : b))
   useEffect(() => {
     if (!owner) return
@@ -67,7 +70,7 @@ export default function KasTerkiniPage() {
   const totalTunai = hitung(isi)
   const totalRekening = REKENING.reduce((s, n) => s + angka(saldo[n]), 0)
   const total = totalTunai + totalRekening
-  const isiKredit = (n, k) => kredit[n]?.[k] ?? (k === 'terpakai' ? '' : (riwayat || []).find((x) => x.kredit?.[n]?.[k])?.kredit[n][k] ?? '')
+  const isiKredit = (n, k) => kredit[n]?.[k] ?? (ubah || k === 'terpakai' ? '' : (riwayat || []).find((x) => x.kredit?.[n]?.[k])?.kredit[n][k] ?? '')
   const ubahKredit = (n, k, v) => { setKredit((x) => ({ ...x, [n]: { ...x[n], [k]: v } })); setInfo('') }
   const barisKredit = KREDIT.map((n) => {
     const limit = isiKredit(n, 'limit'), terpakai = isiKredit(n, 'terpakai')
@@ -87,11 +90,10 @@ export default function KasTerkiniPage() {
         ...(b.sisa !== null ? { sisaLimit: b.sisa } : {}),
         ...(b.jatuhTempo.trim() ? { jatuhTempo: b.jatuhTempo.trim() } : {}),
       }]).filter(([, v]) => Object.keys(v).length))
-      await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai })
-      setIsi({})
-      setKredit({})
-      setSaldo({})
-      setBagian('tunai')
+      const data = { pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai }
+      if (ubah) await updateDoc(doc(db, 'pribadiKasTerkini', ubah.id), { ...data, diubahPada: new Date().toISOString() })
+      else await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), ...data })
+      kosongkan()
       setInfo(`Tersimpan ${formatRp(total)}`)
     } catch (e) {
       alert('Gagal menyimpan: ' + e.message)
@@ -99,15 +101,33 @@ export default function KasTerkiniPage() {
       setSibuk(false)
     }
   }
+  const mulaiUbah = () => {
+    if (terisi && !ubah && !confirm('Isian yang belum disimpan akan diganti dengan catatan ini. Lanjutkan?')) return
+    const teks = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v)]))
+    setIsi(Object.fromEntries(Object.entries(lihat.pecahan || {}).filter(([, v]) => v).map(([k, v]) => [k, String(v)])))
+    setSaldo(teks(lihat.rekening))
+    setKredit(Object.fromEntries(Object.entries(lihat.kredit || {}).map(([n, v]) => [n, teks(v)])))
+    setUbah(lihat)
+    setLihat(null)
+    setInfo('')
+    setBagian('tunai')
+    window.scrollTo({ top: 0 })
+  }
   const hapus = async () => {
     if (!confirm(`Hapus catatan kas ${formatRp(lihat.total)} ini?`)) return
-    try { await deleteDoc(doc(db, 'pribadiKasTerkini', lihat.id)); setLihat(null) } catch (e) { alert('Gagal menghapus: ' + e.message) }
+    try { await deleteDoc(doc(db, 'pribadiKasTerkini', lihat.id)); if (ubah?.id === lihat.id) kosongkan(); setLihat(null) } catch (e) { alert('Gagal menghapus: ' + e.message) }
   }
 
   return (
     <div className="px-3 pt-3 md:p-8 md:max-w-2xl md:mx-auto min-h-[calc(100dvh-52px)] md:min-h-0 flex flex-col">
       <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Kas Terkini</h1>
 
+      {ubah && (
+        <div role="note" className="mb-2 pl-3.5 pr-2 py-1.5 rounded-xl bg-amber-50 flex items-center gap-2 text-[13px] text-amber-800">
+          <span className="flex-1 min-w-0 truncate">Mengubah catatan {labelWaktu(ubah.dicatatPada)}</span>
+          <button type="button" onClick={kosongkan} disabled={sibuk} className="shrink-0 h-9 px-3 rounded-lg font-medium active:bg-amber-100">Batal</button>
+        </div>
+      )}
       <Bagian judul="Tunai" nilai={totalTunai} buka={bagian === 'tunai'} onAlih={() => alih('tunai')}>
         {PECAHAN.map((p) => (
           <div key={p.bentuk} role="group" aria-label={p.bentuk} className="mt-1 first:mt-0">
@@ -201,7 +221,7 @@ export default function KasTerkiniPage() {
           {info ? <span role="status" className="block truncate text-xs text-green-700">✓ {info}</span> : <span className="block text-xs text-gray-400">Total uang</span>}
           <span data-total className="block truncate text-xl leading-tight font-semibold tabular-nums text-gray-900">{formatRp(total)}</span>
         </span>
-        <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
+        <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : ubah ? 'Simpan perubahan' : 'Simpan'}</button>
       </div>
       {lihat && (
         <Lembar judul={formatRp(lihat.total)} onTutup={() => setLihat(null)}>
@@ -223,7 +243,10 @@ export default function KasTerkiniPage() {
               </div>
             )
           })}
-          <button type="button" onClick={hapus} className="mt-3 w-full h-11 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus catatan</button>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={hapus} className="h-11 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus</button>
+            <button type="button" onClick={mulaiUbah} className="flex-1 h-11 rounded-xl text-sm font-semibold text-white bg-blue-600">Ubah</button>
+          </div>
         </Lembar>
       )}
     </div>
