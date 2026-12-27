@@ -9,7 +9,7 @@
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
 // Rekening yang dikosongkan tidak ikut disimpan (beda dengan saldo 0).
 // Belum ada rumus / selisih.
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { tanggalWIB, waktuWIB } from '@/lib/tanggal'
@@ -19,14 +19,31 @@ const PECAHAN = [
   { bentuk: 'Kertas', nilai: [100000, 75000, 50000, 20000, 10000, 5000, 2000, 1000] },
   { bentuk: 'Koin', nilai: [1000, 500, 200, 100] },
 ]
-const REKENING = [
-  'BRI Qori', 'BRI Hanna', 'BCA Qori', 'SeaBank Qori', 'SeaBank Hanna',
-  'ShopeePay Qori', 'ShopeePay Hanna', 'DANA Qori', 'DANA Hanna',
-]
+// Satu baris per bank, kolom Qori & Hanna. Nama field = "<bank> <pemilik>".
+const PEMILIK = ['Qori', 'Hanna']
+const BANK = [['BRI', PEMILIK], ['BCA', ['Qori']], ['SeaBank', PEMILIK], ['ShopeePay', PEMILIK], ['DANA', PEMILIK]]
+const REKENING = BANK.flatMap(([b, milik]) => milik.map((o) => `${b} ${o}`))
 const KREDIT = ['Kartu Kredit Honest', 'SPayLater Qori', 'SPayLater Hanna']
 const kunci = (bentuk, n) => `${bentuk.toLowerCase()}_${n}`
 const hitung = (isi) => PECAHAN.reduce((s, p) => s + p.nilai.reduce((t, n) => t + n * angka(isi[kunci(p.bentuk, n)]), 0), 0)
 const labelWaktu = (iso) => waktuWIB(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+const ribuan = (v) => (v === '' || v === undefined ? '' : angka(v).toLocaleString('id-ID'))
+const kelasInput = 'w-full min-w-0 h-10 px-2.5 rounded-lg bg-gray-100 text-[15px]! text-gray-900 tabular-nums outline-none focus:bg-white focus:ring-2 focus:ring-blue-500 placeholder:text-gray-300'
+
+// Bagian yang bisa dilipat; subtotalnya tetap terlihat saat tertutup.
+function Bagian({ judul, nilai, buka, onAlih, children }) {
+  return (
+    <section className="mb-2 bg-white rounded-xl overflow-hidden">
+      <button type="button" aria-expanded={buka} onClick={onAlih} className="w-full h-13 px-3.5 flex items-center gap-2 text-left active:bg-gray-50">
+        <span className="flex-1 min-w-0 truncate text-[15px] font-semibold text-gray-900">{judul}</span>
+        <span className={`shrink-0 text-sm tabular-nums ${nilai ? 'font-medium text-gray-900' : 'text-gray-300'}`}>{formatRp(nilai)}</span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true" className={`w-4 h-4 shrink-0 text-gray-300 transition-transform ${buka ? 'rotate-90' : ''}`}><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {buka && <div className="px-3.5 pb-3.5">{children}</div>}
+    </section>
+  )
+}
 
 export default function KasTerkiniPage() {
   const owner = useKhususOwner()
@@ -38,6 +55,8 @@ export default function KasTerkiniPage() {
   const [sibuk, setSibuk] = useState(false)
   const [info, setInfo] = useState('')
   const [lihat, setLihat] = useState(null)
+  const [bagian, setBagian] = useState('tunai') // yang sedang dibuka; satu per satu
+  const alih = (b) => setBagian((x) => (x === b ? '' : b))
   useEffect(() => {
     if (!owner) return
     return onSnapshot(query(collection(db, 'pribadiKasTerkini'), orderBy('dicatatPada', 'desc'), limit(30)),
@@ -72,6 +91,7 @@ export default function KasTerkiniPage() {
       setIsi({})
       setKredit({})
       setSaldo({})
+      setBagian('tunai')
       setInfo(`Tersimpan ${formatRp(total)}`)
     } catch (e) {
       alert('Gagal menyimpan: ' + e.message)
@@ -85,87 +105,85 @@ export default function KasTerkiniPage() {
   }
 
   return (
-    <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
+    <div className="px-3 pt-3 md:p-8 md:max-w-2xl md:mx-auto min-h-[calc(100dvh-52px)] md:min-h-0 flex flex-col">
       <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Kas Terkini</h1>
-      <div className="bg-white rounded-xl">
+
+      <Bagian judul="Tunai" nilai={totalTunai} buka={bagian === 'tunai'} onAlih={() => alih('tunai')}>
         {PECAHAN.map((p) => (
-          <div key={p.bentuk} role="group" aria-label={p.bentuk} className="px-3.5 pt-2.5 pb-1">
-            <p className="text-xs font-medium text-gray-400">{p.bentuk}</p>
-            {p.nilai.map((n) => {
-              const k = kunci(p.bentuk, n)
-              return (
-                <label key={k} className="py-1 flex items-center gap-3 text-sm">
-                  <span className="w-20 shrink-0 tabular-nums text-gray-700">{n.toLocaleString('id-ID')}</span>
-                  <span aria-hidden="true" className="text-gray-300">×</span>
-                  <input inputMode="numeric" aria-label={`${p.bentuk} ${n}`} placeholder="0" value={isi[k] ?? ''}
-                    onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); setIsi((x) => ({ ...x, [k]: v })); setInfo('') }}
-                    className="w-20 h-9 rounded-lg border border-gray-200 bg-gray-50 text-center text-[15px]! tabular-nums text-gray-900 outline-none focus:border-blue-500 focus:bg-white" />
-                  <span className={`flex-1 text-right tabular-nums ${angka(isi[k]) ? 'text-gray-900' : 'text-gray-300'}`}>{formatRp(n * angka(isi[k]))}</span>
-                </label>
-              )
-            })}
+          <div key={p.bentuk} role="group" aria-label={p.bentuk} className="mt-1 first:mt-0">
+            <p className="mb-1.5 text-xs text-gray-400">{p.bentuk}</p>
+            {/* Urut ke bawah: kolom kiri dulu, baru kolom kanan. */}
+            <div className="grid grid-flow-col grid-cols-2 gap-x-5 gap-y-1.5 mb-2" style={{ gridTemplateRows: `repeat(${p.nilai.length / 2}, auto)` }}>
+              {p.nilai.map((n) => {
+                const k = kunci(p.bentuk, n)
+                return (
+                  <label key={k} className="min-w-0 flex items-center gap-2">
+                    <span className={`flex-1 text-sm tabular-nums ${angka(isi[k]) ? 'text-gray-900' : 'text-gray-500'}`}>{n.toLocaleString('id-ID')}</span>
+                    <span className="w-16 shrink-0">
+                      <input inputMode="numeric" aria-label={`${p.bentuk} ${n}`} placeholder="0" value={isi[k] ?? ''}
+                        onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); setIsi((x) => ({ ...x, [k]: v })); setInfo('') }}
+                        className={`${kelasInput} text-center`} />
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
           </div>
         ))}
-        <div role="group" aria-label="Rekening" className="px-3.5 pt-2.5 pb-1 border-t border-gray-100">
-          <p className="text-xs font-medium text-gray-400">Rekening</p>
-          {REKENING.map((n) => (
-            <label key={n} className="py-1 flex items-center gap-2 text-sm">
-              <span className="flex-1 min-w-0 truncate text-gray-700">{n}</span>
-              <span className="text-gray-400">Rp</span>
-              <input inputMode="numeric" aria-label={n} placeholder="0" value={(saldo[n] ?? '') === '' ? '' : angka(saldo[n]).toLocaleString('id-ID')}
-                onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 12); setSaldo((x) => ({ ...x, [n]: v })); setInfo('') }}
-                className="w-36 h-9 px-2.5 rounded-lg border border-gray-200 bg-gray-50 text-right text-[15px]! tabular-nums text-gray-900 outline-none focus:border-blue-500 focus:bg-white" />
-            </label>
+      </Bagian>
+
+      <Bagian judul="Rekening" nilai={totalRekening} buka={bagian === 'rekening'} onAlih={() => alih('rekening')}>
+        <div className="grid grid-cols-[4.75rem_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 gap-y-1.5 items-center">
+          <span />
+          {PEMILIK.map((o) => <span key={o} className="px-2.5 text-right text-xs text-gray-400">{o}</span>)}
+          {BANK.map(([b, milik]) => (
+            <Fragment key={b}>
+              <span className="text-sm text-gray-700">{b}</span>
+              {PEMILIK.map((o) => {
+                const n = `${b} ${o}`
+                return milik.includes(o) ? (
+                  <input key={n} inputMode="numeric" aria-label={n} placeholder="0" value={ribuan(saldo[n])}
+                    onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 12); setSaldo((x) => ({ ...x, [n]: v })); setInfo('') }}
+                    className={`${kelasInput} text-right`} />
+                ) : <span key={n} />
+              })}
+            </Fragment>
           ))}
         </div>
-        <div role="group" aria-label="Kartu kredit dan paylater" className="mt-1.5 px-3.5 pt-2.5 pb-2 border-t border-gray-100">
-          <p className="flex justify-between text-xs text-gray-400">
-            <span className="font-medium">Kartu kredit & paylater</span>
-            {totalTerpakai > 0 && <span className="tabular-nums">Terpakai {formatRp(totalTerpakai)}</span>}
-          </p>
+      </Bagian>
+
+      <Bagian judul="Kredit terpakai" nilai={totalTerpakai} buka={bagian === 'kredit'} onAlih={() => alih('kredit')}>
+        <div className="divide-y divide-gray-100">
           {barisKredit.map((b) => (
-            <div key={b.n} role="group" aria-label={b.n} className="py-2">
-              <p className="mb-1.5 text-sm text-gray-700">{b.n}</p>
-              <div className="grid grid-cols-2 gap-2">
+            <div key={b.n} role="group" aria-label={b.n} className="py-3 first:pt-0 last:pb-0">
+              <p className="mb-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-sm font-medium text-gray-800">{b.n}</span>
+                <span className="text-xs text-gray-400">Sisa limit <span data-sisa className={`tabular-nums ${b.sisa === null ? '' : b.sisa < 0 ? 'text-sm font-medium text-red-600' : 'text-sm font-medium text-gray-900'}`}>{b.sisa === null ? '-' : b.sisa.toLocaleString('id-ID')}</span></span>
+              </p>
+              <div className="grid grid-cols-3 gap-2">
                 {[['limit', 'Limit'], ['terpakai', 'Terpakai']].map(([k, label]) => (
                   <label key={k} className="min-w-0">
-                    <span className="block mb-0.5 text-xs text-gray-400">{label}</span>
-                    <input inputMode="numeric" aria-label={`${label} ${b.n}`} placeholder="0" value={b[k] === '' ? '' : angka(b[k]).toLocaleString('id-ID')}
-                      onChange={(e) => ubahKredit(b.n, k, e.target.value.replace(/\D/g, '').slice(0, 12))}
-                      className="w-full h-9 px-2.5 rounded-lg border border-gray-200 bg-gray-50 text-right text-[15px]! tabular-nums text-gray-900 outline-none focus:border-blue-500 focus:bg-white" />
+                    <span className="block mb-1 text-xs text-gray-400">{label}</span>
+                    <input inputMode="numeric" aria-label={`${label} ${b.n}`} placeholder="0" value={ribuan(b[k])}
+                      onChange={(e) => ubahKredit(b.n, k, e.target.value.replace(/\D/g, '').slice(0, 12))} className={`${kelasInput} text-right`} />
                   </label>
                 ))}
-                <div className="min-w-0">
-                  <span className="block mb-0.5 text-xs text-gray-400">Sisa limit</span>
-                  <p data-sisa className={`h-9 px-2.5 flex items-center justify-end text-[15px] tabular-nums ${b.sisa === null ? 'text-gray-300' : b.sisa < 0 ? 'text-red-600' : 'font-medium text-gray-900'}`}>{b.sisa === null ? '-' : b.sisa.toLocaleString('id-ID')}</p>
-                </div>
                 <label className="min-w-0">
-                  <span className="block mb-0.5 text-xs text-gray-400">Jatuh tempo</span>
-                  <input aria-label={`Jatuh tempo ${b.n}`} placeholder="Misal: tiap tgl 5" value={b.jatuhTempo} maxLength={60} onChange={(e) => ubahKredit(b.n, 'jatuhTempo', e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg border border-gray-200 bg-gray-50 text-sm! text-gray-900 outline-none focus:border-blue-500 focus:bg-white" />
+                  <span className="block mb-1 text-xs text-gray-400">Jatuh tempo</span>
+                  <input aria-label={`Jatuh tempo ${b.n}`} placeholder="tiap tgl 5" value={b.jatuhTempo} maxLength={60}
+                    onChange={(e) => ubahKredit(b.n, 'jatuhTempo', e.target.value)} className={kelasInput} />
                 </label>
               </div>
             </div>
           ))}
         </div>
-        <div className="sticky bottom-0 mt-1 px-3.5 py-2.5 flex items-center gap-3 bg-white border-t border-gray-100 rounded-b-xl">
-          <span className="flex-1 min-w-0">
-            {totalRekening > 0 ? (<>
-              <span className="block text-xs text-gray-400 tabular-nums">Tunai {formatRp(totalTunai)}</span>
-              <span className="block text-xs text-gray-400 tabular-nums">Rekening {formatRp(totalRekening)}</span>
-            </>) : <span className="block text-xs text-gray-400">Total</span>}
-            <span data-total className="block text-lg font-semibold tabular-nums text-gray-900">{formatRp(total)}</span>
-          </span>
-          <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="h-11 shrink-0 px-6 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
-        </div>
-      </div>
-      {info && <p role="status" className="mt-2 px-1 text-[13px] text-green-700">✓ {info}</p>}
+      </Bagian>
 
-      <p className="mt-5 mb-1.5 px-1 text-xs text-gray-500">Catatan tersimpan</p>
+      <p className="mt-3 mb-1.5 px-1 text-xs text-gray-500">Catatan tersimpan</p>
       {gagal ? <p className="py-6 text-center text-sm text-red-600">Catatan gagal dimuat. Periksa koneksi lalu buka lagi.</p>
-        : riwayat === null ? <p className="py-6 text-center text-sm text-gray-400">Memuat…</p>
-          : riwayat.length === 0 ? <p className="py-6 text-center text-sm text-gray-400">Belum ada catatan.</p> : (
-            <ul aria-label="Catatan tersimpan" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
+        : riwayat === null ? <p className="py-4 text-center text-sm text-gray-400">Memuat…</p>
+          : riwayat.length === 0 ? <p className="py-4 text-center text-sm text-gray-400">Belum ada catatan.</p> : (
+            <ul aria-label="Catatan tersimpan" className="mb-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
               {riwayat.map((r) => (
                 <li key={r.id}>
                   <button type="button" onClick={() => setLihat(r)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left text-sm active:bg-gray-50">
@@ -176,6 +194,15 @@ export default function KasTerkiniPage() {
               ))}
             </ul>
           )}
+
+      {/* Bar simpan: selalu di bawah layar. */}
+      <div className="sticky bottom-0 mt-auto -mx-3 md:mx-0 md:mt-4 md:rounded-xl px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-3 bg-white border-t border-gray-200 md:border">
+        <span className="flex-1 min-w-0">
+          {info ? <span role="status" className="block truncate text-xs text-green-700">✓ {info}</span> : <span className="block text-xs text-gray-400">Total uang</span>}
+          <span data-total className="block truncate text-xl leading-tight font-semibold tabular-nums text-gray-900">{formatRp(total)}</span>
+        </span>
+        <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
+      </div>
       {lihat && (
         <Lembar judul={formatRp(lihat.total)} onTutup={() => setLihat(null)}>
           <p className="-mt-2 mb-2 text-[13px] text-gray-500">{labelWaktu(lihat.dicatatPada)}</p>
@@ -192,7 +219,7 @@ export default function KasTerkiniPage() {
             return (
               <div key={n} className="py-1.5 border-t border-gray-100 text-sm tabular-nums">
                 <p className="flex justify-between"><span className="text-gray-600">{n}</span><span className="text-gray-900">{k.terpakai === undefined ? '-' : `Terpakai ${formatRp(k.terpakai)}`}</span></p>
-                <p className="text-xs text-gray-400">{[k.limit !== undefined && `Limit ${formatRp(k.limit)}`, k.sisaLimit !== undefined && `Sisa ${formatRp(k.sisaLimit)}`, k.jatuhTempo && `Jatuh tempo ${k.jatuhTempo}`].filter(Boolean).join(' · ')}</p>
+                <p className="text-xs text-gray-400">{[k.sisaLimit !== undefined ? `Sisa ${formatRp(k.sisaLimit)} dari ${formatRp(k.limit)}` : k.limit !== undefined && `Limit ${formatRp(k.limit)}`, k.jatuhTempo && `Tempo ${k.jatuhTempo}`].filter(Boolean).join(' · ')}</p>
               </div>
             )
           })}
