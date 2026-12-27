@@ -914,6 +914,118 @@ function SlotHp({ daftar: daftarSemua, grupPilih = null, atas = null, ringkasanP
   )
 }
 
+// Desktop: dua tampilan bersebelahan seperti di HP — kartu lengkap dan ringkas
+// (tombol merk). Geser ke kiri -> ringkas, ke kanan -> kartu. Bisa dengan
+// menyeret mouse, usap dua jari di touchpad, layar sentuh, atau tombol ← →.
+const JEDA_USAP_TOUCHPAD = 160 // ms diam sebelum usapan berikutnya dihitung
+function GeserDesktop({ ringkas, onRingkas, terkunci, kartu, merk }) {
+  const refWadah = useRef(null)
+  const refLapis = useRef(null)
+  const refSeret = useRef(null)
+  const refBaruGeser = useRef(false)
+  const posisi = (r) => `translateX(${r ? '-50%' : '0px'})`
+
+  const mulai = (e) => {
+    refBaruGeser.current = false
+    if (e.button !== 0) return
+    refSeret.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, arah: null, dx: 0, t0: performance.now() }
+  }
+  const geser = (e) => {
+    const g = refSeret.current
+    if (!g || g.id !== e.pointerId) return
+    // Tombol mouse sudah dilepas di luar jendela.
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) { selesai(); return }
+    const dx = e.clientX - g.x0
+    const dy = e.clientY - g.y0
+    if (!g.arah) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+      g.arah = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'h' : 'v'
+      if (g.arah === 'h') refWadah.current?.setPointerCapture(e.pointerId)
+    }
+    if (g.arah !== 'h') return
+    // Arah yang tidak berlaku diredam, sama dengan di HP.
+    g.dx = (!ringkas && dx > 0) || (ringkas && dx < 0) ? dx * 0.25 : dx
+    refLapis.current.style.transition = 'none'
+    refLapis.current.style.transform = `translateX(calc(${ringkas ? '-50%' : '0px'} + ${g.dx}px))`
+  }
+  const selesai = (e) => {
+    const g = refSeret.current
+    refSeret.current = null
+    if (!g || g.arah !== 'h') return
+    refBaruGeser.current = true // klik setelah menyeret tidak membuka kartu
+    const batas = Math.min(160, (refWadah.current?.clientWidth || 800) * 0.25)
+    const laju = g.dx / Math.max(1, performance.now() - g.t0)
+    const ganti = e?.type !== 'pointercancel'
+      && (ringkas ? (g.dx > batas || laju > 0.45) : (g.dx < -batas || laju < -0.45))
+    refLapis.current.style.transition = ''
+    refLapis.current.style.transform = posisi(ganti ? !ringkas : ringkas)
+    if (ganti) onRingkas(!ringkas)
+  }
+
+  // Touchpad: usapan mendatar datang sebagai wheel deltaX. Satu usapan (beserta
+  // sisa lajunya) hanya dihitung sekali. preventDefault mencegah browser
+  // berpindah ke halaman sebelumnya.
+  useEffect(() => {
+    const el = refWadah.current
+    let jumlah = 0
+    let sudah = false
+    let t = 0
+    const roda = (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      e.preventDefault()
+      clearTimeout(t)
+      t = setTimeout(() => { jumlah = 0; sudah = false }, JEDA_USAP_TOUCHPAD)
+      if (sudah) return
+      jumlah += e.deltaX
+      if (Math.abs(jumlah) < 60) return
+      sudah = true
+      onRingkas(jumlah > 0)
+    }
+    el.addEventListener('wheel', roda, { passive: false })
+    return () => { clearTimeout(t); el.removeEventListener('wheel', roda) }
+  }, [onRingkas])
+  useEffect(() => {
+    if (terkunci) return
+    const tombol = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (e.target.closest?.('input, select, textarea, [contenteditable="true"]')) return
+      if (e.key === 'ArrowRight') onRingkas(true)
+      else if (e.key === 'ArrowLeft') onRingkas(false)
+    }
+    window.addEventListener('keydown', tombol)
+    return () => window.removeEventListener('keydown', tombol)
+  }, [terkunci, onRingkas])
+
+  // Sisi yang tidak tampil bertinggi 0 supaya panjang halaman mengikuti sisi
+  // yang sedang dilihat.
+  return (
+    <div ref={refWadah} data-geser-desktop="" className="-mx-6 overflow-hidden touch-pan-y select-none min-h-[calc(100vh-200px)]"
+      onPointerDown={mulai} onPointerMove={geser} onPointerUp={selesai} onPointerCancel={selesai}
+      onDragStart={(e) => e.preventDefault()}
+      onClickCapture={(e) => { if (refBaruGeser.current) { refBaruGeser.current = false; e.preventDefault(); e.stopPropagation() } }}>
+      <div ref={refLapis} style={{ transform: posisi(ringkas) }}
+        className="flex items-start w-[200%] transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none">
+        <div inert={ringkas} className={`w-1/2 px-6 ${ringkas ? 'h-0' : 'pb-4'}`}>{kartu}</div>
+        <div inert={!ringkas} className={`w-1/2 px-6 ${ringkas ? 'pb-4' : 'h-0'}`}>{merk}</div>
+      </div>
+    </div>
+  )
+}
+// Desktop: pilihan tampilan Kartu / Merk di ujung kanan baris kategori.
+function PilihTampilanDesktop({ ringkas, onRingkas }) {
+  return (
+    <div role="group" aria-label="Tampilan" title="Bisa juga geser kiri / kanan" className="shrink-0 flex p-0.5 rounded-lg bg-gray-200/70">
+      {[[false, 'Kartu'], [true, 'Merk']].map(([nilai, label]) => (
+        <button key={label} type="button" onClick={() => onRingkas(nilai)} aria-pressed={ringkas === nilai}
+          className={`h-8 px-3 rounded-md text-[13px] transition-colors ${
+            ringkas === nilai ? 'bg-white shadow-sm font-semibold text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // Pop up rincian satu kartu (HP & desktop). Desktop: ada judul di atas, dua
 // kolom, dan bisa ditutup dengan Esc (kecuali popup edit sedang terbuka).
 function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi, onHapus, sedangEdit }) {
@@ -1236,6 +1348,8 @@ export default function Transaksi() {
   // Selesai di Hot yang garansinya sudah lewat -> pindah ke Warm (sekali sehari).
   useEffect(() => { sapuGaransiHabisKeWarm() }, [])
   const [filterToko, setFilterToko] = useState('Semua')
+  // Desktop: false = kartu, true = ringkas (tombol merk).
+  const [ringkasDesktop, setRingkasDesktop] = useState(false)
   // filterBulan bisa dikosongkan (string kosong '') untuk menampilkan
   // data satu tahun penuh, bukan cuma satu bulan.
   const [filterBulan, setFilterBulan] = useState(Number(tanggalLokal().slice(5, 7)))
@@ -2074,8 +2188,11 @@ export default function Transaksi() {
           </button>
         </div>
         {tombolAktifHp && (
-          <TabKelompokDesktop tombol={[...tombolAktifHp, ...tombolDiambilHp]} pilih={kelompokGaransiHp ?? pilihAktifHp}
-            onPilih={setKelompokHp} jumlahUtama={tombolAktifHp.length} />
+          <div className="flex items-start justify-between gap-3">
+            <TabKelompokDesktop tombol={[...tombolAktifHp, ...tombolDiambilHp]} pilih={kelompokGaransiHp ?? pilihAktifHp}
+              onPilih={setKelompokHp} jumlahUtama={tombolAktifHp.length} />
+            {!modeArsipHabis && <PilihTampilanDesktop ringkas={ringkasDesktop} onRingkas={setRingkasDesktop} />}
+          </div>
         )}
       </div>
 
@@ -2159,19 +2276,34 @@ export default function Transaksi() {
       ) : (
         // Desktop: kartu yang sama dengan HP, disusun berkolom mengikuti lebar layar.
         // Garansi Berjalan tampil ringkas (pekerjaannya baru dibaca saat dibuka).
-        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(310px,1fr))]">
-          {kartuDesktop.map(({ trx }) => (
-            <div key={trx.id} data-kartu-id={trx.id} role="button" tabIndex={0}
-              onClick={() => bukaRincian(trx)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaRincian(trx) } }}
-              className="flex flex-col bg-white rounded-xl shadow-sm cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-500">
-              {!modeDiambil && ringkasanPekerjaan[trx.id]?.adaRejected && (
-                <div className="px-4 pt-2 -mb-1 text-xs font-medium text-red-600">⚠ Ada TF yang ditolak</div>
-              )}
-              <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} ringkas={modeDiambil} />
+        <GeserDesktop ringkas={ringkasDesktop} onRingkas={setRingkasDesktop} terkunci={!!trxRincianHp || showForm || !!notaHp}
+          kartu={(
+          <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(310px,1fr))]">
+            {kartuDesktop.map(({ trx }) => (
+              <div key={trx.id} data-kartu-id={trx.id} role="button" tabIndex={0}
+                onClick={() => bukaRincian(trx)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaRincian(trx) } }}
+                className="flex flex-col bg-white rounded-xl shadow-sm cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-500">
+                {!modeDiambil && ringkasanPekerjaan[trx.id]?.adaRejected && (
+                  <div className="px-4 pt-2 -mb-1 text-xs font-medium text-red-600">⚠ Ada TF yang ditolak</div>
+                )}
+                <IsiKartuHp trx={trx} ringkasan={ringkasanPekerjaan[trx.id]} isExpand={false} ringkas={modeDiambil} />
+              </div>
+            ))}
+          </div>
+          )}
+          merk={(
+            <div className="flex flex-wrap gap-2.5">
+              {kartuDesktop.map(({ trx }) => (
+                <button key={trx.id} type="button" onClick={() => bukaRincian(trx)}
+                  aria-label={`Buka rincian ${trx.merk || '-'} — ${namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}`}
+                  className="max-w-full min-w-0 text-left rounded-xl bg-white shadow-sm px-4 py-2.5 transition-shadow hover:shadow-md">
+                  <div className="text-[14px] font-semibold leading-snug text-gray-900 truncate">{trx.merk || '-'}</div>
+                  <div className="text-[12px] leading-snug text-gray-500 truncate">{namaDenganSapaan(trx.sapaan, trx.namaPelanggan)}</div>
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
+          )} />
       )}
       {trxRincianHp && (
         <PopupRincianHp trx={trxRincianHp}
