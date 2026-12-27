@@ -88,19 +88,71 @@ function NilaiSelisih({ h }) {
   )
 }
 function Perhitungan({ h }) {
-  if (!h) return <p className="mb-2 text-[13px] text-gray-500">{h === null ? 'Ini catatan pertama, jadi patokan awal. Selisih muncul mulai catatan berikutnya.' : 'Menghitung…'}</p>
+  if (!h) return <p className="mb-2 text-[13px] text-gray-500">{h === null ? 'Catatan awal, jadi patokan untuk selisih berikutnya.' : 'Menghitung…'}</p>
   const baris = [
-    [`Uang di catatan ${labelWaktu(h.sejak)}`, h.sebelum, ''], ['Sumber Uang', h.masuk, '+'], ['Konsumsi (Cash & TF/QRIS)', h.keluar, '−'],
+    ['Uang di catatan sebelumnya', h.sebelum, ''], ['Sumber Uang', h.masuk, '+'], ['Konsumsi (Cash & TF/QRIS)', h.keluar, '−'],
     h.bayarHutang && ['Bayar hutang', h.bayarHutang, '−'], ['Uang seharusnya', h.seharusnya, '', true], ['Uang tercatat', h.tercatat, '', true],
     h.hutangLebih && ['Hutang yang belum dicatat', h.hutangLebih, '−'],
   ].filter(Boolean)
   return (
     <div className="mb-3 px-3 py-2 rounded-lg bg-gray-50 text-[13px]">
       {baris.map(([label, n, tanda, tebal]) => (
-        <p key={label} className={`py-1 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : 'text-gray-600'}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{tanda && n ? tanda : ''}{formatRp(n)}</span></p>
+        <p key={label} className={`py-0.5 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : 'text-gray-600'}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{tanda && n ? tanda : ''}{formatRp(n)}</span></p>
       ))}
       <p className="mt-1 pt-1.5 border-t border-gray-200 text-right text-sm"><NilaiSelisih h={h} /></p>
     </div>
+  )
+}
+
+// Isi satu catatan, dikelompokkan: judul + jumlah, lalu barisnya yang rapat.
+function Kelompok({ judul, jumlah, merah, children }) {
+  return (
+    <section aria-label={`Rincian ${judul}`} className="py-2.5 border-t border-gray-100">
+      <p className="flex justify-between gap-3 text-sm font-semibold text-gray-900"><span>{judul}</span><span className={`tabular-nums ${merah ? 'text-red-600' : ''}`}>{formatRp(jumlah)}</span></p>
+      {children}
+    </section>
+  )
+}
+const BarisRincian = ({ label, nilai, kecil }) => (
+  <div className="mt-1 text-[13px] leading-5">
+    <p className="flex justify-between gap-3 tabular-nums text-gray-600"><span className="min-w-0 truncate">{label}</span><span className="shrink-0">{nilai}</span></p>
+    {kecil && <p className="text-[11px] leading-4 text-gray-400 tabular-nums">{kecil}</p>}
+  </div>
+)
+function RincianKas({ r }) {
+  const angkaTeks = (n) => n.toLocaleString('id-ID')
+  const pecahan = PECAHAN.flatMap((p) => p.nilai.map((n) => ({ koin: p.bentuk === 'Koin', n, q: r.pecahan?.[kunci(p.bentuk, n)] || 0 }))).filter((x) => x.q)
+  const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined)
+  const deposito = JENIS_DEPOSITO.flatMap((j) => Object.entries(r.deposito?.[j.jenis] || {}).map(([n, v]) => [j.jenis === 'toko' ? `Toko ${n}` : n, v]))
+  const hutang = KREDIT.filter((n) => r.kredit?.[n]).map((n) => [n, r.kredit[n]])
+  return (
+    <>
+      <Kelompok judul="Cash" jumlah={r.totalTunai ?? hitung(r.pecahan || {})}>
+        {pecahan.length > 0 && (
+          <p className="mt-1 grid grid-cols-3 gap-x-2 gap-y-0.5 text-[13px] leading-5 tabular-nums text-gray-600">
+            {pecahan.map((x) => <span key={`${x.koin}${x.n}`} className="whitespace-nowrap">{angkaTeks(x.n)}{x.koin && x.n === 1000 ? ' koin' : ''} <span className="text-gray-400">×</span> {x.q}</span>)}
+          </p>
+        )}
+      </Kelompok>
+      {rekening.length > 0 && (
+        <Kelompok judul="Rekening" jumlah={rekening.reduce((s, n) => s + r.rekening[n], 0)}>
+          {rekening.map((n) => <BarisRincian key={n} label={n} nilai={angkaTeks(r.rekening[n])} />)}
+        </Kelompok>
+      )}
+      {deposito.length > 0 && (
+        <Kelompok judul="Deposito" jumlah={jumlahDeposito(r.deposito)}>
+          {deposito.map(([n, v], i) => <BarisRincian key={i} label={n} nilai={angkaTeks(v)} />)}
+        </Kelompok>
+      )}
+      {hutang.length > 0 && (
+        <Kelompok judul="Hutang" jumlah={r.totalTerpakai ?? 0} merah={r.totalTerpakai > 0}>
+          {hutang.map(([n, k]) => (
+            <BarisRincian key={n} label={n} nilai={k.terpakai === undefined ? 'tidak diisi' : angkaTeks(k.terpakai)}
+              kecil={[k.sisaLimit !== undefined ? `Sisa limit ${angkaTeks(k.sisaLimit)}` : k.limit !== undefined && `Limit ${angkaTeks(k.limit)}`, k.jatuhTempo && `Jatuh tempo ${k.jatuhTempo}`].filter(Boolean).join(' · ')} />
+          ))}
+        </Kelompok>
+      )}
+    </>
   )
 }
 
@@ -349,28 +401,8 @@ export default function KasTerkiniPage() {
       {lihat && (
         <Lembar judul={labelWaktu(lihat.dicatatPada)} onTutup={() => setLihat(null)}>
           <Perhitungan h={selisih?.[lihat.id]} />
-          <EmpatJumlah r={lihat} className="mb-2 px-3 py-2 rounded-lg bg-gray-50" />
-          {PECAHAN.flatMap((p) => p.nilai.map((n) => [p.bentuk, n, lihat.pecahan?.[kunci(p.bentuk, n)] || 0])).filter((x) => x[2]).map(([b, n, q]) => (
-            <p key={b + n} className="py-1.5 flex justify-between text-sm tabular-nums">
-              <span className="text-gray-600">{b} {n.toLocaleString('id-ID')} × {q}</span><span className="text-gray-900">{formatRp(n * q)}</span>
-            </p>
-          ))}
-          {REKENING.filter((n) => lihat.rekening?.[n] !== undefined).map((n) => (
-            <p key={n} className="py-1.5 flex justify-between text-sm tabular-nums"><span className="text-gray-600">{n}</span><span className="text-gray-900">{formatRp(lihat.rekening[n])}</span></p>
-          ))}
-          {JENIS_DEPOSITO.flatMap((j) => Object.entries(lihat.deposito?.[j.jenis] || {}).map(([n, v]) => (
-            <p key={j.jenis + n} className="py-1.5 flex justify-between text-sm tabular-nums"><span className="text-gray-600">Deposito {j.jenis === 'toko' ? `Toko ${n}` : n}</span><span className="text-gray-900">{formatRp(v)}</span></p>
-          )))}
-          {KREDIT.filter((n) => lihat.kredit?.[n]).map((n) => {
-            const k = lihat.kredit[n]
-            return (
-              <div key={n} className="py-1.5 border-t border-gray-100 text-sm tabular-nums">
-                <p className="flex justify-between"><span className="text-gray-600">{n}</span><span className="text-gray-900">{k.terpakai === undefined ? '-' : `Terpakai ${formatRp(k.terpakai)}`}</span></p>
-                <p className="text-xs text-gray-400">{[k.sisaLimit !== undefined ? `Sisa ${formatRp(k.sisaLimit)} dari ${formatRp(k.limit)}` : k.limit !== undefined && `Limit ${formatRp(k.limit)}`, k.jatuhTempo && `Tempo ${k.jatuhTempo}`].filter(Boolean).join(' · ')}</p>
-              </div>
-            )
-          })}
-          <div className="mt-3 flex gap-2">
+          <RincianKas r={lihat} />
+          <div className="sticky bottom-[calc(-1rem-env(safe-area-inset-bottom))] mb-[calc(-1rem-env(safe-area-inset-bottom))] pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] flex gap-2 bg-white">
             <button type="button" onClick={hapus} className="h-11 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus</button>
             <button type="button" onClick={mulaiUbah} className="flex-1 h-11 rounded-xl text-sm font-semibold text-white bg-blue-600">Ubah</button>
           </div>
