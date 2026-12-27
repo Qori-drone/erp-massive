@@ -1,8 +1,11 @@
 'use client'
 
-// Kas Terkini: hitung uang fisik per pecahan lalu simpan. Setiap simpan = satu
+// Kas Terkini: uang fisik per pecahan + saldo tiap rekening. Setiap simpan = satu
 // catatan baru di Hot (`pribadiKasTerkini`): { tanggal, dicatatPada, pecahan:
-// { kertas_100000: 2, koin_500: 3, ... }, total }. Belum ada rumus / selisih.
+// { kertas_100000: 2, koin_500: 3, ... },
+// rekening: { 'BRI Qori': 150000, ... }, totalTunai, totalRekening, total }.
+// Rekening yang dikosongkan tidak ikut disimpan (beda dengan saldo 0).
+// Belum ada rumus / selisih.
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
@@ -13,6 +16,10 @@ const PECAHAN = [
   { bentuk: 'Kertas', nilai: [100000, 75000, 50000, 20000, 10000, 5000, 2000, 1000] },
   { bentuk: 'Koin', nilai: [1000, 500, 200, 100] },
 ]
+const REKENING = [
+  'BRI Qori', 'BRI Hanna', 'BCA Qori', 'SeaBank Qori', 'SeaBank Hanna',
+  'ShopeePay Qori', 'ShopeePay Hanna', 'DANA Qori', 'DANA Hanna',
+]
 const kunci = (bentuk, n) => `${bentuk.toLowerCase()}_${n}`
 const hitung = (isi) => PECAHAN.reduce((s, p) => s + p.nilai.reduce((t, n) => t + n * angka(isi[kunci(p.bentuk, n)]), 0), 0)
 const labelWaktu = (iso) => waktuWIB(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -20,6 +27,7 @@ const labelWaktu = (iso) => waktuWIB(new Date(iso), { day: 'numeric', month: 'sh
 export default function KasTerkiniPage() {
   const owner = useKhususOwner()
   const [isi, setIsi] = useState({})
+  const [saldo, setSaldo] = useState({})
   const [riwayat, setRiwayat] = useState(null)
   const [gagal, setGagal] = useState(false)
   const [sibuk, setSibuk] = useState(false)
@@ -32,15 +40,19 @@ export default function KasTerkiniPage() {
   }, [owner])
   if (!owner) return null
 
-  const total = hitung(isi)
-  const terisi = Object.values(isi).some((v) => v !== '')
+  const totalTunai = hitung(isi)
+  const totalRekening = REKENING.reduce((s, n) => s + angka(saldo[n]), 0)
+  const total = totalTunai + totalRekening
+  const terisi = [...Object.values(isi), ...Object.values(saldo)].some((v) => v !== '')
   const simpan = async () => {
     if (!terisi || sibuk) return
     setSibuk(true)
     try {
       const pecahan = Object.fromEntries(PECAHAN.flatMap((p) => p.nilai.map((n) => [kunci(p.bentuk, n), angka(isi[kunci(p.bentuk, n)])])))
-      await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), pecahan, total })
+      const rekening = Object.fromEntries(REKENING.filter((n) => (saldo[n] ?? '') !== '').map((n) => [n, angka(saldo[n])]))
+      await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), pecahan, rekening, totalTunai, totalRekening, total })
       setIsi({})
+      setSaldo({})
       setInfo(`Tersimpan ${formatRp(total)}`)
     } catch (e) {
       alert('Gagal menyimpan: ' + e.message)
@@ -75,12 +87,27 @@ export default function KasTerkiniPage() {
             })}
           </div>
         ))}
+        <div role="group" aria-label="Rekening" className="px-3.5 pt-2.5 pb-1 border-t border-gray-100">
+          <p className="text-xs font-medium text-gray-400">Rekening</p>
+          {REKENING.map((n) => (
+            <label key={n} className="py-1 flex items-center gap-2 text-sm">
+              <span className="flex-1 min-w-0 truncate text-gray-700">{n}</span>
+              <span className="text-gray-400">Rp</span>
+              <input inputMode="numeric" aria-label={n} placeholder="0" value={(saldo[n] ?? '') === '' ? '' : angka(saldo[n]).toLocaleString('id-ID')}
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 12); setSaldo((x) => ({ ...x, [n]: v })); setInfo('') }}
+                className="w-36 h-9 px-2.5 rounded-lg border border-gray-200 bg-gray-50 text-right text-[15px]! tabular-nums text-gray-900 outline-none focus:border-blue-500 focus:bg-white" />
+            </label>
+          ))}
+        </div>
         <div className="sticky bottom-0 mt-1 px-3.5 py-2.5 flex items-center gap-3 bg-white border-t border-gray-100 rounded-b-xl">
           <span className="flex-1 min-w-0">
-            <span className="block text-xs text-gray-400">Total</span>
+            {totalRekening > 0 ? (<>
+              <span className="block text-xs text-gray-400 tabular-nums">Tunai {formatRp(totalTunai)}</span>
+              <span className="block text-xs text-gray-400 tabular-nums">Rekening {formatRp(totalRekening)}</span>
+            </>) : <span className="block text-xs text-gray-400">Total</span>}
             <span data-total className="block text-lg font-semibold tabular-nums text-gray-900">{formatRp(total)}</span>
           </span>
-          <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="h-11 px-8 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
+          <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="h-11 shrink-0 px-6 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
         </div>
       </div>
       {info && <p role="status" className="mt-2 px-1 text-[13px] text-green-700">✓ {info}</p>}
@@ -107,6 +134,9 @@ export default function KasTerkiniPage() {
             <p key={b + n} className="py-1.5 flex justify-between text-sm tabular-nums">
               <span className="text-gray-600">{b} {n.toLocaleString('id-ID')} × {q}</span><span className="text-gray-900">{formatRp(n * q)}</span>
             </p>
+          ))}
+          {REKENING.filter((n) => lihat.rekening?.[n] !== undefined).map((n) => (
+            <p key={n} className="py-1.5 flex justify-between text-sm tabular-nums"><span className="text-gray-600">{n}</span><span className="text-gray-900">{formatRp(lihat.rekening[n])}</span></p>
           ))}
           <button type="button" onClick={hapus} className="mt-3 w-full h-11 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus catatan</button>
         </Lembar>
