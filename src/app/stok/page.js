@@ -1,0 +1,216 @@
+'use client'
+
+// Stok sparepart: semua belanja operasional dengan akun 'Persediaan sparepart'
+// (lihat lib/stok.js). Sisa berkurang otomatis saat dipilih di pekerjaan
+// transaksi. Owner bisa menambah belanja & mencocokkan sisa; akun toko melihat.
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { db } from '@/lib/firebase'
+import { useAuth } from '@/lib/auth'
+import { addDoc, collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
+import { tanggalWIB } from '@/lib/tanggal'
+import { AKUN_STOK, KATEGORI_STOK, hargaStok, kueriStok, namaStok, nilaiKeluar, nilaiSisa, sisaStok, totalPakai } from '@/lib/stok'
+
+const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
+const angka = (s) => Number(String(s ?? '').replace(/\D/g, '')) || 0
+const tgl = (iso) => { const [y, m, d] = (iso || '').split('-').map(Number); return d ? `${d} ${NAMA_BULAN[m - 1]} ${y}` : '-' }
+const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
+const tanpaLangganan = () => () => {}
+const kelasInput = 'w-full min-w-0 h-11 px-3 rounded-xl border border-gray-300 bg-white text-[15px] text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
+
+function Lembar({ judul, onTutup, children }) {
+  return (
+    <div className="fixed inset-0 z-[80] bg-black/50 flex items-end md:items-center md:justify-center" onClick={onTutup}>
+      <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
+        className="w-full md:max-w-md max-h-[88dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl shadow-2xl px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center gap-2 mb-3">
+          <p className="flex-1 min-w-0 truncate text-[16px] font-semibold text-gray-900">{judul}</p>
+          <button type="button" onClick={onTutup} aria-label="Tutup" className="shrink-0 w-8 h-8 rounded-full bg-gray-100 text-gray-500">✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+const Isian = ({ label, children }) => (
+  <label className="block min-w-0"><span className="block mb-1 text-[13px] text-gray-500">{label}</span>{children}</label>
+)
+
+// Belanja stok baru (b kosong) atau ubah / cocokkan barang yang ada.
+function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
+  const [f, setF] = useState(() => b
+    ? { nama: b.stokNama || b.keterangan || '', qty: b.stokQty || '', sisa: b.stokQty ? sisaStok(b) : '' }
+    : { nama: '', qty: '', total: '', tanggal: tanggalWIB(), toko: toko || (daftarToko.length === 1 ? daftarToko[0] : '') })
+  const [sibuk, setSibuk] = useState(false)
+  const ubah = (x) => setF((p) => ({ ...p, ...x }))
+  const terpakai = b ? totalPakai(b).qty : 0
+  const qty = angka(f.qty)
+  const keluar = b ? qty - terpakai - (f.sisa === '' ? qty - terpakai : angka(f.sisa)) : 0
+  const salah = !b || !qty ? '' : qty < terpakai ? `Sudah dipakai ${terpakai} di transaksi.` : keluar < 0 ? `Sisa paling banyak ${qty - terpakai}.` : ''
+  const bisa = f.nama.trim() && qty > 0 && !salah && !sibuk && (b || (angka(f.total) > 0 && f.tanggal && f.toko))
+
+  const simpan = async () => {
+    if (!bisa) return
+    setSibuk(true)
+    try {
+      if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), stokQty: qty, stokKeluar: keluar, stokCek: deleteField() })
+      else {
+        await addDoc(collection(db, 'biayaOperasional'), {
+          ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: angka(f.total), keterangan: f.nama.trim(), tanggal: f.tanggal,
+          stokNama: f.nama.trim(), stokQty: qty,
+        })
+      }
+      onTutup()
+    } catch (e) {
+      setSibuk(false)
+      alert('Gagal menyimpan: ' + e.message)
+    }
+  }
+  const pemakaian = Object.entries(b?.stokPakai || {}).sort((x, y) => (y[1].tanggal || '').localeCompare(x[1].tanggal || ''))
+  const isiAngka = (k, label) => (
+    <Isian label={label}>
+      <input aria-label={label} inputMode="numeric" placeholder="0" value={f[k] === '' ? '' : angka(f[k]).toLocaleString('id-ID')}
+        onChange={(e) => ubah({ [k]: e.target.value === '' ? '' : angka(e.target.value) })} className={kelasInput} />
+    </Isian>
+  )
+
+  return (
+    <Lembar judul={b ? namaStok(b) : 'Belanja Stok'} onTutup={() => !sibuk && onTutup()}>
+      {b && <p className="-mt-2 mb-3 text-[13px] text-gray-500">Dibeli {tgl(b.tanggal)} · {formatRp(b.jumlah)} · Toko {b.kodeToko}</p>}
+      {bisaUbah && (
+        <div className="flex flex-col gap-3">
+          {b?.stokCek && <p className="px-3 py-2 rounded-lg bg-amber-50 text-[13px] text-amber-800">Cocokkan dengan barang aslinya, lalu simpan.</p>}
+          {!b && daftarToko.length > 1 && (
+            <div role="radiogroup" aria-label="Toko" className="flex gap-1.5">
+              {daftarToko.map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={f.toko === k} onClick={() => ubah({ toko: k })}
+                  className={`flex-1 h-10 rounded-xl text-sm ${f.toko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>Toko {k}</button>
+              ))}
+            </div>
+          )}
+          <Isian label="Nama barang"><input aria-label="Nama barang" value={f.nama} placeholder="LCD Redmi 9A" onChange={(e) => ubah({ nama: e.target.value })} className={kelasInput} /></Isian>
+          <div className="grid grid-cols-2 gap-3">
+            {isiAngka('qty', b ? 'Jumlah dibeli' : 'Jumlah barang')}
+            {b ? isiAngka('sisa', 'Sisa sekarang') : isiAngka('total', 'Total harga (Rp)')}
+          </div>
+          {!b && <Isian label="Tanggal"><input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} /></Isian>}
+          {salah && <p className="text-[13px] text-red-600">{salah}</p>}
+          {!salah && keluar > 0 && <p className="text-[13px] text-gray-500">{keluar} keluar di luar transaksi (rusak, hilang, latihan) dihitung sebagai beban {formatRp(nilaiKeluar({ ...b, stokQty: qty, stokKeluar: keluar }))}.</p>}
+          {!b && qty > 0 && angka(f.total) > 0 && <p className="text-[13px] text-gray-500">Modal per barang {formatRp(hargaStok({ jumlah: angka(f.total), stokQty: qty }))}. Otomatis tercatat juga di Operasional.</p>}
+          <button type="button" disabled={!bisa} onClick={simpan} className="h-12 rounded-xl bg-blue-600 text-white font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
+        </div>
+      )}
+      {b && (
+        <div className="mt-4">
+          <p className="mb-1 text-[13px] text-gray-500">Dipakai di transaksi</p>
+          {pemakaian.length === 0 ? <p className="text-sm text-gray-400">Belum pernah dipakai.</p> : (
+            <ul className="divide-y divide-gray-100">
+              {pemakaian.map(([id, p]) => (
+                <li key={id} className="py-2 flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0"><span className="block truncate text-gray-900">{[p.nama, p.merk].filter(Boolean).join(' · ') || p.trx}</span><span className="block text-xs text-gray-400">{tgl(p.tanggal)}</span></span>
+                  <span className="shrink-0 text-right tabular-nums text-gray-700">×{p.qty}<span className="block text-xs text-gray-400">{formatRp(p.nilai)}</span></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Lembar>
+  )
+}
+
+export default function Stok() {
+  const { user } = useAuth()
+  const owner = user?.role === 'owner'
+  const tokoSendiri = user?.role === 'toko' ? user.kodeToko : null
+  const [stok, setStok] = useState(null)
+  const [gagal, setGagal] = useState(false)
+  const [daftarToko, setDaftarToko] = useState([])
+  const [pilihToko, setPilihToko] = useState('')
+  const [cari, setCari] = useState('')
+  const [bukaHabis, setBukaHabis] = useState(false)
+  const [lembar, setLembar] = useState(null) // 'baru' | id
+  const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
+  const toko = tokoSendiri || pilihToko
+
+  useEffect(() => {
+    if (!user) return
+    return onSnapshot(kueriStok(tokoSendiri), (s) => { setStok(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setGagal(false) }, () => setGagal(true))
+  }, [user, tokoSendiri])
+  useEffect(() => {
+    if (!owner) return
+    getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
+    const buka = () => setLembar('baru')
+    window.addEventListener('erp:stok-baru', buka)
+    return () => window.removeEventListener('erp:stok-baru', buka)
+  }, [owner])
+
+  const q = cari.trim().toLowerCase()
+  const punya = (stok || []).filter((b) => !toko || b.kodeToko === toko)
+  const isi = punya.filter((b) => !q || namaStok(b).toLowerCase().includes(q)).sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
+  const habis = isi.filter((b) => b.stokQty && sisaStok(b) === 0)
+  const ada = isi.filter((b) => !habis.includes(b))
+  const barang = lembar && lembar !== 'baru' ? (stok || []).find((b) => b.id === lembar) : null
+
+  const baris = (b) => (
+    <li key={b.id}>
+      <button type="button" onClick={() => setLembar(b.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50 md:hover:bg-gray-50">
+        <span className="min-w-0">
+          <span className="block truncate text-sm text-gray-900">{namaStok(b)}</span>
+          <span className="block truncate text-xs text-gray-400">
+            {b.stokQty ? `${formatRp(hargaStok(b))}/barang` : formatRp(b.jumlah)}{!toko && ` · ${b.kodeToko}`}
+            {b.stokCek && <span className="text-amber-700"> · {b.stokQty ? 'cek sisanya' : 'isi jumlahnya'}</span>}
+          </span>
+        </span>
+        <span className="shrink-0 text-right tabular-nums">
+          <span className="block text-sm font-semibold text-gray-900">{b.stokQty ? `Sisa ${sisaStok(b)}` : '?'}</span>
+          {b.stokQty > 0 && <span className="block text-xs text-gray-400">dari {b.stokQty}</span>}
+        </span>
+      </button>
+    </li>
+  )
+  const opsiToko = (kelas) => <>
+    <option value="" className={kelas}>Semua Toko</option>
+    {daftarToko.map((k) => <option key={k} value={k} className={kelas}>Toko {k}</option>)}
+  </>
+
+  return (
+    <div className="px-3 py-3 md:p-8 md:max-w-3xl md:mx-auto">
+      {owner && slotSubjudul && createPortal(
+        <span className="md:hidden relative inline-flex items-center max-w-full">
+          <select value={pilihToko} onChange={(e) => setPilihToko(e.target.value)} aria-label="Filter toko"
+            className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">{opsiToko('text-gray-800')}</select>
+          <span aria-hidden="true" className="pointer-events-none absolute right-0 text-[9px] text-blue-100">▼</span>
+        </span>, slotSubjudul)}
+      <div className="hidden md:flex items-center gap-3 mb-5">
+        <h1 className="flex-1 text-2xl font-bold text-gray-900">Stok Sparepart</h1>
+        {owner && <select value={pilihToko} onChange={(e) => setPilihToko(e.target.value)} aria-label="Filter toko desktop" className="h-10 px-3 rounded-lg border border-gray-300 bg-white text-sm text-gray-900">{opsiToko()}</select>}
+        {owner && <button type="button" onClick={() => setLembar('baru')} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Belanja Stok</button>}
+      </div>
+
+      <div className="px-3.5 py-3 rounded-xl bg-white flex items-center justify-between text-sm">
+        <span className="text-gray-500">Nilai stok</span>
+        <span className="font-semibold tabular-nums text-gray-900">{stok ? formatRp(punya.reduce((s, b) => s + nilaiSisa(b), 0)) : '…'}</span>
+      </div>
+      {punya.length > 5 && (
+        <input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari barang" aria-label="Cari barang"
+          className="mt-2 w-full h-11 px-3.5 rounded-xl bg-white text-[15px] text-gray-900 outline-none" />
+      )}
+      {gagal ? <p className="py-10 text-center text-sm text-red-600">Stok gagal dimuat. Periksa koneksi lalu buka lagi.</p>
+        : stok === null ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
+          : isi.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">{q ? 'Barang tidak ditemukan.' : 'Belum ada stok.'}</p> : (
+            <>
+              {ada.length > 0 && <ul aria-label="Stok tersedia" className="mt-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{ada.map(baris)}</ul>}
+              {habis.length > 0 && (
+                <>
+                  <button type="button" aria-expanded={bukaHabis} onClick={() => setBukaHabis(!bukaHabis)} className="mt-3 mb-1 px-1 py-1 text-xs font-medium text-gray-500">Habis · {habis.length} {bukaHabis ? '▴' : '▾'}</button>
+                  {bukaHabis && <ul aria-label="Stok habis" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{habis.map(baris)}</ul>}
+                </>
+              )}
+            </>
+          )}
+      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={toko} daftarToko={daftarToko} bisaUbah={owner} onTutup={() => setLembar(null)} />}
+    </div>
+  )
+}

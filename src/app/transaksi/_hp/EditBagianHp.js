@@ -15,6 +15,7 @@ import {
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
 import { hapusTransaksi } from '@/lib/hapusTransaksi'
+import { hargaStok, kueriStok, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
 import { useAuth } from '@/lib/auth'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { rapikanNoHp } from '@/lib/nomorWA'
@@ -378,11 +379,27 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
     tanggalTF: pekerjaanLama.tanggalTF || '',
     modalCash: pekerjaanLama.modalCash?.toString() || '',
     biayaDeal: pekerjaanLama.biayaDeal?.toString() || '',
+    stok: (pekerjaanLama.stokDipakai || []).map((x) => ({ id: x.id, qty: x.qty })),
   } : {
     ...formPekerjaanKosong,
     teknisi: karyawanAktif[0] ? labelTeknisi(karyawanAktif[0]) : '',
   })
+  // Asal sparepart: 'langsung' (Modal TF / cash) atau 'stok'. Hanya mengganti
+  // isian yang tampil; satu pekerjaan boleh memakai keduanya.
+  const [asalModal, setAsalModal] = useState(pekerjaanLama?.stokDipakai?.length && !pekerjaanLama.modalTF && !pekerjaanLama.modalCash ? 'stok' : 'langsung')
+  const [daftarStok, setDaftarStok] = useState(null)
   const [menyimpan, jalankan] = useSimpan()
+
+  // Stok toko ini — dibaca saat bagian stok dibuka (atau pekerjaannya sudah memakai stok).
+  const perluStok = asalModal === 'stok' || f.stok.length > 0
+  useEffect(() => {
+    if (!perluStok) return
+    let batal = false
+    getDocs(kueriStok(trx.kodeToko)).then((snap) => {
+      if (!batal) setDaftarStok(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+    }).catch(() => { if (!batal) setDaftarStok([]) })
+    return () => { batal = true }
+  }, [perluStok, trx.kodeToko])
 
   // Kategori eksekusi sesuai jenis unit — dibaca sekali saat popup dibuka.
   useEffect(() => {
@@ -405,7 +422,21 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
   const modalTF = Number(parseAngka(f.modalTF || '0')) || 0
   const modalCash = Number(parseAngka(f.modalCash || '0')) || 0
   const biayaDeal = Number(parseAngka(f.biayaDeal || '0')) || 0
-  const margin = biayaDeal - modalTF - modalCash
+  const idPekerjaan = pekerjaanLama?.id
+  const barisStok = f.stok.map((x) => {
+    const b = daftarStok?.find((s) => s.id === x.id)
+    const lama = pekerjaanLama?.stokDipakai?.find((s) => s.id === x.id)
+    return {
+      ...x, nama: b ? namaStok(b) : lama?.nama || 'Memuat…',
+      maks: b ? sisaStok(b, idPekerjaan) : x.qty, nilai: b ? nilaiAmbil(b, x.qty, idPekerjaan) : lama?.nilai || 0,
+    }
+  })
+  const modalStok = barisStok.reduce((s, x) => s + x.nilai, 0)
+  const bisaDipilih = (daftarStok || [])
+    .filter((b) => sisaStok(b, idPekerjaan) > 0 && !f.stok.some((x) => x.id === b.id))
+    .sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
+  const ubahStok = (id, qty) => setF((x) => ({ ...x, stok: qty > 0 ? x.stok.map((s) => (s.id === id ? { ...s, qty } : s)) : x.stok.filter((s) => s.id !== id) }))
+  const margin = biayaDeal - modalTF - modalCash - modalStok
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   const setAngka = (k) => (e) => setF((x) => ({ ...x, [k]: parseAngka(e.target.value) }))
 
@@ -467,16 +498,49 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
         <Isian label="Tgl selesai" catatan="(opsional)">
           <input type="date" value={f.tanggalSelesai} onChange={set('tanggalSelesai')} className={kelasInput} />
         </Isian>
+        <Isian label="Sparepart" div>
+          <div role="radiogroup" aria-label="Asal sparepart" className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-gray-100">
+            {[['langsung', 'Belanja langsung'], ['stok', 'Ambil dari stok']].map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={asalModal === k} onClick={() => setAsalModal(k)}
+                className={`h-8 rounded-md text-[13px] ${asalModal === k ? 'bg-white text-blue-600 font-semibold shadow-sm' : 'text-gray-500'}`}>{label}</button>
+            ))}
+          </div>
+          {asalModal === 'stok' && modalTF + modalCash > 0 && <p className="mt-1 text-[12px] text-gray-500">Belanja langsung {formatRp(modalTF + modalCash)} tetap dihitung.</p>}
+          {asalModal === 'langsung' && modalStok > 0 && <p className="mt-1 text-[12px] text-gray-500">Dari stok {formatRp(modalStok)} tetap dihitung.</p>}
+        </Isian>
+        {asalModal === 'stok' && (
+          <Isian label="Barang" div>
+            {barisStok.map((x) => (
+              <div key={x.id} data-stok={x.id} className="mb-1.5 pl-3 pr-1.5 py-1.5 border border-gray-200 rounded-lg flex items-center gap-1">
+                <span className="flex-1 min-w-0">
+                  <span className="line-clamp-2 break-words text-[14px] leading-snug text-gray-900">{x.nama}</span>
+                  <span className="block text-[12px] text-gray-500 tabular-nums">{formatRp(x.nilai)}</span>
+                </span>
+                <button type="button" aria-label={`Kurangi ${x.nama}`} onClick={() => ubahStok(x.id, x.qty - 1)} className="w-9 h-9 rounded-full text-lg text-gray-500 active:bg-gray-100">−</button>
+                <span aria-label="Jumlah dipakai" className="w-6 text-center text-[15px] font-semibold tabular-nums">{x.qty}</span>
+                <button type="button" aria-label={`Tambah ${x.nama}`} disabled={x.qty >= x.maks} onClick={() => ubahStok(x.id, x.qty + 1)} className="w-9 h-9 rounded-full text-lg text-blue-600 active:bg-gray-100 disabled:text-gray-300">+</button>
+              </div>
+            ))}
+            {daftarStok === null ? <p className="py-2 text-[13px] text-gray-400">Memuat stok…</p> : bisaDipilih.length > 0 ? (
+              <select aria-label="Pilih barang stok" value="" onChange={(e) => { const id = e.target.value; if (id) setF((x) => ({ ...x, stok: [...x.stok, { id, qty: 1 }] })) }} className={kelasInput}>
+                <option value="">{f.stok.length ? '+ Tambah barang' : 'Pilih barang'}</option>
+                {bisaDipilih.map((b) => <option key={b.id} value={b.id}>{namaStok(b)} · sisa {sisaStok(b, idPekerjaan)} · {formatRp(hargaStok(b))}</option>)}
+              </select>
+            ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : 'Belum ada stok yang tersisa.'}</p>}
+          </Isian>
+        )}
+        {asalModal === 'langsung' && (<>
         <Isian label="Modal TF">
           <input value={formatAngka(f.modalTF)} onChange={setAngka('modalTF')} inputMode="numeric" placeholder="0" className={kelasInput} />
         </Isian>
         <Isian label="Modal cash">
           <input value={formatAngka(f.modalCash)} onChange={setAngka('modalCash')} inputMode="numeric" placeholder="0" className={kelasInput} />
         </Isian>
+        </>)}
         <Isian label="Biaya deal">
           <input value={formatAngka(f.biayaDeal)} onChange={setAngka('biayaDeal')} inputMode="numeric" placeholder="0" className={kelasInput} />
         </Isian>
-      {modalTF > 0 && (
+      {modalTF > 0 && asalModal === 'langsung' && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-2.5">
           <Isian label="Tgl TF dari pusat">
             <input type="date" value={f.tanggalTF} onChange={set('tanggalTF')} className={kelasInput} />

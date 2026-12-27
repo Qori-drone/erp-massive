@@ -299,6 +299,9 @@ function IsiRincian({ trx, ringkasan, onEditBagian }) {
                 <BarisHp label="Teknisi">{p.teknisi || '-'}</BarisHp>
                 <BarisHp label="Modal cash">{formatRp(p.modalCash)}</BarisHp>
                 <BarisHp label="Modal TF">{formatRp(p.modalTF)}</BarisHp>
+                {p.modalStok > 0 && (
+                  <BarisHp label="Modal stok">{formatRp(p.modalStok)} · {(p.stokDipakai || []).map((x) => `${x.nama} ×${x.qty}`).join(', ')}</BarisHp>
+                )}
               </div>
             ))}
             <div className="flex justify-between text-xs font-semibold text-gray-900 pt-0.5">

@@ -3,6 +3,7 @@
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import OperasionalHp from './OperasionalHp'
+import { adaPemakaian } from '@/lib/stok'
 import { akunBawaan, akunBiaya, bukanBeban, ringkasAkun } from '@/lib/akunOperasional'
 import { db } from '@/lib/firebase'
 import {
@@ -261,6 +262,7 @@ const importDefault = async () => {
   }
 
   const hapusBiaya = async (id) => {
+    if (adaPemakaian(daftarBiaya.find((b) => b.id === id) || {})) { alert('Stok ini sudah dipakai di transaksi. Hapus dulu dari pekerjaannya.'); return }
     await deleteDoc(doc(db, 'biayaOperasional', id))
   }
 

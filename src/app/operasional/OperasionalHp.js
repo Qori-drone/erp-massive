@@ -10,7 +10,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, deleteField, doc, updateDoc } from 'firebase/firestore'
-import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, akunBiaya, ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_STOK, adaPemakaian, totalPakai } from '@/lib/stok'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 
 const BULAN_AWAL = '2025-01'
@@ -74,14 +75,22 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
   const [cari, setCari] = useState('')
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
+  // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
+  const akunIni = f.akun || (f.kategori ? akunBawaan(f) : '')
+  const stok = akunIni === AKUN_STOK
   const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
+    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0))
 
   const simpan = async () => {
     if (!bisa) return
+    const terpakai = totalPakai(awal).qty + angka(awal.stokKeluar)
+    if (adaPemakaian(awal) && (!stok || f.kodeToko !== awal.kodeToko)) { alert('Stok ini sudah dipakai di transaksi, jadi akun dan tokonya tidak bisa diganti.'); return }
+    if (stok && angka(f.stokQty) < terpakai) { alert(`Sudah terpakai ${terpakai}, jumlah barang tidak bisa kurang dari itu.`); return }
     setSibuk(true)
     const data = {
       kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori,
-      akun: f.akun || akunBawaan(f), jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
+      akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
+      ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty) } : {}),
     }
     try {
       if (awal.id) await updateDoc(doc(db, 'biayaOperasional', awal.id), awal.perluCek ? { ...data, perluCek: deleteField() } : data)
@@ -93,6 +102,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
     }
   }
   const hapus = async () => {
+    if (adaPemakaian(awal)) { alert('Stok ini sudah dipakai di transaksi. Hapus dulu dari pekerjaannya.'); return }
     if (!confirm(`Hapus biaya ${f.kategori} ${formatRp(awal.jumlah)}?`)) return
     setSibuk(true)
     try {
@@ -168,6 +178,14 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
               </span>
             </label>
           )}
+          {stok && [['stokNama', 'Nama barang', 'LCD Redmi 9A'], ['stokQty', 'Jumlah barang', '0']].map(([k, label, contoh]) => (
+            <label key={k} className="h-12 flex items-center gap-3">
+              <span className="shrink-0 w-24 text-sm text-gray-500">{label}</span>
+              <input type="text" aria-label={label} placeholder={contoh} value={f[k] || ''} inputMode={k === 'stokQty' ? 'numeric' : undefined}
+                onChange={(e) => ubah({ [k]: k === 'stokQty' ? angka(e.target.value) : e.target.value })}
+                className="flex-1 min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
+            </label>
+          ))}
           <label className="h-12 flex items-center gap-3">
             <span className="shrink-0 w-24 text-sm text-gray-500">Tanggal</span>
             <input type="date" aria-label="Tanggal" value={f.tanggal} min={`${BULAN_AWAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })}
@@ -221,7 +239,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const perluCek = biaya.filter((b) => b.perluCek)
   // Akun yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
   const grupAktif = perGrup.some(([g]) => g === grup) || (grup === PERLU_CEK && perluCek.length) ? grup : SEMUA
-  const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => akunBiaya(b) === grupAktif)
+  const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(b).some(([a]) => a === grupAktif))
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))

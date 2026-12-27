@@ -5,13 +5,14 @@
 // 2. Transaksi & pekerjaannya dihapus sekaligus (batch) dari Hot / Warm.
 // 3. Angkanya dikeluarkan dari keuangan harian, Margin Toko, dan rekap bulanan
 //    — kebalikan dari yang dicatat saat pembayaran / pekerjaan disimpan dan
-//    saat unit diambil.
+//    saat unit diambil. Sparepart yang diambil dari stok kembali ke stok.
 'use client'
 
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { bucketDariSlotPembayaran, catatSelisihBucket, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { sinkronRekapBulanan, bucketRekap, nilaiRekap, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
+import { kembalikanStok } from '@/lib/stok'
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch } from 'firebase/firestore'
 
 // Bucket "tanggal -> kolom" keuangan harian milik satu transaksi.
@@ -64,10 +65,11 @@ export async function hapusTransaksi({ id, sumber, oleh }) {
   const hasil = await Promise.allSettled([
     trx.kodeToko ? catatSelisihBucket(trx.kodeToko, bucketTransaksi(trx, pekerjaan), {}) : null,
     sudahDiambil ? catatDeltaMargin(trx.kodeToko, trx.tanggalDiambil, {
-      masukCash: -nilai.omsetCash, masukTF: -nilai.omsetTF, modalTF: -nilai.modalTF, modalCash: -nilai.modalCash,
+      masukCash: -nilai.omsetCash, masukTF: -nilai.omsetTF, modalTF: -nilai.modalTF, modalCash: -nilai.modalCash, modalStok: -nilai.modalStok,
     }) : null,
-    // Nilai 0 = field transaksinya dihapus dari kelima dokumen rekap.
+    // Nilai 0 = field transaksinya dihapus dari semua dokumen rekap.
     sinkronRekapBulanan({ id, trx: { ...trx, bayarCash: 0, nominalTF: 0 }, pekerjaan: [] }),
+    ...pekerjaan.map(kembalikanStok),
   ])
   return { angkaBeres: hasil.every((h) => h.status === 'fulfilled') }
 }

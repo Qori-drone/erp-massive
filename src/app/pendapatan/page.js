@@ -20,6 +20,7 @@ const JENIS = [
   { kunci: 'omsetTF', label: 'Omset TF' },
   { kunci: 'modalCash', label: 'Modal Cash' },
   { kunci: 'modalTF', label: 'Modal TF' },
+  { kunci: 'modalStok', label: 'Modal Stok' }, // hanya tampil kalau ada isinya
 ]
 const BULAN_AWAL = '2026-01' // rekap mulai Januari 2026
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -93,7 +94,7 @@ export default function PendapatanPage() {
   const kunciDok = kodeToko.flatMap((k) => Object.values(KOLEKSI_REKAP).map((kol) => `${kol}/${k}_${bucket}`))
   const kunciGabung = kunciDok.join('|')
 
-  // Dengarkan 5 dokumen rekap (per toko) untuk bulan terpilih.
+  // Dengarkan dokumen rekap (per toko) untuk bulan terpilih.
   useEffect(() => {
     if (!kunciGabung) return
     const unsub = kunciGabung.split('|').map((k) => {
@@ -238,7 +239,7 @@ export default function PendapatanPage() {
           </div>
         )
       })()}
-        {JENIS.map((j) => {
+        {JENIS.filter((j) => j.kunci !== 'modalStok' || j.kunci === jenis || rekap.modalStok?.total).map((j) => {
           const aktif = j.kunci === jenis
           const total = rekap[j.kunci]?.total || 0
           return (

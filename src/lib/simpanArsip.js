@@ -104,16 +104,18 @@ export async function tandaiDiambil(trx, updateData) {
     lokasi = 'hot'
   }
 
-  let modalTF = 0, modalCash = 0
+  let modalTF = 0, modalCash = 0, modalStok = 0
   daftarPekerjaan.forEach((p) => {
     modalTF += Number(p.modalTF) || 0
     modalCash += Number(p.modalCash) || 0
+    modalStok += Number(p.modalStok) || 0
   })
   await catatDeltaMargin(dataFinal.kodeToko, dataFinal.tanggalDiambil, {
     masukCash: Number(dataFinal.bayarCash) || 0,
     masukTF: Number(dataFinal.nominalTF) || 0,
     modalTF,
     modalCash,
+    modalStok,
   })
   catatRekap({ id, trx: dataFinal, pekerjaan: daftarPekerjaan, bucketLama: bucketRekap(trx) })
   return lokasi

@@ -265,14 +265,15 @@ export default function KontrolKeuanganToko() {
       const potensi = {}
       await Promise.all(trxAktif.map(async (t) => {
         const snapPek = await getDocs(collection(db, 'transaksi', t.id, 'pekerjaan'))
-        let modalTF = 0, modalCash = 0
+        let modalTF = 0, modalCash = 0, modalStok = 0
         snapPek.docs.forEach((p) => {
           const d = p.data()
           modalTF += Number(d.modalTF) || 0
           modalCash += Number(d.modalCash) || 0
+          modalStok += Number(d.modalStok) || 0
         })
         const masuk = (Number(t.bayarCash) || 0) + (Number(t.nominalTF) || 0)
-        const modal = modalTF + modalCash
+        const modal = modalTF + modalCash + modalStok
         if (!potensi[t.kodeToko]) potensi[t.kodeToko] = { masuk: 0, modal: 0 }
         potensi[t.kodeToko].masuk += masuk
         potensi[t.kodeToko].modal += modal
@@ -458,7 +459,7 @@ export default function KontrolKeuanganToko() {
   // pakai tanggal aktual & semua data apa adanya tanpa memandang status
   // pengambilan.
   const barisMarginBulanIni = useMemo(
-    () => agregasiPerTanggal(marginHarian, ['masukCash', 'masukTF', 'modalTF', 'modalCash']),
+    () => agregasiPerTanggal(marginHarian, ['masukCash', 'masukTF', 'modalTF', 'modalCash', 'modalStok']),
     [marginHarian, ymAktif, filterToko, daftarPeriode, modeSetahun, customTahun]
   )
 
@@ -468,7 +469,7 @@ export default function KontrolKeuanganToko() {
     const omsetTF = r.masukTF || 0
     const modalTF = r.modalTF || 0
     const modalCash = r.modalCash || 0
-    const margin = (omsetCash + omsetTF) - (modalTF + modalCash)
+    const margin = (omsetCash + omsetTF) - (modalTF + modalCash + (r.modalStok || 0))
     return { tanggal: r.tanggal, omsetCash, omsetTF, modalTF, modalCash, margin }
   }), [barisMarginBulanIni])
 

@@ -14,6 +14,7 @@ const menuOwner = [
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
   { label: 'Pendapatan', icon: '💹', href: '/pendapatan', grup: 'TOKO' },
   { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'TOKO' },
+  { label: 'Stok', icon: '📦', href: '/stok', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
@@ -49,7 +50,7 @@ const menuManajemen = menuOwner
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/pendapatan', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/stok', '/kas', '/setoran', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -64,10 +65,12 @@ const TOMBOL_TAMBAH_HP = {
   '/transaksi': { event: EVENT_TRANSAKSI_BARU, label: 'Transaksi Baru' },
   '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
   '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
+  '/stok': { event: 'erp:stok-baru', label: 'Belanja Stok', hanyaOwner: true },
 }
 function TombolTambahHp({ pathname }) {
+  const { user } = useAuth()
   const tombol = TOMBOL_TAMBAH_HP[pathname]
-  if (!tombol) return null
+  if (!tombol || (tombol.hanyaOwner && user?.role !== 'owner')) return null
   return (
     <div className="md:hidden shrink-0 ml-auto flex items-center">
       <button onClick={() => window.dispatchEvent(new Event(tombol.event))}
@@ -87,12 +90,12 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/operasional', '/kas', '/setoran']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/operasional', '/stok', '/kas', '/setoran']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
-// Laci (menu samping) HP lebih ringkas lagi: Kas Opname & Setoran & Modal
+// Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname & Setoran & Modal
 // dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
-const MENU_DISEMBUNYIKAN_LACI_HP = ['/kas', '/setoran']
+const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/kas', '/setoran']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 const DURASI_MENU_JUDUL = 160
@@ -226,8 +229,9 @@ function JudulTokoHp({ user, onLogout }) {
 // elemen yang menempel di bawah (kartu Transaksi, dsb.) bergeser ke atasnya.
 const NAV_BAWAH_HP = [
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
+  { href: '/stok', label: 'Stok', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
   { href: '/kas', label: 'Kas Opname', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
-  { href: '/setoran', label: 'Setoran & Modal', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
+  { href: '/setoran', label: 'Setoran & Modal', labelBar: 'Setoran', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
 ]
 const TINGGI_NAV_BAWAH = 'calc(56px + env(safe-area-inset-bottom, 0px))'
 function NavBawahHp({ menu, pathname }) {
@@ -265,7 +269,7 @@ function NavBawahHp({ menu, pathname }) {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
                 className="w-[22px] h-[22px]" aria-hidden="true"><path d={n.ikon} /></svg>
             </span>
-            <span className={`max-w-full truncate px-1 text-[11px] leading-tight ${aktif ? 'font-semibold text-blue-700' : 'text-gray-500'}`}>{n.label}</span>
+            <span className={`max-w-full truncate px-1 text-[11px] leading-tight ${aktif ? 'font-semibold text-blue-700' : 'text-gray-500'}`}>{n.labelBar || n.label}</span>
           </Link>
         )
       })}
@@ -307,6 +311,7 @@ const LEBAR_LAYOUT_HP = 360
 // Menu akun toko (bar atas desktop, laci & judul HP, bar navigasi bawah HP).
 const MENU_TOKO = [
   { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
+  { label: 'Stok', href: '/stok' },
   { label: 'Kas Opname', href: '/kas' },
   { label: 'Setoran & Modal', href: '/setoran' },
 ]

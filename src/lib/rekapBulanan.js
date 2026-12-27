@@ -1,11 +1,12 @@
 // Rekap keuangan BULANAN per toko (permintaan owner, 24 Des 2026).
 //
-// Ada 5 koleksi di Firestore Hot, masing-masing 1 dokumen per toko per bulan:
+// Ada 6 koleksi di Firestore Hot, masing-masing 1 dokumen per toko per bulan:
 //   rekapOmsetCash  — omset cash (bayarCash)
 //   rekapOmsetTF    — omset non-cash / TF (nominalTF)
 //   rekapModalCash  — modal cash (jumlah modalCash semua pekerjaan)
 //   rekapModalTF    — modal TF (jumlah modalTF semua pekerjaan)
-//   rekapMargin     — margin = omset cash + omset TF - modal TF - modal cash
+//   rekapModalStok  — modal dari stok sparepart (jumlah modalStok, lihat lib/stok.js)
+//   rekapMargin     — margin = omset cash + omset TF - modal TF - modal cash - modal stok
 //
 // ID dokumen: "{kodeToko}_{YYYY-MM}" menurut BULAN UNIT DIAMBIL (tanggalDiambil),
 // mis. "QT_2026-12". Transaksi yang unitnya belum diambil masuk ke dokumen
@@ -33,6 +34,7 @@ export const KOLEKSI_REKAP = {
   omsetTF: 'rekapOmsetTF',
   modalCash: 'rekapModalCash',
   modalTF: 'rekapModalTF',
+  modalStok: 'rekapModalStok',
   margin: 'rekapMargin',
 }
 const JENIS = Object.keys(KOLEKSI_REKAP)
@@ -53,12 +55,13 @@ export const bucketRekap = (t) =>
 export const nilaiRekap = (t, pekerjaan) => {
   const omsetCash = Number(t?.bayarCash) || 0
   const omsetTF = Number(t?.nominalTF) || 0
-  let modalTF = 0, modalCash = 0
+  let modalTF = 0, modalCash = 0, modalStok = 0
   ;(pekerjaan || []).forEach((p) => {
     modalTF += Number(p.modalTF) || 0
     modalCash += Number(p.modalCash) || 0
+    modalStok += Number(p.modalStok) || 0
   })
-  return { omsetCash, omsetTF, modalCash, modalTF, margin: omsetCash + omsetTF - modalTF - modalCash }
+  return { omsetCash, omsetTF, modalCash, modalTF, modalStok, margin: omsetCash + omsetTF - modalTF - modalCash - modalStok }
 }
 
 // id          : ID dokumen transaksi (= kode transaksi)

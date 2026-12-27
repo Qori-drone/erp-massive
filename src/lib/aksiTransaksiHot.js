@@ -14,12 +14,13 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { tanggalWIB } from '@/lib/tanggal'
 import { tandaiDiambil } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
+import { kembalikanStok, pindahkanStok } from '@/lib/stok'
 import { nomorWA } from '@/lib/nomorWA'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
 } from '@/lib/keuanganHarian'
 import {
-  doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, getDocs,
+  doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, getDocs, runTransaction,
 } from 'firebase/firestore'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
@@ -67,9 +68,10 @@ export const cocokkanTeknisi = (namaTersimpan, daftarKaryawan) => {
 export const formPekerjaanKosong = {
   teknisi: '', kategori: '', subKategori: '',
   rincian: '', garansi: '', tanggalSelesai: '',
-  modalTF: '', tanggalTF: '', modalCash: '', biayaDeal: '',
+  modalTF: '', tanggalTF: '', modalCash: '', biayaDeal: '', stok: [],
 }
 
+// form.stok = [{ id, qty }]: sparepart yang diambil dari stok (lib/stok.js).
 // Return false kalau isian wajib (teknisi, kategori) belum lengkap.
 export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
   if (!form.teknisi || !form.kategori) return false
@@ -100,6 +102,20 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
     if (lama.modalCash > 0 && tglModalCash) {
       bucketSebelum[tglModalCash] = { ...(bucketSebelum[tglModalCash] || {}), modalCash: lama.modalCash }
     }
+  }
+  const stokLama = pekerjaanLama?.stokDipakai || []
+  const pilihanStok = (form.stok || []).filter((x) => x.qty > 0)
+  if (stokLama.length || pilihanStok.length) {
+    // Pekerjaan & sisa stok disimpan sekaligus: dua orang tidak bisa mengambil
+    // barang terakhir yang sama.
+    const ref = pekerjaanLama ? doc(db, 'transaksi', id, 'pekerjaan', pekerjaanLama.id) : doc(collection(db, 'transaksi', id, 'pekerjaan'))
+    await runTransaction(db, async (tx) => {
+      const stok = await pindahkanStok(tx, { idPekerjaan: ref.id, trx, lama: stokLama, pilihan: pilihanStok, tanggal: tanggalWIB() })
+      const isi = { ...data, ...stok, margin: data.margin - stok.modalStok }
+      if (pekerjaanLama) tx.update(ref, isi)
+      else tx.set(ref, isi)
+    })
+  } else if (pekerjaanLama) {
     await updateDoc(doc(db, 'transaksi', id, 'pekerjaan', pekerjaanLama.id), data)
   } else {
     await addDoc(collection(db, 'transaksi', id, 'pekerjaan'), data)
@@ -125,6 +141,7 @@ export async function hapusPekerjaanHot({ trx, pekerjaan }) {
     }
   }
   catatRekap({ id: trx.id, trx })
+  await kembalikanStok(lama)
 }
 
 // ---------- Pembayaran ----------
@@ -246,17 +263,19 @@ export async function ulangStatusHot({ trx }) {
   if (!STATUS_BISA_ULANG.includes(trx.status)) return
   if ((trx.status === 'Selesai' || trx.status === 'Batal') && trx.tanggalDiambil) {
     const snapPekerjaan = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
-    let modalTF = 0, modalCash = 0
+    let modalTF = 0, modalCash = 0, modalStok = 0
     snapPekerjaan.docs.forEach((p) => {
       const d = p.data()
       modalTF += Number(d.modalTF) || 0
       modalCash += Number(d.modalCash) || 0
+      modalStok += Number(d.modalStok) || 0
     })
     await catatDeltaMargin(trx.kodeToko, trx.tanggalDiambil, {
       masukCash: -(Number(trx.bayarCash) || 0),
       masukTF: -(Number(trx.nominalTF) || 0),
       modalTF: -modalTF,
       modalCash: -modalCash,
+      modalStok: -modalStok,
     })
   }
   await updateDoc(doc(db, 'transaksi', trx.id), {
@@ -294,17 +313,19 @@ export async function bukaLagiDariWarmHot({ id }) {
   await deleteDoc(doc(dbWarm, 'transaksi', id))
 
   if ((lama.status === 'Selesai' || lama.status === 'Batal') && lama.tanggalDiambil) {
-    let modalTF = 0, modalCash = 0
+    let modalTF = 0, modalCash = 0, modalStok = 0
     snapPekerjaan.docs.forEach((p) => {
       const d = p.data()
       modalTF += Number(d.modalTF) || 0
       modalCash += Number(d.modalCash) || 0
+      modalStok += Number(d.modalStok) || 0
     })
     await catatDeltaMargin(lama.kodeToko, lama.tanggalDiambil, {
       masukCash: -(Number(lama.bayarCash) || 0),
       masukTF: -(Number(lama.nominalTF) || 0),
       modalTF: -modalTF,
       modalCash: -modalCash,
+      modalStok: -modalStok,
     })
   }
   catatRekap({ id, trx: dataHot, pekerjaan: snapPekerjaan.docs.map((p) => p.data()), bucketLama: bucketRekap(lama) })

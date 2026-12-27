@@ -102,7 +102,7 @@ export const bucketDariSlotPembayaran = (slots) => {
 // transaksi/[id]/layout.js pindahKeWarm untuk aksi di halaman detail) — dan
 // DIBALIK (delta negatif) kalau statusnya di-"Ulang" lagi sebelum sempat
 // diarsipkan ke Warm (lihat handleUlangStatus).
-export const KOLOM_MARGIN = ['masukCash', 'masukTF', 'modalTF', 'modalCash']
+export const KOLOM_MARGIN = ['masukCash', 'masukTF', 'modalTF', 'modalCash', 'modalStok']
 
 export async function catatDeltaMargin(kodeToko, tanggalDiambil, deltaPerKolom) {
   if (!kodeToko || !tanggalDiambil) return

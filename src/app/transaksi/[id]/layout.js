@@ -16,6 +16,7 @@ import {
   collection, onSnapshot, query, orderBy, getDocs, where
 } from 'firebase/firestore'
 import NotaModal from '@/components/NotaModal'
+import { kembalikanStok } from '@/lib/stok'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 // Data lama belum punya field `sapaan` terpisah — kata sapaannya kadang masih
@@ -633,12 +634,14 @@ function TransaksiLayoutInner() {
     const modalTF = Number(parseAngka(form.modalTF || '0')) || 0
     const modalCash = Number(parseAngka(form.modalCash || '0')) || 0
     const biayaDeal = Number(parseAngka(form.biayaDeal || '0')) || 0
+    // Sparepart dari stok hanya dipilih di popup halaman Transaksi; di sini nilainya dipertahankan.
+    const modalStokLama = Number(daftarPekerjaan.find((p) => p.id === editPekerjaanId)?.modalStok) || 0
     const data = {
       teknisi: form.teknisi, kategori: form.kategori,
       subKategori: form.subKategori, rincian: form.rincian,
       garansi: form.garansi, tanggalSelesai: form.tanggalSelesai || '',
       modalTF, tanggalTF: modalTF > 0 ? (form.tanggalTF || '') : '',
-      modalCash, biayaDeal, margin: biayaDeal - modalTF - modalCash,
+      modalCash, biayaDeal, margin: biayaDeal - modalTF - modalCash - modalStokLama,
     }
     // Modal Cash tidak punya tanggal sendiri (dianggap keluar pada tanggal
     // garapan masuk); Modal TF pakai tanggalTF-nya sendiri.
@@ -692,6 +695,7 @@ function TransaksiLayoutInner() {
       }
     }
     if (transaksi) catatRekap({ id, trx: transaksi, dbPekerjaan: dbSumber })
+    if (lama) await kembalikanStok(lama)
   }
 
   const simpanPembayaran = async () => {
@@ -808,17 +812,19 @@ function TransaksiLayoutInner() {
     await deleteDoc(doc(dbWarm, 'transaksi', id))
 
     if ((transaksi.status === 'Selesai' || transaksi.status === 'Batal') && transaksi.tanggalDiambil) {
-      let modalTF = 0, modalCash = 0
+      let modalTF = 0, modalCash = 0, modalStok = 0
       snapPekerjaan.docs.forEach((p) => {
         const d = p.data()
         modalTF += Number(d.modalTF) || 0
         modalCash += Number(d.modalCash) || 0
+        modalStok += Number(d.modalStok) || 0
       })
       await catatDeltaMargin(transaksi.kodeToko, transaksi.tanggalDiambil, {
         masukCash: -(Number(transaksi.bayarCash) || 0),
         masukTF: -(Number(transaksi.nominalTF) || 0),
         modalTF: -modalTF,
         modalCash: -modalCash,
+        modalStok: -modalStok,
       })
     }
     catatRekap({ id, trx: dataHot, pekerjaan: snapPekerjaan.docs.map((p) => p.data()), bucketLama: bucketRekap(transaksi) })
@@ -854,17 +860,19 @@ function TransaksiLayoutInner() {
     // otomatis isReadOnly).
     if ((transaksi.status === 'Selesai' || transaksi.status === 'Batal') && transaksi.tanggalDiambil) {
       const snapPekerjaan = await getDocs(collection(db, 'transaksi', id, 'pekerjaan'))
-      let modalTF = 0, modalCash = 0
+      let modalTF = 0, modalCash = 0, modalStok = 0
       snapPekerjaan.docs.forEach((p) => {
         const d = p.data()
         modalTF += Number(d.modalTF) || 0
         modalCash += Number(d.modalCash) || 0
+        modalStok += Number(d.modalStok) || 0
       })
       await catatDeltaMargin(transaksi.kodeToko, transaksi.tanggalDiambil, {
         masukCash: -(Number(transaksi.bayarCash) || 0),
         masukTF: -(Number(transaksi.nominalTF) || 0),
         modalTF: -modalTF,
         modalCash: -modalCash,
+        modalStok: -modalStok,
       })
     }
 
@@ -929,7 +937,7 @@ function TransaksiLayoutInner() {
   })
 
   const totalBiaya = daftarPekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0)
-  const totalModal = daftarPekerjaan.reduce((s, p) => s + (p.modalTF || 0) + (p.modalCash || 0), 0)
+  const totalModal = daftarPekerjaan.reduce((s, p) => s + (p.modalTF || 0) + (p.modalCash || 0) + (p.modalStok || 0), 0)
   const totalMargin = daftarPekerjaan.reduce((s, p) => s + (p.margin || 0), 0)
 
   // Tandai sudah/belum dicek — field yang sama dipakai & ditampilkan di
@@ -954,6 +962,7 @@ function TransaksiLayoutInner() {
   const previewBiayaDeal = Number(parseAngka(form.biayaDeal || '0')) || 0
   const previewModalCash = Number(parseAngka(form.modalCash || '0')) || 0
   const previewMargin = previewBiayaDeal - previewModalTF - previewModalCash
+    - (Number(daftarPekerjaan.find((p) => p.id === editPekerjaanId)?.modalStok) || 0)
 
   if (!transaksi) {
     return <div className="h-[var(--layar)] flex items-center justify-center text-sm text-gray-400 bg-gray-100">Memuat...</div>
@@ -1526,7 +1535,8 @@ function TransaksiLayoutInner() {
                           <span className={p.modalCash > 0 ? 'text-orange-600' : 'text-gray-400'}>
                             Cash: {formatRp(p.modalCash || 0)}
                           </span>
-                          {(!p.modalTF || p.modalTF === 0) && (!p.modalCash || p.modalCash === 0) && (
+                          {p.modalStok > 0 && <span className="text-orange-600">Stok: {formatRp(p.modalStok)}</span>}
+                          {!p.modalStok && (!p.modalTF || p.modalTF === 0) && (!p.modalCash || p.modalCash === 0) && (
                             <span className="text-gray-400 italic">Tidak ada modal</span>
                           )}
                           {statusTF && (
