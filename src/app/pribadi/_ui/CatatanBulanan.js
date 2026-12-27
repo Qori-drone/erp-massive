@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
+import { jamCatatan } from '@/lib/kasPribadi'
 import { Lembar, angka, formatRp, geserBulan, labelBulan, labelTanggal, useKhususOwner } from './umum'
 
 function Pilihan({ label, daftar, nilai, onPilih }) {
@@ -21,10 +22,13 @@ function Pilihan({ label, daftar, nilai, onPilih }) {
     </div>
   )
 }
+// Jam ikut dicatat karena selisih Kas Terkini perlu tahu mana yang terjadi
+// sebelum / sesudah uang dihitung (lib/kasPribadi.js).
+const jamSekarang = () => jamCatatan({ tanggal: tanggalWIB(), dicatatPada: new Date().toISOString() })
 const kelasInput = 'w-full min-w-0 h-11 px-3 rounded-xl border border-gray-300 bg-white text-[15px] text-gray-900 outline-none focus:border-blue-500'
 
 function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
-  const [f, setF] = useState(awal)
+  const [f, setF] = useState(() => ({ ...awal, jam: awal.id ? jamCatatan(awal) : jamSekarang() }))
   const [sibuk, setSibuk] = useState(false)
   const [info, setInfo] = useState('')
   const ubah = (x) => { setF((p) => ({ ...p, ...x })); setInfo('') }
@@ -37,7 +41,7 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
   }
   const simpan = (lagi) => bisa && jalankan(async () => {
     const data = {
-      tanggal: f.tanggal, kategori: f.kategori, keterangan: (f.keterangan || '').trim(), nominal: angka(f.nominal),
+      tanggal: f.tanggal, jam: f.jam || '12:00', kategori: f.kategori, keterangan: (f.keterangan || '').trim(), nominal: angka(f.nominal),
       ...(atur.metode ? { metode: f.metode } : {}),
       ...(pakaiHutang ? { hutang: f.hutang } : {}),
     }
@@ -66,10 +70,11 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
         <Pilihan label={atur.labelKategori} daftar={atur.kategori} nilai={f.kategori} onPilih={(kategori) => ubah({ kategori })} />
         {atur.metode && <Pilihan label="Dibayar pakai" daftar={atur.metode} nilai={f.metode} onPilih={(metode) => ubah({ metode, ...(metode === 'Hutang' ? { hutang: f.hutang || atur.hutang?.[0] } : {}) })} />}
         {pakaiHutang && <Pilihan label="Hutang apa" daftar={atur.hutang} nilai={f.hutang} onPilih={(hutang) => ubah({ hutang })} />}
-        <label className="flex items-center gap-3">
-          <span className="shrink-0 text-[13px] text-gray-500">Tanggal</span>
-          <input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} />
-        </label>
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 mr-1 text-[13px] text-gray-500">Waktu</span>
+          <input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value, jam: e.target.value === tanggalWIB() ? jamSekarang() : '12:00' })} className={kelasInput} />
+          <span className="w-28 shrink-0"><input type="time" aria-label="Jam" value={f.jam} onChange={(e) => ubah({ jam: e.target.value })} className={kelasInput} /></span>
+        </div>
         {info && <p role="status" className="text-[13px] text-green-700">✓ {info}</p>}
         <div className="flex gap-2">
           {awal.id

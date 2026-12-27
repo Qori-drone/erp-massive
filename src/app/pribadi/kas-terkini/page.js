@@ -8,12 +8,14 @@
 // totalTerpakai — utang kartu kredit / paylater, TIDAK dihitung di total uang.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
 // Rekening yang dikosongkan tidak ikut disimpan (beda dengan saldo 0).
-// Belum ada rumus / selisih. Mengubah catatan: isinya dimuat ke formulir yang
+// Selisih dihitung dari Sumber Uang & Konsumsi, tidak disimpan (lib/kasPribadi.js).
+// Mengubah catatan: isinya dimuat ke formulir yang
 // sama; tanggal & dicatatPada tetap, ditambah diubahPada.
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { tanggalWIB, waktuWIB } from '@/lib/tanggal'
+import { hitungSelisih } from '@/lib/kasPribadi'
 import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 
 const PECAHAN = [
@@ -65,6 +67,35 @@ function TigaJumlah({ r, className = '' }) {
   )
 }
 
+// h: hasil hitungSelisih satu catatan; null = catatan pertama; undefined = memuat.
+function NilaiSelisih({ h }) {
+  if (h === undefined) return <span className="text-gray-300">…</span>
+  if (h === null) return <span className="text-gray-400">Catatan awal</span>
+  const n = h.selisih
+  return (
+    <span className="whitespace-nowrap">
+      <span className="text-xs text-gray-400">Selisih </span>
+      <span className={`font-semibold tabular-nums ${n === 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-amber-700'}`}>{n < 0 ? '−' : n > 0 ? '+' : ''}{formatRp(Math.abs(n))}</span>
+    </span>
+  )
+}
+function Perhitungan({ h }) {
+  if (!h) return <p className="mb-2 text-[13px] text-gray-500">{h === null ? 'Ini catatan pertama, jadi patokan awal. Selisih muncul mulai catatan berikutnya.' : 'Menghitung…'}</p>
+  const baris = [
+    [`Uang di catatan ${labelWaktu(h.sejak)}`, h.sebelum, ''], ['Sumber Uang', h.masuk, '+'], ['Konsumsi (Cash & TF/QRIS)', h.keluar, '−'],
+    h.bayarHutang && ['Bayar hutang', h.bayarHutang, '−'], ['Uang seharusnya', h.seharusnya, '', true], ['Uang tercatat', h.tercatat, '', true],
+    h.hutangLebih && ['Hutang yang belum dicatat', h.hutangLebih, '−'],
+  ].filter(Boolean)
+  return (
+    <div className="mb-3 px-3 py-2 rounded-lg bg-gray-50 text-[13px]">
+      {baris.map(([label, n, tanda, tebal]) => (
+        <p key={label} className={`py-1 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : 'text-gray-600'}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{tanda && n ? tanda : ''}{formatRp(n)}</span></p>
+      ))}
+      <p className="mt-1 pt-1.5 border-t border-gray-200 text-right text-sm"><NilaiSelisih h={h} /></p>
+    </div>
+  )
+}
+
 export default function KasTerkiniPage() {
   const owner = useKhususOwner()
   const [isi, setIsi] = useState({})
@@ -81,9 +112,20 @@ export default function KasTerkiniPage() {
   const alih = (b) => setBagian((x) => (x === b ? '' : b))
   useEffect(() => {
     if (!owner) return
-    return onSnapshot(query(collection(db, 'pribadiKasTerkini'), orderBy('dicatatPada', 'desc'), limit(30)),
+    return onSnapshot(query(collection(db, 'pribadiKasTerkini'), orderBy('dicatatPada', 'desc'), limit(60)),
       (s) => { setRiwayat(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setGagal(false) }, () => setGagal(true))
   }, [owner])
+  // Uang masuk & keluar sejak catatan kas terlama yang tampil.
+  const sejak = riwayat?.length ? riwayat[riwayat.length - 1].tanggal : ''
+  const [mutasi, setMutasi] = useState({})
+  useEffect(() => {
+    if (!owner || !sejak) return
+    const unsub = ['pribadiKonsumsi', 'pribadiSumberUang'].map((k) => onSnapshot(query(collection(db, k), where('tanggal', '>=', sejak)),
+      (s) => setMutasi((x) => ({ ...x, [k]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
+    return () => unsub.forEach((u) => u())
+  }, [owner, sejak])
+  const selisih = useMemo(() => (riwayat && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
+    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, mutasi.pribadiSumberUang) : null), [riwayat, mutasi])
   if (!owner) return null
 
   const totalTunai = hitung(isi)
@@ -228,7 +270,7 @@ export default function KasTerkiniPage() {
                   <button type="button" onClick={() => setLihat(r)} className="block w-full px-3.5 py-2.5 text-left text-sm active:bg-gray-50">
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-gray-600">{labelWaktu(r.dicatatPada)}</span>
-                      <span className="font-semibold tabular-nums text-gray-900">{formatRp(r.total)}</span>
+                      <NilaiSelisih h={selisih?.[r.id]} />
                     </span>
                     <TigaJumlah r={r} className="mt-1.5" />
                   </button>
@@ -246,8 +288,8 @@ export default function KasTerkiniPage() {
         <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : ubah ? 'Simpan perubahan' : 'Simpan'}</button>
       </div>
       {lihat && (
-        <Lembar judul={formatRp(lihat.total)} onTutup={() => setLihat(null)}>
-          <p className="-mt-2 mb-2 text-[13px] text-gray-500">{labelWaktu(lihat.dicatatPada)}</p>
+        <Lembar judul={labelWaktu(lihat.dicatatPada)} onTutup={() => setLihat(null)}>
+          <Perhitungan h={selisih?.[lihat.id]} />
           <TigaJumlah r={lihat} className="mb-2 px-3 py-2 rounded-lg bg-gray-50" />
           {PECAHAN.flatMap((p) => p.nilai.map((n) => [p.bentuk, n, lihat.pecahan?.[kunci(p.bentuk, n)] || 0])).filter((x) => x[2]).map(([b, n, q]) => (
             <p key={b + n} className="py-1.5 flex justify-between text-sm tabular-nums">
