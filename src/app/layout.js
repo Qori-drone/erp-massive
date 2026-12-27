@@ -294,14 +294,14 @@ function NavbarToko({ user, onLogout, pathname }) {
   // toko + Keluar) dan tombol +; pindah halaman lewat bar navigasi bawah.
   // Di desktop tampilan tetap sama seperti sebelumnya.
   return (
-    <div className="px-2.5 md:px-4 bg-[#0f172a] border-b border-[#1e293b] max-md:bg-[#2563eb] max-md:border-b-0 max-md:shadow-[0_1px_4px_rgba(15,23,42,0.18)]" style={{
+    <div className="px-2.5 md:px-6 bg-[#2563eb] shadow-[0_1px_4px_rgba(15,23,42,0.18)]" style={{
       position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50,
       height: '52px',
       display: 'flex', alignItems: 'center',
       gap: '8px',
     }}>
       <span className="hidden md:inline" style={{ color: 'white', fontWeight: 'bold', fontSize: '14px', marginRight: '8px' }}>MASSIVE</span>
-      <span className="hidden md:inline shrink-0 md:mr-4" style={{ color: '#475569', fontSize: '12px' }}>{user.kodeToko}</span>
+      <span className="hidden md:inline shrink-0 md:mr-4" style={{ color: 'rgba(255,255,255,0.75)', fontSize: '12px' }}>{user.kodeToko}</span>
 
       {/* Desktop: deretan menu seperti biasa */}
       <nav className="hidden md:flex flex-1 min-w-0 items-center gap-2">
@@ -309,18 +309,18 @@ function NavbarToko({ user, onLogout, pathname }) {
           <Link key={item.href} href={item.href} className="shrink-0 whitespace-nowrap" style={{
             padding: '6px 14px', borderRadius: '6px',
             fontSize: '13px', fontWeight: '500', textDecoration: 'none',
-            background: pathname === item.href ? '#1e40af' : 'transparent',
-            color: pathname === item.href ? 'white' : '#94a3b8',
+            background: pathname === item.href ? 'white' : 'transparent',
+            color: pathname === item.href ? '#1d4ed8' : 'rgba(255,255,255,0.85)',
           }}>
             {item.label}
           </Link>
         ))}
       </nav>
       <div className="hidden md:flex shrink-0 items-center gap-3">
-        <span style={{ color: '#64748b', fontSize: '12px' }}>{user.nama}</span>
+        <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: '12px' }}>{user.nama}</span>
         <button onClick={onLogout} style={{
-          background: 'none', border: '1px solid #374151',
-          borderRadius: '6px', color: '#ef4444',
+          background: 'none', border: '1px solid rgba(255,255,255,0.5)',
+          borderRadius: '6px', color: 'white',
           padding: '4px 10px', fontSize: '12px', cursor: 'pointer',
         }}>Keluar</button>
       </div>
