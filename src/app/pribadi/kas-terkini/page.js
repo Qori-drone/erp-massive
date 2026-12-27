@@ -112,7 +112,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
   const jumlahDepo = jumlahDeposito(r.deposito)
   const hutang = r.totalTerpakai ?? 0
   const n = h?.selisih
-  const pecahan = PECAHAN.map((p) => ({ bentuk: p.bentuk, isi: p.nilai.map((x) => [x, r.pecahan?.[kunci(p.bentuk, x)] || 0]).filter(([, q]) => q) })).filter((p) => p.isi.length)
+  const pecahan = PECAHAN.flatMap((p) => p.nilai.map((x) => [p.bentuk, x, r.pecahan?.[kunci(p.bentuk, x)] || 0])).filter((x) => x[2])
   const baris = {
     selisih: h ? [
       ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
@@ -129,20 +129,21 @@ function LembarRincian({ r, h, onTutup, bawah }) {
     }),
   }[tab]
   return (
-    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[31.5rem]" bawah={bawah}
+    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[28rem]" bawah={bawah}
       atas={<TabKas aktif={tab} onPilih={setTab} daftar={[
         ['selisih', 'Selisih', h === undefined ? '…' : h === null ? 'awal' : `${n < 0 ? '−' : n > 0 ? '+' : ''}${teks(Math.abs(n))}`, !h ? 'text-gray-400' : n === 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-amber-700'],
         ['tunai', 'Cash', cash], ['rekening', 'Rekening', jumlahRekening], ['deposito', 'Deposito', jumlahDepo], ['hutang', 'Hutang', hutang, hutang ? 'text-red-600' : ''],
       ]} />}>
-      {tab === 'tunai' && pecahan.map((p) => (
-        <div key={p.bentuk} className="mb-4">
-          <p className="mb-1 text-xs text-gray-400">{p.bentuk}</p>
-          {/* Dua kolom, urut ke bawah; cukup jumlah lembarnya. */}
-          <div className="grid grid-flow-col grid-cols-2 gap-x-10" style={{ gridTemplateRows: `repeat(${Math.ceil(p.isi.length / 2)}, auto)` }}>
-            {p.isi.map(([x, q]) => <p key={x} className="py-1 flex justify-between text-sm tabular-nums"><span className="text-gray-500">{teks(x)}</span><span className="font-medium text-gray-900">{q}</span></p>)}
-          </div>
-        </div>
-      ))}
+      {tab === 'tunai' && pecahan.length > 0 && (
+        <ul aria-label="Pecahan" className="grid grid-cols-3 gap-2">
+          {pecahan.map(([bentuk, x, q]) => (
+            <li key={bentuk + x} className="py-2.5 rounded-xl bg-gray-50 text-center tabular-nums">
+              <span className="block text-[15px] leading-5 font-medium text-gray-900">{teks(x)}</span>
+              <span className="block text-xs text-gray-500">{q} {bentuk === 'Koin' ? 'koin' : 'lembar'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {tab === 'tunai' && pecahan.length > 0 ? null : baris.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Tidak ada isinya.</p>
         : baris.map(([label, nilai, kecil, tebal], i) => <BarisRincian key={i} label={label} nilai={nilai} kecil={kecil} tebal={tebal} />)}
       {tab === 'selisih' && h === null && <p className="mt-3 text-[13px] text-gray-400">Catatan awal, jadi patokan. Selisih muncul mulai catatan berikutnya.</p>}
