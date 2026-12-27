@@ -46,7 +46,7 @@ const kelasInput = 'w-full min-w-0 h-9 bg-transparent border-b border-gray-200 t
 const teksTempo = (t) => (/^\d{1,2}$/.test(t) ? `tgl ${t}` : t)
 
 // Rincian satu catatan: cash, rekening, deposito, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
-function EmpatJumlah({ r, className = '' }) {
+function EmpatJumlah({ r }) {
   const isi = [
     ['Cash', r.totalTunai ?? hitung(r.pecahan || {})],
     ['Rekening', r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + n, 0)],
@@ -54,11 +54,11 @@ function EmpatJumlah({ r, className = '' }) {
     ['Hutang', r.totalTerpakai ?? 0],
   ]
   return (
-    <span className={`grid grid-cols-4 gap-1.5 text-xs ${className}`}>
+    <span className="mt-2.5 grid grid-cols-[1fr_1.15fr_1fr_1fr] gap-1.5">
       {isi.map(([label, n]) => (
         <span key={label} className="min-w-0">
-          <span className="block text-gray-400">{label}</span>
-          <span className={`block truncate tabular-nums ${label === 'Hutang' && n ? 'text-red-600' : 'text-gray-700'}`}>{n.toLocaleString('id-ID')}</span>
+          <span className="block text-xs text-gray-400">{label}</span>
+          <span className={`block text-[13px] tabular-nums ${!n ? 'text-gray-300' : label === 'Hutang' ? 'text-red-600' : 'text-gray-900'}`}>{n.toLocaleString('id-ID')}</span>
         </span>
       ))}
     </span>
@@ -66,17 +66,18 @@ function EmpatJumlah({ r, className = '' }) {
 }
 
 // h: hasil hitungSelisih satu catatan; null = catatan pertama; undefined = memuat.
+const warnaSelisih = (n) => (n === 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-amber-700')
+const teksSelisih = (n) => `${n < 0 ? '−' : n > 0 ? '+' : ''}${formatRp(Math.abs(n))}`
 function NilaiSelisih({ h }) {
   if (h === undefined) return <span className="text-gray-300">…</span>
-  if (h === null) return <span className="text-gray-400">Catatan awal</span>
-  const n = h.selisih
+  const n = h?.selisih
   return (
-    <span className="whitespace-nowrap">
-      <span className="text-xs text-gray-400">Selisih </span>
-      <span className={`font-semibold tabular-nums ${n === 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-amber-700'}`}>{n < 0 ? '−' : n > 0 ? '+' : ''}{formatRp(Math.abs(n))}</span>
+    <span className={`shrink-0 px-2.5 py-0.5 rounded-full whitespace-nowrap text-xs font-medium tabular-nums ${h === null ? 'bg-gray-100 text-gray-500' : `${warnaSelisih(n)} ${n === 0 ? 'bg-green-50' : n < 0 ? 'bg-red-50' : 'bg-amber-50'}`}`}>
+      {h === null ? 'Catatan awal' : `Selisih ${teksSelisih(n)}`}
     </span>
   )
 }
+
 // Tab dengan jumlah di bawah namanya. Dipakai formulir & rincian catatan.
 // daftar: [kunci, label, nilai, kelasWarna?]; nilai boleh angka atau teks.
 function TabKas({ aktif, onPilih, daftar }) {
@@ -93,60 +94,71 @@ function TabKas({ aktif, onPilih, daftar }) {
   )
 }
 
-// Rincian satu catatan tersimpan: tab Selisih, Cash, Rekening, Deposito, Hutang.
-function BarisRincian({ label, nilai, kecil, tebal }) {
+// Rincian satu catatan tersimpan. Semua tab satu gaya: jumlah besar, lalu petak
+// abu berisi label kecil di atas & nilai di bawahnya.
+function Petak({ label, nilai, kecil, lebar }) {
   return (
-    <div className="py-2 border-b border-gray-100 last:border-0 text-sm">
-      <p className={`flex justify-between gap-3 ${tebal ? 'font-semibold text-gray-900' : 'text-gray-600'}`}><span className="min-w-0">{label}</span><span className={`shrink-0 tabular-nums ${tebal ? '' : 'text-gray-900'}`}>{nilai}</span></p>
-      {kecil && <p className="mt-0.5 text-xs text-gray-400 tabular-nums">{kecil}</p>}
-    </div>
+    <li className={`min-w-0 px-3 py-2 rounded-xl bg-gray-50 ${lebar ? 'flex items-center justify-between gap-3' : ''}`}>
+      <span className="block min-w-0">
+        <span className={`block truncate ${lebar ? 'text-sm text-gray-900' : 'text-xs text-gray-500'}`}>{label}</span>
+        {kecil && <span className="block truncate text-xs text-gray-400 tabular-nums">{kecil}</span>}
+      </span>
+      <span className="block shrink-0 text-sm font-medium tabular-nums text-gray-900">{nilai}</span>
+    </li>
   )
 }
+const TAB_RINCIAN = [['selisih', 'Selisih'], ['tunai', 'Cash'], ['rekening', 'Rekening'], ['deposito', 'Deposito'], ['hutang', 'Hutang']]
 function LembarRincian({ r, h, onTutup, bawah }) {
   const [tab, setTab] = useState('selisih')
   const teks = (n) => n.toLocaleString('id-ID')
-  const cash = r.totalTunai ?? hitung(r.pecahan || {})
-  const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined).map((n) => [n, r.rekening[n]])
-  const jumlahRekening = rekening.reduce((s, [, v]) => s + v, 0)
-  const deposito = JENIS_DEPOSITO.flatMap((j) => Object.entries(r.deposito?.[j.jenis] || {}).map(([n, v]) => [j.jenis === 'toko' ? `Toko ${n}` : n, v]))
-  const jumlahDepo = jumlahDeposito(r.deposito)
-  const hutang = r.totalTerpakai ?? 0
-  const n = h?.selisih
-  const pecahan = PECAHAN.flatMap((p) => p.nilai.map((x) => [p.bentuk, x, r.pecahan?.[kunci(p.bentuk, x)] || 0])).filter((x) => x[2])
-  const baris = {
-    selisih: h ? [
-      ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
-      h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], ['Uang seharusnya', teks(h.seharusnya), '', true], ['Uang tercatat', teks(h.tercatat), '', true],
-      h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
-    ].filter(Boolean) : [['Total uang', teks(cash + jumlahRekening + jumlahDepo)], ['Hutang', teks(hutang)], ['Uang dikurangi hutang', teks(cash + jumlahRekening + jumlahDepo - hutang), '', true]],
-    tunai: [],
-    rekening: rekening.map(([a, v]) => [a, teks(v)]),
-    deposito: deposito.map(([a, v]) => [a, teks(v)]),
-    hutang: KREDIT.filter((a) => r.kredit?.[a]).map((a) => {
-      const k = r.kredit[a]
-      return [a, k.terpakai === undefined ? 'belum diisi' : k.terpakai === 0 ? <span className="text-gray-400">tidak digunakan</span> : teks(k.terpakai),
-        [k.sisaLimit !== undefined ? `Sisa limit ${teks(k.sisaLimit)}` : k.limit !== undefined && `Limit ${teks(k.limit)}`, k.jatuhTempo && `Jatuh tempo ${teksTempo(k.jatuhTempo)}`].filter(Boolean).join(' · ')]
+  const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined).map((n) => [n, teks(r.rekening[n])])
+  const jumlah = {
+    tunai: r.totalTunai ?? hitung(r.pecahan || {}), rekening: Object.values(r.rekening || {}).reduce((s, n) => s + n, 0),
+    deposito: jumlahDeposito(r.deposito), hutang: r.totalTerpakai ?? 0,
+  }
+  const uang = jumlah.tunai + jumlah.rekening + jumlah.deposito
+  const isi = {
+    tunai: PECAHAN.flatMap((p) => p.nilai.map((x) => [teks(x), r.pecahan?.[kunci(p.bentuk, x)] || 0, p.bentuk === 'Koin' ? 'koin' : 'lembar'])).filter((x) => x[1]).map(([x, q, satuan]) => [x, `${q} ${satuan}`]),
+    rekening,
+    deposito: JENIS_DEPOSITO.flatMap((j) => Object.entries(r.deposito?.[j.jenis] || {}).map(([n, v]) => [j.jenis === 'toko' ? `Toko ${n}` : n, teks(v)])),
+    hutang: KREDIT.filter((n) => r.kredit?.[n]).map((n) => {
+      const k = r.kredit[n]
+      return [n, k.terpakai === undefined ? 'belum diisi' : k.terpakai === 0 ? <span className="font-normal text-gray-400">tidak digunakan</span> : teks(k.terpakai),
+        [k.sisaLimit !== undefined ? `Sisa limit ${teks(k.sisaLimit)}` : k.limit !== undefined && `Limit ${teks(k.limit)}`, k.jatuhTempo && `tempo ${teksTempo(k.jatuhTempo)}`].filter(Boolean).join(' · ')]
     }),
-  }[tab]
+  }[tab] || []
+  const hitungan = h ? [
+    ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
+    h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], ['Uang seharusnya', teks(h.seharusnya), true], ['Uang tercatat', teks(h.tercatat), true],
+    h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
+  ].filter(Boolean) : [['Total uang', teks(uang)], ['Hutang', teks(jumlah.hutang)], ['Uang dikurangi hutang', teks(uang - jumlah.hutang), true]]
   return (
-    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[28rem]" bawah={bawah}
-      atas={<TabKas aktif={tab} onPilih={setTab} daftar={[
-        ['selisih', 'Selisih', h === undefined ? '…' : h === null ? 'awal' : `${n < 0 ? '−' : n > 0 ? '+' : ''}${teks(Math.abs(n))}`, !h ? 'text-gray-400' : n === 0 ? 'text-green-700' : n < 0 ? 'text-red-600' : 'text-amber-700'],
-        ['tunai', 'Cash', cash], ['rekening', 'Rekening', jumlahRekening], ['deposito', 'Deposito', jumlahDepo], ['hutang', 'Hutang', hutang, hutang ? 'text-red-600' : ''],
-      ]} />}>
-      {tab === 'tunai' && pecahan.length > 0 && (
-        <ul aria-label="Pecahan" className="grid grid-cols-3 gap-2">
-          {pecahan.map(([bentuk, x, q]) => (
-            <li key={bentuk + x} className="py-2.5 rounded-xl bg-gray-50 text-center tabular-nums">
-              <span className="block text-[15px] leading-5 font-medium text-gray-900">{teks(x)}</span>
-              <span className="block text-xs text-gray-500">{q} {bentuk === 'Koin' ? 'koin' : 'lembar'}</span>
-            </li>
+    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[28.5rem]" bawah={bawah}
+      atas={(
+        <div className="shrink-0 px-4 pb-3">
+          <div role="tablist" aria-label="Bagian catatan" className="flex justify-between border-b border-gray-100">
+            {TAB_RINCIAN.map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                className={`-mb-px px-1 pb-2 border-b-2 text-[13px] ${tab === k ? 'border-blue-600 font-semibold text-blue-600' : 'border-transparent text-gray-500'}`}>{label}</button>
+            ))}
+          </div>
+          <p className={`mt-3 text-[22px] leading-7 font-semibold tabular-nums ${tab === 'selisih' ? (h ? warnaSelisih(h.selisih) : 'text-gray-400') : tab === 'hutang' && jumlah.hutang ? 'text-red-600' : 'text-gray-900'}`}>
+            {tab !== 'selisih' ? formatRp(jumlah[tab]) : h ? teksSelisih(h.selisih) : h === null ? 'Catatan awal' : '…'}
+          </p>
+        </div>
+      )}>
+      {tab === 'selisih' ? (
+        <div className="px-3 py-2 rounded-xl bg-gray-50 text-sm">
+          {hitungan.map(([label, nilai, tebal]) => (
+            <p key={label} className={`py-1 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : 'text-gray-500'}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{nilai}</span></p>
           ))}
+          {h === null && <p className="pt-1 pb-1 text-xs text-gray-400">Jadi patokan. Selisih muncul mulai catatan berikutnya.</p>}
+        </div>
+      ) : isi.length === 0 ? <p className="py-8 text-center text-sm text-gray-400">Tidak ada isinya.</p> : (
+        <ul className={`grid gap-2 ${tab === 'tunai' ? 'grid-cols-3' : tab === 'hutang' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {isi.map(([label, nilai, kecil], i) => <Petak key={i} label={label} nilai={nilai} kecil={kecil} lebar={tab === 'hutang'} />)}
         </ul>
       )}
-      {tab === 'tunai' && pecahan.length > 0 ? null : baris.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Tidak ada isinya.</p>
-        : baris.map(([label, nilai, kecil, tebal], i) => <BarisRincian key={i} label={label} nilai={nilai} kecil={kecil} tebal={tebal} />)}
-      {tab === 'selisih' && h === null && <p className="mt-3 text-[13px] text-gray-400">Catatan awal, jadi patokan. Selisih muncul mulai catatan berikutnya.</p>}
     </Lembar>
   )
 }
@@ -272,15 +284,15 @@ export default function KasTerkiniPage() {
       {gagal ? <p className="py-6 text-center text-sm text-red-600">Catatan gagal dimuat. Periksa koneksi lalu buka lagi.</p>
         : riwayat === null ? <p className="py-4 text-center text-sm text-gray-400">Memuat…</p>
           : riwayat.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Belum ada catatan.<br />Ketuk + di kanan atas untuk mencatat.</p> : (
-            <ul aria-label="Catatan tersimpan" className="mb-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
+            <ul aria-label="Catatan tersimpan" className="flex flex-col gap-2">
               {riwayat.map((r) => (
                 <li key={r.id}>
-                  <button type="button" onClick={() => setLihat(r)} className="block w-full px-3.5 py-2.5 text-left text-sm active:bg-gray-50">
+                  <button type="button" onClick={() => setLihat(r)} className="block w-full px-3.5 py-3 rounded-xl bg-white text-left active:bg-gray-50">
                     <span className="flex items-center justify-between gap-3">
-                      <span className="text-gray-600">{labelWaktu(r.dicatatPada)}</span>
+                      <span className="text-sm font-medium text-gray-900">{labelWaktu(r.dicatatPada)}</span>
                       <NilaiSelisih h={selisih?.[r.id]} />
                     </span>
-                    <EmpatJumlah r={r} className="mt-1.5" />
+                    <EmpatJumlah r={r} />
                   </button>
                 </li>
               ))}
