@@ -591,7 +591,7 @@ export default function KasOpnameAsli() {
                     onChange={handleChange} className="border border-gray-300 rounded px-2 py-1 text-sm text-left bg-white focus:outline-none focus:border-blue-400 cursor-pointer max-md:flex-1 max-md:min-w-0 max-md:py-2">
                     {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —
                         supaya karyawan lintas toko bisa saling bantu/menginput. */}
-                    {urutkanKaryawan(daftarKaryawan)
+                    {urutkanKaryawan(daftarKaryawan.filter((k) => k.statusAktif))
                       .map((k) => (
                         <option key={k.id} value={k.namaPanggilan || k.nama}>
                           {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}

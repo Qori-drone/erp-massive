@@ -2041,7 +2041,7 @@ export default function Transaksi() {
                   onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
                   {/* Semua karyawan ditampilkan, tidak dibatasi hanya milik toko ini —
                       supaya karyawan lintas toko bisa saling bantu/menginput. */}
-                  {urutkanKaryawan(daftarKaryawan)
+                  {urutkanKaryawan(daftarKaryawan.filter((k) => k.statusAktif))
                     .map((k) => (
                       <option key={k.id} value={k.namaPanggilan || k.nama}>
                         {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
