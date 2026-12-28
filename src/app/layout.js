@@ -14,6 +14,9 @@ const menuOwner = [
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
   { label: 'Pendapatan', icon: '💹', href: '/pendapatan', grup: 'TOKO' },
   { label: 'Prestasi', icon: '🏆', href: '/prestasi', grup: 'TOKO' },
+  { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'TOKO' },
+  { label: 'Penentuan Gaji', icon: '💵', href: '/penggajian', grup: 'TOKO' },
+  { label: 'Pengambilan Gaji', icon: '💴', href: '/pengambilan-gaji', grup: 'TOKO' },
   { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'TOKO' },
   { label: 'Stok', icon: '📦', href: '/stok', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
@@ -21,9 +24,7 @@ const menuOwner = [
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
   { label: 'Bahan Iklan FB', icon: '🎨', href: '/bahan-iklan-fb', grup: 'MARKETING' },
-  { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'SDM' },
   { label: 'KPI', icon: '📊', href: '/kpi', grup: 'SDM' },
-  { label: 'Penentuan Gaji', icon: '💵', href: '/penggajian', grup: 'SDM' },
   { label: 'Laporan', icon: '📈', href: '/laporan', grup: 'FINANCE' },
   { label: 'Cek Data Lawas', icon: '🗄️', href: '/cek-data-lawas', grup: 'FINANCE' },
   { label: 'Kas Pusat', icon: '🏛️', href: '/kas-pusat', grup: 'FINANCE' },
@@ -53,7 +54,7 @@ const menuManajemen = menuOwner
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/pendapatan', '/prestasi', '/stok', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/prestasi', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -69,6 +70,7 @@ const TOMBOL_TAMBAH_HP = {
   '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
   '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
   '/stok': { event: 'erp:stok-baru', label: 'Belanja Stok', hanyaOwner: true },
+  '/pengambilan-gaji': { event: 'erp:ambil-gaji-baru', label: 'Ambil Gaji', hanyaOwner: true },
   '/pribadi/kas-terkini': { event: 'erp:kas-terkini-baru', label: 'Catat Kas', hanyaOwner: true },
   '/pribadi/konsumsi': { event: 'erp:konsumsi-baru', label: 'Pengeluaran Baru', hanyaOwner: true },
   '/pribadi/sumber-uang': { event: 'erp:sumber-uang-baru', label: 'Uang Masuk Baru', hanyaOwner: true },
@@ -96,7 +98,7 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/prestasi', '/operasional', '/stok', '/kas', '/setoran', '/pribadi']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/prestasi', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
 // Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname & Setoran & Modal

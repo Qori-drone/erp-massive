@@ -7,9 +7,7 @@
 // Data di Firestore tidak dihapus. Menyalakan lagi: hapus barisnya dari sini.
 export const FITUR_NONAKTIF = [
   '/kontrol-tf',
-  '/presensi',
   '/kpi',
-  '/penggajian',
   '/laporan',
   '/cek-data-lawas',
   '/kas-pusat',

@@ -1,360 +1,104 @@
 'use client'
 
-import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
-import { useState, useEffect } from 'react'
+// Presensi (owner): kehadiran harian + rekap sebulan. Data & rumus: lib/gaji.js.
+import { useState } from 'react'
 import { db } from '@/lib/firebase'
-import {
-  collection,
-  addDoc,
-  onSnapshot,
-  doc,
-  updateDoc,
-  query,
-  orderBy
-} from 'firebase/firestore'
+import { deleteField, doc, setDoc } from 'firebase/firestore'
+import { bulanWIB, tambahHariTanggal, tanggalWIB } from '@/lib/tanggal'
+import { STATUS_PRESENSI, hitungPresensi, statusPresensi } from '@/lib/gaji'
+import { Lembar, labelBulan, labelTanggal, useKhususOwner } from '../pribadi/_ui/umum'
+import { BULAN_AWAL, JudulBulan, JudulGeser, karyawanBulan, namaRapi, useKaryawan, usePresensiBulan } from '../_gaji/umum'
 
-const statusList = [
-  'Hadir: Shift Pagi',
-  'Hadir: Shift Siang',
-  'Libur (Bonus)',
-  'Izin',
-  'Sakit',
-]
-
-const statusColor = {
-  'Hadir: Shift Pagi': 'bg-green-100 text-green-700',
-  'Hadir: Shift Siang': 'bg-teal-100 text-teal-700',
-  'Libur (Bonus)': 'bg-purple-100 text-purple-700',
-  'Izin': 'bg-blue-100 text-blue-700',
-  'Sakit': 'bg-yellow-100 text-yellow-700',
+const Lencana = ({ kunci }) => {
+  const s = statusPresensi(kunci)
+  return <span className={`shrink-0 px-2.5 h-7 inline-flex items-center rounded-full text-xs font-medium ${s ? s.warna : 'bg-gray-100 text-gray-400'}`}>{s ? s.label : 'Belum diisi'}</span>
 }
 
-export default function Presensi() {
-  const [daftarKaryawan, setDaftarKaryawan] = useState([])
-  const [daftarPresensi, setDaftarPresensi] = useState([])
-  const [daftarToko, setDaftarToko] = useState([])
-  const [filterToko, setFilterToko] = useState('Semua')
-  const [filterBulan, setFilterBulan] = useState(
-    bulanWIB()
-  )
-  const [tanggalDipilih, setTanggalDipilih] = useState(
-    tanggalWIB()
-  )
-  const [loading, setLoading] = useState(false)
-  const [editTanggal, setEditTanggal] = useState(null)
-
-  useEffect(() => {
-    const unsubToko = onSnapshot(collection(db, 'toko'), (snapshot) => {
-      const data = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
-      setDaftarToko(data)
-    })
-
-    const unsubKaryawan = onSnapshot(collection(db, 'karyawan'), (snapshot) => {
-      const data = snapshot.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .filter((k) => k.statusAktif && k.role !== 'owner')
-        .sort((a, b) => (a.nama || '').localeCompare(b.nama || ''))
-      setDaftarKaryawan(data)
-    })
-
-    const unsubPresensi = onSnapshot(
-      query(collection(db, 'presensi'), orderBy('tanggal', 'desc')),
-      (snapshot) => {
-        const data = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
-        setDaftarPresensi(data)
-      }
-    )
-
-    return () => { unsubToko(); unsubKaryawan(); unsubPresensi() }
-  }, [])
-
-  const presensiHariIni = daftarPresensi.filter(
-    (p) => p.tanggal === tanggalDipilih
-  )
-
-  const sudahAdaPresensi = presensiHariIni.length > 0
-
-  const buatPresensiHarian = async () => {
-    if (sudahAdaPresensi) return
-    setLoading(true)
-    const karyawanAktif = (filterToko === 'Semua'
-      ? daftarKaryawan
-      : daftarKaryawan.filter((k) => k.kodeToko === filterToko)
-    ).filter((k) => k.role !== 'owner')
-
-    await Promise.all(karyawanAktif.map((k) =>
-      addDoc(collection(db, 'presensi'), {
-        idKaryawan: k.id,
-        nama: k.nama,
-        namaPanggilan: k.namaPanggilan || '',
-        jabatan: k.jabatan,
-        kodeToko: k.kodeToko,
-        tanggal: tanggalDipilih,
-        status: 'Hadir: Shift Pagi',
-        keterangan: '',
-      })
-    ))
-    setLoading(false)
-  }
-
-  const ubahStatus = async (presensiId, statusBaru) => {
-    await updateDoc(doc(db, 'presensi', presensiId), { status: statusBaru })
-  }
-
-  const ubahKeterangan = async (presensiId, ket) => {
-    await updateDoc(doc(db, 'presensi', presensiId), { keterangan: ket })
-  }
-
-  const presensiFiltered = daftarPresensi.filter((p) => {
-    const cocokToko = filterToko === 'Semua' || p.kodeToko === filterToko
-    const cocokBulan = p.tanggal?.startsWith(filterBulan)
-    return cocokToko && cocokBulan
-  })
-
-  const grouped = presensiFiltered.reduce((acc, p) => {
-    if (!acc[p.tanggal]) acc[p.tanggal] = []
-    acc[p.tanggal].push(p)
-    return acc
-  }, {})
-
-  const formatTanggal = (str) => formatTanggalID(str, {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-  })
-
-  const statsKaryawan = daftarKaryawan
-    .filter((k) => filterToko === 'Semua' || k.kodeToko === filterToko)
-    .map((k) => {
-      const presensiK = presensiFiltered.filter((p) => p.idKaryawan === k.id)
-      const hadirPagi = presensiK.filter((p) => p.status === 'Hadir: Shift Pagi').length
-      const hadirSiang = presensiK.filter((p) => p.status === 'Hadir: Shift Siang').length
-      const liburBonus = presensiK.filter((p) => p.status === 'Libur (Bonus)').length
-      const izin = presensiK.filter((p) => p.status === 'Izin').length
-      const sakit = presensiK.filter((p) => p.status === 'Sakit').length
-      const totalHariGaji = hadirPagi + hadirSiang + liburBonus
-      const totalHariMakan = hadirPagi + hadirSiang
-      const totalGaji = totalHariGaji * (k.gajiHarian || 0)
-      const totalMakan = totalHariMakan * (k.uangMakan || 0)
-      const totalPendapatan = totalGaji + totalMakan
-      return {
-        ...k, hadirPagi, hadirSiang, liburBonus,
-        izin, sakit, totalHariGaji, totalHariMakan,
-        totalGaji, totalMakan, totalPendapatan,
-      }
-    })
-
-  // Komponen baris edit presensi — dipakai di input harian & riwayat
-  const BarisPresensi = ({ p }) => (
-    <div className="flex items-center gap-3 border rounded px-4 py-2 flex-wrap">
-      <div className="w-40">
-        <p className="font-medium text-sm">{p.namaPanggilan || p.nama}</p>
-        <p className="text-xs text-gray-500">{p.jabatan} • {p.kodeToko}</p>
+// Kalender sebulan milik satu karyawan; ketuk tanggal lalu pilih statusnya.
+function LembarPresensi({ karyawan, tanggal, onTanggal, hari, onTutup }) {
+  const bulan = tanggal.slice(0, 7)
+  const [y, m] = bulan.split('-').map(Number)
+  const jumlahHari = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const kosongDepan = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7 // Senin di kiri
+  const hariIni = tanggalWIB()
+  const terpilih = hari?.[tanggal.slice(8)]
+  const isi = (kunci) => setDoc(doc(db, 'presensiBulan', bulan), {
+    bulan, hari: { [karyawan.id]: { [tanggal.slice(8)]: kunci === terpilih ? deleteField() : kunci } },
+  }, { merge: true }).catch((e) => alert('Gagal menyimpan: ' + e.message))
+  return (
+    <Lembar judul={namaRapi(karyawan)} onTutup={onTutup}>
+      <p className="mb-2 text-[13px] text-gray-500">{labelBulan(bulan)} · {hitungPresensi(hari).poin} poin</p>
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((h) => <span key={h} className="pb-0.5 text-[11px] text-gray-400">{h}</span>)}
+        {Array.from({ length: 42 }, (_, i) => {
+          const n = i - kosongDepan + 1
+          if (n < 1 || n > jumlahHari) return <span key={i} className="h-9" />
+          const t = `${bulan}-${String(n).padStart(2, '0')}`
+          const s = statusPresensi(hari?.[t.slice(8)])
+          return (
+            <button key={i} type="button" disabled={t > hariIni} onClick={() => onTanggal(t)} aria-pressed={t === tanggal} aria-label={`${labelTanggal(t)}: ${s?.label || 'belum diisi'}`}
+              className={`h-9 rounded-lg text-[13px] tabular-nums disabled:text-gray-300 ${s ? `${s.warna} font-medium` : 'bg-gray-50 text-gray-500'} ${t === tanggal ? 'ring-2 ring-inset ring-blue-500' : ''}`}>{n}</button>
+          )
+        })}
       </div>
-      <div className="flex flex-wrap gap-1 flex-1">
-        {statusList.map((s) => (
-          <button key={s}
-            onClick={() => ubahStatus(p.id, s)}
-            className={`text-xs px-2 py-1 rounded-full border font-medium transition-all ${
-              p.status === s
-                ? statusColor[s] + ' border-transparent'
-                : 'bg-white text-gray-400 border-gray-200 hover:border-gray-400'
-            }`}>
-            {s}
-          </button>
+      <p className="mt-2 mb-2 text-sm font-medium text-gray-900">{labelTanggal(tanggal)}</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        {STATUS_PRESENSI.map((s) => (
+          <button key={s.kunci} type="button" aria-pressed={terpilih === s.kunci} onClick={() => isi(s.kunci)}
+            className={`h-10 rounded-xl text-[13px] ${terpilih === s.kunci ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-700 active:bg-gray-200'}`}>{s.label}</button>
         ))}
       </div>
-      <input
-        type="text"
-        placeholder="Keterangan"
-        defaultValue={p.keterangan}
-        key={p.id + p.keterangan}
-        onBlur={(e) => ubahKeterangan(p.id, e.target.value)}
-        className="border rounded px-2 py-1 text-sm w-32"
-      />
-    </div>
+    </Lembar>
   )
+}
+
+export default function PresensiPage() {
+  const owner = useKhususOwner()
+  const [tanggal, setTanggal] = useState(() => tanggalWIB())
+  const [buka, setBuka] = useState('') // id karyawan
+  const bulan = tanggal.slice(0, 7)
+  const semua = useKaryawan(owner)
+  const presensi = usePresensiBulan(owner, bulan)
+  if (!owner) return null
+
+  const hariIni = tanggalWIB()
+  const memuat = !semua || presensi === undefined
+  const daftar = memuat ? [] : karyawanBulan(semua, bulan, (id) => !!Object.keys(presensi?.hari?.[id] || {}).length)
+  const harian = daftar.filter((k) => k.statusAktif || presensi?.hari?.[k.id]?.[tanggal.slice(8)])
+  const gantiBulan = (b) => setTanggal(b === bulanWIB() ? hariIni : tambahHariTanggal(`${b.slice(0, 4)}-${b.slice(5)}-28`, new Date(Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5)), 0)).getUTCDate() - 28))
+  const terbuka = daftar.find((k) => k.id === buka)
+  const kosong = <p className="px-3.5 py-6 text-center text-sm text-gray-400">{memuat ? 'Memuat…' : 'Belum ada data.'}</p>
 
   return (
-    <div className="p-8 max-w-5xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Presensi Karyawan</h1>
-
-      {/* Keterangan Status */}
-      <div className="bg-gray-50 border rounded-lg p-4 mb-6 text-sm flex flex-wrap gap-3">
-        {statusList.map((s) => (
-          <span key={s} className={`px-3 py-1 rounded-full font-medium ${statusColor[s]}`}>
-            {s}
-          </span>
+    <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
+      <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Presensi</h1>
+      <section className="bg-white rounded-xl overflow-hidden" aria-label="Kehadiran harian">
+        <JudulGeser label={tanggal === hariIni ? `Hari ini, ${labelTanggal(tanggal).split(', ')[1]}` : labelTanggal(tanggal)} namaGeser="Tanggal"
+          sebelum={tanggal > `${BULAN_AWAL}-01` && (() => setTanggal(tambahHariTanggal(tanggal, -1)))}
+          sesudah={tanggal < hariIni && (() => setTanggal(tambahHariTanggal(tanggal, 1)))} />
+        {harian.length === 0 ? kosong : harian.map((k) => (
+          <button key={k.id} type="button" onClick={() => setBuka(k.id)} className="w-full px-3.5 py-2 flex items-center justify-between gap-3 border-t border-gray-100 text-left active:bg-gray-50">
+            <span className="min-w-0 truncate text-sm text-gray-900">{namaRapi(k)}</span>
+            <Lencana kunci={presensi?.hari?.[k.id]?.[tanggal.slice(8)]} />
+          </button>
         ))}
-        <div className="w-full text-xs text-gray-500 mt-1 flex flex-col gap-0.5">
-          <p>Hadir Shift Pagi & Siang: dihitung gaji + uang makan</p>
-          <p>Libur (Bonus): dihitung gaji saja, tanpa uang makan — input manual oleh manajer</p>
-          <p>Izin / Sakit: tidak dihitung. Jika alpha, tulis Izin dengan keterangan "alpha"</p>
-        </div>
-      </div>
-
-      {/* Input Presensi Harian */}
-      <div className="bg-white shadow rounded-lg p-6 mb-6">
-        <h2 className="text-lg font-semibold mb-4">Input Presensi Harian</h2>
-        <div className="flex gap-3 items-end mb-4 flex-wrap">
-          <div>
-            <label className="text-sm text-gray-500 mb-1 block">Tanggal</label>
-            <input type="date" value={tanggalDipilih}
-              onChange={(e) => setTanggalDipilih(e.target.value)}
-              className="border rounded px-3 py-2" />
-          </div>
-          <div>
-            <label className="text-sm text-gray-500 mb-1 block">Toko</label>
-            <select value={filterToko}
-              onChange={(e) => setFilterToko(e.target.value)}
-              className="border rounded px-3 py-2">
-              <option value="Semua">Semua Toko</option>
-              {daftarToko.map((t) => (
-                <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
-              ))}
-            </select>
-          </div>
-          {!sudahAdaPresensi ? (
-            <button onClick={buatPresensiHarian} disabled={loading}
-              className="bg-blue-600 text-white rounded px-4 py-2 hover:bg-blue-700 disabled:opacity-50">
-              {loading ? 'Membuat...' : 'Buat Presensi Hari Ini'}
+      </section>
+      <section className="mt-3 bg-white rounded-xl overflow-hidden" aria-label="Rekap sebulan">
+        <JudulBulan bulan={bulan} onGanti={gantiBulan} />
+        {daftar.length === 0 ? kosong : daftar.map((k) => {
+          const h = hitungPresensi(presensi?.hari?.[k.id])
+          return (
+            <button key={k.id} type="button" data-rekap={k.id} onClick={() => setBuka(k.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 border-t border-gray-100 text-left active:bg-gray-50">
+              <span className="min-w-0">
+                <span className="block truncate text-sm text-gray-900">{namaRapi(k)}</span>
+                <span className="block text-xs text-gray-400">{STATUS_PRESENSI.filter((s) => h.jumlah[s.kunci]).map((s) => `${s.label} ${h.jumlah[s.kunci]}`).join(' · ') || 'Belum ada presensi'}</span>
+              </span>
+              <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{h.poin} <span className="font-normal text-gray-400">poin</span></span>
             </button>
-          ) : (
-            <div className="bg-green-100 text-green-700 rounded px-4 py-2 text-sm font-medium">
-              Presensi {tanggalDipilih} sudah dibuat
-            </div>
-          )}
-        </div>
-
-        {sudahAdaPresensi && (
-          <div>
-            <p className="text-sm font-semibold text-gray-600 mb-3">
-              {formatTanggal(tanggalDipilih)}
-            </p>
-            <div className="flex flex-col gap-2">
-              {presensiHariIni
-                .filter((p) => filterToko === 'Semua' || p.kodeToko === filterToko)
-                .sort((a, b) => a.nama.localeCompare(b.nama))
-                .map((p) => <BarisPresensi key={p.id} p={p} />)}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Rekap Bulanan */}
-      <div className="bg-white shadow rounded-lg p-6 mb-6">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-semibold">Rekap Bulan Ini</h2>
-          <input type="month" value={filterBulan}
-            onChange={(e) => setFilterBulan(e.target.value)}
-            className="border rounded px-3 py-2 text-sm" />
-        </div>
-        {statsKaryawan.length === 0 ? (
-          <p className="text-gray-400 text-sm">Belum ada data.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-gray-50 text-xs">
-                  <th className="text-left px-3 py-2 border">Nama</th>
-                  <th className="text-center px-2 py-2 border bg-green-50">Pagi</th>
-                  <th className="text-center px-2 py-2 border bg-teal-50">Siang</th>
-                  <th className="text-center px-2 py-2 border bg-purple-50">Bonus</th>
-                  <th className="text-center px-2 py-2 border bg-blue-50">Izin</th>
-                  <th className="text-center px-2 py-2 border bg-yellow-50">Sakit</th>
-                  <th className="text-center px-2 py-2 border">Total Hari</th>
-                  <th className="text-right px-2 py-2 border">Gaji</th>
-                  <th className="text-right px-2 py-2 border">Makan</th>
-                  <th className="text-right px-2 py-2 border bg-green-50">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {statsKaryawan.map((k) => (
-                  <tr key={k.id} className="hover:bg-gray-50">
-                    <td className="px-3 py-2 border">
-                      <p className="font-medium">{k.namaPanggilan || k.nama}</p>
-                      <p className="text-xs text-gray-400">{k.jabatan} • {k.kodeToko}</p>
-                    </td>
-                    <td className="px-2 py-2 border text-center text-green-600 font-medium">{k.hadirPagi || '-'}</td>
-                    <td className="px-2 py-2 border text-center text-teal-600 font-medium">{k.hadirSiang || '-'}</td>
-                    <td className="px-2 py-2 border text-center text-purple-600 font-medium">
-                      {k.liburBonus > 0 ? `+${k.liburBonus}` : '-'}
-                    </td>
-                    <td className="px-2 py-2 border text-center text-blue-500">{k.izin || '-'}</td>
-                    <td className="px-2 py-2 border text-center text-yellow-500">{k.sakit || '-'}</td>
-                    <td className="px-2 py-2 border text-center font-bold">{k.totalHariGaji}</td>
-                    <td className="px-2 py-2 border text-right">Rp {k.totalGaji.toLocaleString('id-ID')}</td>
-                    <td className="px-2 py-2 border text-right">Rp {k.totalMakan.toLocaleString('id-ID')}</td>
-                    <td className="px-2 py-2 border text-right font-bold text-green-600">
-                      Rp {k.totalPendapatan.toLocaleString('id-ID')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Riwayat Presensi */}
-      <div className="bg-white shadow rounded-lg p-6">
-        <h2 className="text-lg font-semibold mb-4">Riwayat Presensi</h2>
-        {Object.keys(grouped).length === 0 ? (
-          <p className="text-gray-400 text-sm">Belum ada data presensi.</p>
-        ) : (
-          Object.keys(grouped).sort((a, b) => b.localeCompare(a)).map((tgl) => {
-            const items = grouped[tgl]
-            const hadir = items.filter((p) =>
-              ['Hadir: Shift Pagi', 'Hadir: Shift Siang'].includes(p.status)
-            ).length
-            const total = items.length
-            const sedangEdit = editTanggal === tgl
-            return (
-              <div key={tgl} className="mb-4">
-                <div className="flex justify-between items-center mb-2">
-                  <p className="text-sm font-semibold text-gray-600">
-                    {formatTanggal(tgl)}
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <p className="text-sm text-gray-500">
-                      Hadir: <span className="font-bold text-green-600">{hadir}</span>/{total}
-                    </p>
-                    <button
-                      onClick={() => setEditTanggal(sedangEdit ? null : tgl)}
-                      className={`text-xs px-3 py-1 rounded border font-medium ${
-                        sedangEdit
-                          ? 'bg-yellow-100 text-yellow-700 border-yellow-300'
-                          : 'bg-white text-blue-500 border-blue-200 hover:border-blue-400'
-                      }`}>
-                      {sedangEdit ? 'Selesai Edit' : 'Edit'}
-                    </button>
-                  </div>
-                </div>
-
-                {sedangEdit ? (
-                  // Mode edit — tampilkan baris dengan tombol status
-                  <div className="flex flex-col gap-2 border border-yellow-200 rounded-lg p-3 bg-yellow-50">
-                    <p className="text-xs text-yellow-700 font-medium mb-1">
-                      Mode edit — klik status atau ubah keterangan, lalu klik "Selesai Edit"
-                    </p>
-                    {items.sort((a, b) => a.nama.localeCompare(b.nama))
-                      .map((p) => <BarisPresensi key={p.id} p={p} />)}
-                  </div>
-                ) : (
-                  // Mode normal — tampilkan badge ringkas
-                  <div className="flex flex-wrap gap-2">
-                    {items.sort((a, b) => a.nama.localeCompare(b.nama)).map((p) => (
-                      <div key={p.id}
-                        className={`text-xs px-3 py-1.5 rounded-full font-medium ${statusColor[p.status]}`}>
-                        {p.namaPanggilan || p.nama}
-                        {p.keterangan && ` — ${p.keterangan}`}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          })
-        )}
-      </div>
+          )
+        })}
+      </section>
+      {terbuka && <LembarPresensi karyawan={terbuka} tanggal={tanggal} onTanggal={setTanggal} hari={presensi?.hari?.[terbuka.id]} onTutup={() => setBuka('')} />}
     </div>
   )
 }
