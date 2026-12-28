@@ -9,6 +9,8 @@
 // - Modal ditanggung teknisi yang mengerjakan. Uang yang diterima dibagi
 //   menurut besar biaya deal, jadi diskon & bonus ikut terbagi dan jumlah
 //   margin semua teknisi SELALU sama dengan margin transaksinya.
+// - Pengecualian: pengerjaan yang punya `tanggungDiskon` (data lama dari sheet)
+//   menanggung sendiri diskon sebesar itu, tidak dibagi ke teknisi lain.
 // - teknisi1 = yang biaya pengerjaannya paling besar.
 //
 // Fungsi murni (tanpa Firestore) supaya bisa diuji & dipakai mengisi data lama.
@@ -45,7 +47,7 @@ export const rincianMargin = (trx, pekerjaan, karyawan) => {
   ;(pekerjaan || []).forEach((p) => {
     const nama = namaLengkapTeknisi(p.teknisi, karyawan)
     const t = per.get(nama) || { nama, biaya: 0, modal: 0, kategori: new Set() }
-    t.biaya += angka(p.biayaDeal)
+    t.biaya += angka(p.biayaDeal) - angka(p.tanggungDiskon)
     t.modal += angka(p.modalTF) + angka(p.modalCash) + angka(p.modalStok)
     t.kategori.add(namaKategori(p.kategori))
     per.set(nama, t)
