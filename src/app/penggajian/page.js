@@ -27,10 +27,10 @@ const Uang = ({ label, nilai, onUbah }) => (
 function LembarGaji({ k, bulan, onTutup }) {
   const [f, setF] = useState(null) // null = melihat, isi = mengubah
   const [sibuk, setSibuk] = useState(false)
-  const mulaiUbah = () => setF({ gajiHarian: k.aturan.gajiHarian, uangMakan: k.aturan.uangMakan, bonus: [0, 1, 2].map((i) => ({ nominal: 0, ket: '', ...(k.aturan.bonus?.[i] || {}) })) })
+  const mulaiUbah = () => setF({ gajiHarian: k.aturan.gajiHarian, uangMakan: k.aturan.uangMakan, bagiHasil: k.aturan.bagiHasil || 0, bonus: [0, 1, 2].map((i) => ({ nominal: 0, ket: '', ...(k.aturan.bonus?.[i] || {}) })) })
   const simpan = async () => {
     setSibuk(true)
-    const isi = { gajiHarian: angka(f.gajiHarian), uangMakan: angka(f.uangMakan), bonus: f.bonus.map((b) => ({ nominal: angka(b.nominal), ket: b.ket.trim() })).filter((b) => b.nominal || b.ket) }
+    const isi = { gajiHarian: angka(f.gajiHarian), uangMakan: angka(f.uangMakan), bagiHasil: Math.min(100, angka(f.bagiHasil)), bonus: f.bonus.map((b) => ({ nominal: angka(b.nominal), ket: b.ket.trim() })).filter((b) => b.nominal || b.ket) }
     try { await setDoc(doc(db, 'gajiBulan', bulan), { bulan, karyawan: { [k.id]: isi } }, { merge: true }); setF(null) } catch (e) { alert('Gagal menyimpan: ' + e.message) } finally { setSibuk(false) }
   }
   const ubahBonus = (i, x) => setF((p) => ({ ...p, bonus: p.bonus.map((b, j) => (j === i ? { ...b, ...x } : b)) }))
@@ -40,13 +40,14 @@ function LembarGaji({ k, bulan, onTutup }) {
         <button type="button" onClick={() => setF(null)} disabled={sibuk} className="h-12 px-5 rounded-xl bg-gray-100 text-sm font-medium text-gray-600">Batal</button>
         <button type="button" onClick={simpan} disabled={sibuk} className="flex-1 h-12 rounded-xl bg-blue-600 text-sm font-semibold text-white disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
       </div>
-    ) : <button type="button" onClick={mulaiUbah} className="w-full h-12 rounded-xl bg-blue-600 text-sm font-semibold text-white">Ubah gaji & bonus</button>}>
+    ) : <button type="button" onClick={mulaiUbah} className="w-full h-12 rounded-xl bg-blue-600 text-sm font-semibold text-white">{k.aturan.bagiHasil ? 'Tambah bonus / ubah' : 'Ubah gaji & bonus'}</button>}>
       {f ? (
         <div className="flex flex-col gap-3.5">
           <div className="grid grid-cols-2 gap-2">
             <Uang label="Gaji per hari" nilai={f.gajiHarian} onUbah={(v) => setF((p) => ({ ...p, gajiHarian: v }))} />
             <Uang label="Uang makan per hari" nilai={f.uangMakan} onUbah={(v) => setF((p) => ({ ...p, uangMakan: v }))} />
           </div>
+          <Uang label="Bagi hasil dari margin (%)" nilai={f.bagiHasil} onUbah={(v) => setF((p) => ({ ...p, bagiHasil: v }))} />
           {f.bonus.map((b, i) => (
             <div key={i} className="grid grid-cols-2 gap-2 items-end">
               <Uang label={`Bonus ${i + 1}`} nilai={b.nominal} onUbah={(v) => ubahBonus(i, { nominal: v })} />
@@ -59,8 +60,10 @@ function LembarGaji({ k, bulan, onTutup }) {
           <p className="text-xs text-gray-400">Total gaji {labelBulan(bulan)}</p>
           <p data-total className="text-2xl font-bold tabular-nums text-gray-900">{formatRp(k.total)}</p>
           <div className="mt-2 divide-y divide-gray-100">
-            <Baris label="Gaji pokok" ket={`${k.poin} hari × ${formatRp(k.aturan.gajiHarian)}`} nilai={formatRp(k.gajiPokok)} />
-            <Baris label="Uang makan" ket={`${k.makan} hari × ${formatRp(k.aturan.uangMakan)}`} nilai={formatRp(k.uangMakan)} />
+            {/* Anak magang (bagi hasil) tidak punya gaji pokok & uang makan. */}
+            {(!!k.aturan.gajiHarian || !k.aturan.bagiHasil) && <Baris label="Gaji pokok" ket={`${k.poin} hari × ${formatRp(k.aturan.gajiHarian)}`} nilai={formatRp(k.gajiPokok)} />}
+            {(!!k.aturan.uangMakan || !k.aturan.bagiHasil) && <Baris label="Uang makan" ket={`${k.makan} hari × ${formatRp(k.aturan.uangMakan)}`} nilai={formatRp(k.uangMakan)} />}
+            {!!k.aturan.bagiHasil && <Baris label="Bagi hasil" ket={`${k.aturan.bagiHasil}% × ${formatRp(k.margin)}`} nilai={formatRp(k.bagiHasil)} />}
             {(k.aturan.bonus || []).map((b, i) => <Baris key={i} label="Bonus" ket={b.ket} nilai={formatRp(b.nominal)} />)}
             <Baris label="Kasbon" nilai={k.kasbon ? `- ${formatRp(k.kasbon)}` : formatRp(0)} />
             <Baris label="Dibawa saat gajian" nilai={formatRp(k.saatGajian)} tebal />

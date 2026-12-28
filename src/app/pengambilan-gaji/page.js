@@ -116,7 +116,7 @@ export default function PengambilanGajiPage() {
         {baris.map((k) => {
           const diambil = k.kasbon + k.gajiDiambil
           if (!k.total && !diambil) return barisOrang(k, 'Gaji belum ditentukan', '–', '')
-          return barisOrang(k, `Gaji ${formatRp(k.total)} · diambil ${formatRp(diambil)}`,
+          return barisOrang(k, `Gaji ${k.total.toLocaleString('id-ID')} · diambil ${diambil.toLocaleString('id-ID')}`,
             k.sisa === 0 ? 'Lunas' : k.sisa < 0 ? `- ${formatRp(-k.sisa)}` : formatRp(k.sisa), k.sisa === 0 ? '' : k.sisa < 0 ? 'lebih ambil' : 'sisa', k.sisa < 0)
         })}
         {lain.map((k) => barisOrang(k, 'Di luar gaji karyawan', formatRp(k.diambil), 'diambil'))}
