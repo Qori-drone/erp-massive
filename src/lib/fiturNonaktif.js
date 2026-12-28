@@ -11,7 +11,6 @@ export const FITUR_NONAKTIF = [
   '/kpi',
   '/penggajian',
   '/laporan',
-  '/kontrol-keuangan-toko',
   '/cek-data-lawas',
   '/kas-pusat',
   '/aset',

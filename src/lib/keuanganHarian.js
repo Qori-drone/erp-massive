@@ -14,7 +14,7 @@ import { db } from '@/lib/firebase'
 import { doc, setDoc, increment } from 'firebase/firestore'
 
 // PENTING: setoran & modal-dari-pusat dipecah per JENIS (bukan digabung 1
-// kolom lagi) — supaya halaman Kontrol Keuangan Toko bisa hitung "Saldo
+// kolom lagi) — supaya dulu halaman Kontrol Keuangan Toko (dihapus 29 Des 2026) bisa hitung "Saldo
 // Seharusnya" terpisah untuk sisi Cash (Kas Susuk & Pemasukan) dan sisi MBS
 // (Kas Modal Belanja Sp), sama seperti rumus di halaman Kas Opname:
 //  - Cash:  modalSusukMasuk + masukCash - setoranUmum
