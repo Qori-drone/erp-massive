@@ -9,7 +9,7 @@ import { aturanGaji, hitungGaji, marginPerTeknisi } from '@/lib/gaji'
 import { geserBulan, labelBulan } from '../pribadi/_ui/umum'
 
 export const BULAN_AWAL = '2026-01'
-const TOKO_REKAP = ['QT', 'BTM']
+export const TOKO_REKAP = ['QT', 'BTM']
 export const namaRapi = (k) => String(k?.nama || '').replace(/\s+/g, ' ').trim()
 
 // Dengarkan satu dokumen; undefined = masih dimuat, null = belum ada.
@@ -40,6 +40,16 @@ export const karyawanBulan = (daftar, bulan, punyaData) => (daftar || [])
   .sort((a, b) => urutJabatan(a) - urutJabatan(b) || namaRapi(a).localeCompare(namaRapi(b)))
 const urutJabatan = (k) => { const i = ['Teknisi', 'CS', 'Helper', 'Marketing'].indexOf(k.jabatan); return i < 0 ? 9 : i }
 
+// Gaji tiap orang di suatu bulan. Dipakai Penentuan/Pengambilan Gaji & Profit.
+export const susunBarisGaji = ({ karyawan, bulan, presensi, gaji, gajiLalu, rekap, ambil }) => {
+  const margin = marginPerTeknisi(rekap)
+  const punyaAmbil = new Set(ambil.map((a) => a.idKaryawan))
+  return karyawanBulan(karyawan, bulan, (id) => !!presensi?.hari?.[id] || !!gaji?.karyawan?.[id] || punyaAmbil.has(id)).map((k) => {
+    const aturan = aturanGaji(k.id, gaji, gajiLalu, k)
+    return { ...k, nama: namaRapi(k), aturan, ...hitungGaji({ hari: presensi?.hari?.[k.id], aturan, margin: margin[namaRapi(k)], ambil: ambil.filter((a) => a.idKaryawan === k.id) }) }
+  })
+}
+
 export function useDataGaji(aktif, bulan) {
   const karyawan = useKaryawan(aktif)
   const presensi = usePresensiBulan(aktif, bulan)
@@ -57,12 +67,7 @@ export function useDataGaji(aktif, bulan) {
 
   return useMemo(() => {
     if (memuat) return { memuat, baris: [], ambil: [], karyawan: karyawan || [], gaji: null }
-    const margin = marginPerTeknisi([rekap1, rekap2])
-    const punyaAmbil = new Set(ambil.baris.map((a) => a.idKaryawan))
-    const baris = karyawanBulan(karyawan, bulan, (id) => !!presensi?.hari?.[id] || !!gaji?.karyawan?.[id] || punyaAmbil.has(id)).map((k) => {
-      const aturan = aturanGaji(k.id, gaji, gajiLalu, k)
-      return { ...k, nama: namaRapi(k), aturan, ...hitungGaji({ hari: presensi?.hari?.[k.id], aturan, margin: margin[namaRapi(k)], ambil: ambil.baris.filter((a) => a.idKaryawan === k.id) }) }
-    })
+    const baris = susunBarisGaji({ karyawan, bulan, presensi, gaji, gajiLalu, rekap: [rekap1, rekap2], ambil: ambil.baris })
     return { memuat, baris, ambil: ambil.baris, karyawan, gaji }
   }, [memuat, karyawan, presensi, gaji, gajiLalu, rekap1, rekap2, ambil, bulan])
 }
