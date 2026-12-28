@@ -19,6 +19,9 @@
 // `total` (jumlah nominal semua transaksi), `kodeToko`, dan `bulan`.
 // Jadi rekap sebulan cukup dibaca dengan 1 dokumen.
 //
+// Khusus rekapMargin, isi per transaksinya dilengkapi jenis unit, teknisi,
+// kategori, dan margin tiap teknisi — lihat lib/rincianMargin.js.
+//
 // Dipanggil setiap kali ada perubahan yang mempengaruhi angkanya: simpan /
 // hapus pekerjaan, simpan pembayaran, unit diambil, klaim garansi / ulangi
 // proses — di HP (aksiTransaksiHot.js, simpanArsip.js) maupun desktop.
@@ -27,7 +30,8 @@
 'use client'
 
 import { db } from '@/lib/firebase'
-import { doc, collection, getDocs, runTransaction, increment, deleteField } from 'firebase/firestore'
+import { doc, collection, getDocs, runTransaction, increment, deleteField, FieldPath } from 'firebase/firestore'
+import { rincianMargin } from '@/lib/rincianMargin'
 
 export const KOLEKSI_REKAP = {
   omsetCash: 'rekapOmsetCash',
@@ -64,6 +68,20 @@ export const nilaiRekap = (t, pekerjaan) => {
   return { omsetCash, omsetTF, modalCash, modalTF, modalStok, margin: omsetCash + omsetTF - modalTF - modalCash - modalStok }
 }
 
+// Master Karyawan (untuk nama lengkap teknisi), cukup dibaca sekali per sesi.
+let janjiKaryawan = null
+const ambilKaryawan = () => {
+  janjiKaryawan ||= getDocs(collection(db, 'karyawan')).then((s) => s.docs.map((d) => d.data()))
+    .catch((e) => { janjiKaryawan = null; throw e })
+  return janjiKaryawan
+}
+
+const samaIsi = (a, b) => {
+  if (!a || typeof a !== 'object') return false
+  const kunci = Object.keys(b)
+  return Object.keys(a).length === kunci.length && kunci.every((k) => a[k] === b[k])
+}
+
 // id          : ID dokumen transaksi (= kode transaksi)
 // trx         : data transaksi SESUDAH perubahan (kodeToko, status, tanggalDiambil, bayarCash, nominalTF)
 // pekerjaan   : daftar pekerjaan sesudah perubahan; kalau tidak diisi dibaca dari dbPekerjaan (default Hot)
@@ -79,6 +97,7 @@ export async function sinkronRekapBulanan({ id, trx, pekerjaan, dbPekerjaan, buc
   const refBaru = JENIS.map((j) => doc(db, KOLEKSI_REKAP[j], `${kodeToko}_${bucket}`))
   const refLama = pindah ? JENIS.map((j) => doc(db, KOLEKSI_REKAP[j], `${kodeToko}_${bucketLama}`)) : []
   const tglDiambil = bucket !== BUCKET_BLM_DIAMBIL ? (trx.tanggalDiambil || '') : ''
+  const rincian = nilai.margin ? rincianMargin(trx, daftar, await ambilKaryawan().catch(() => [])) : {}
 
   await runTransaction(db, async (tx) => {
     const snapBaru = await Promise.all(refBaru.map((r) => tx.get(r)))
@@ -94,12 +113,15 @@ export async function sinkronRekapBulanan({ id, trx, pekerjaan, dbPekerjaan, buc
       const lama = tersimpan === undefined ? 0 : entri.nominal
       const v = nilai[JENIS[i]]
       if (v) {
-        if (tersimpan === undefined || typeof tersimpan === 'number' || lama !== v || entri.tanggalDiambil !== tglDiambil) {
-          tx.set(refBaru[i], {
-            kodeToko, bulan: bucket,
-            [id]: { nominal: v, tanggalDiambil: tglDiambil },
-            total: increment(v - lama),
-          }, { merge: true })
+        const isi = { nominal: v, tanggalDiambil: tglDiambil, ...(JENIS[i] === 'margin' ? rincian : {}) }
+        if (!samaIsi(tersimpan, isi)) {
+          // mergeFields: isi transaksi ini DIGANTI utuh (bukan digabung), supaya
+          // teknisi2 yang sudah dihapus tidak tertinggal. Total dihitung dari
+          // dokumen yang dibaca di transaction ini — increment() tidak bisa
+          // dipakai bersama mergeFields (total lama jadi terhapus).
+          const total = (Number(s.exists() ? s.data().total : 0) || 0) + v - lama
+          tx.set(refBaru[i], { kodeToko, bulan: bucket, [id]: isi, total },
+            { mergeFields: ['kodeToko', 'bulan', 'total', new FieldPath(id)] })
         }
       } else if (tersimpan !== undefined) {
         tx.set(refBaru[i], { [id]: deleteField(), total: increment(-lama) }, { merge: true })
