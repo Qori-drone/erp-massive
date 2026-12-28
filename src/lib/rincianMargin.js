@@ -3,8 +3,8 @@
 //   teknisi2, kategori2, marginTeknisi2, dst.
 //
 // - Nama teknisi ditulis nama lengkap sesuai Master Karyawan ("Teknisi Afif",
-//   "Afif" -> "Ma'ruf Afif"). Yang tidak ada di master (mis. "Qori/Hanna/
-//   Dilempar") ditulis apa adanya.
+//   "Afif" -> "Ma'ruf Afif"). Yang tidak ada di master ditulis apa adanya.
+// - Owner (Qori, Hanna) digabung jadi satu: "Qori/Hanna/Dilempar".
 // - Kategori = kategori umum (Interface / Mesin / Software); kosong = Lain-lain.
 // - Modal ditanggung teknisi yang mengerjakan. Uang yang diterima dibagi
 //   menurut besar biaya deal, jadi diskon & bonus ikut terbagi dan jumlah
@@ -14,6 +14,7 @@
 // Fungsi murni (tanpa Firestore) supaya bisa diuji & dipakai mengisi data lama.
 
 export const TEKNISI_KOSONG = 'Belum diisi'
+export const TEKNISI_OWNER = 'Qori/Hanna/Dilempar'
 const angka = (x) => Number(x) || 0
 const rapi = (s) => String(s || '').replace(/\s+/g, ' ').trim()
 const SEBUTAN = ['teknisi', 'helper', 'cs', 'owner']
@@ -30,7 +31,8 @@ export const namaLengkapTeknisi = (label, karyawan) => {
     return nama === kecil || (panggilan && (panggilan === tanpaSebutan
       || `${rapi(k.jabatan).toLowerCase()} ${panggilan}` === kecil))
   })
-  return cocok ? rapi(cocok.nama) : asli
+  if (!cocok) return asli
+  return rapi(cocok.jabatan).toLowerCase() === 'owner' ? TEKNISI_OWNER : rapi(cocok.nama)
 }
 
 const namaKategori = (k) => {
