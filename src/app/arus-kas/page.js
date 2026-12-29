@@ -8,10 +8,11 @@ import { db } from '@/lib/firebase'
 import { collection, onSnapshot } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
+import { uraiRekapSetoran } from '@/lib/rekapSetoran'
 import { geserBulan, labelBulan, labelTanggal, useKhususOwner } from '../pribadi/_ui/umum'
 import { BULAN_AWAL, BarisRinci, JudulBulan, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'setoran']
+const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapSetoran']
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
 
@@ -56,7 +57,7 @@ export default function ArusKasPage() {
   const bulanIni = bulanWIB()
   const h = KOLEKSI.every((k) => data[k]) ? hitungArusKas({
     kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni, geserBulan,
-    omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran: data.setoran,
+    omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran: uraiRekapSetoran(data.rekapSetoran),
   }) : null
   const waktu = bulan === bulanIni ? 'sekarang' : `akhir ${labelBulan(bulan)}`
   const alih = (k) => setBuka(buka === k ? '' : k)

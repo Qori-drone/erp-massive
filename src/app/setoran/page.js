@@ -10,12 +10,11 @@ import {
   query,
   orderBy,
   doc,
-  setDoc,
   getDoc,
-  deleteDoc,
-  updateDoc,
+  writeBatch,
 } from 'firebase/firestore'
 import { catatDeltaKeuangan, kolomJenisSetoran, JENIS_MASUK_TOKO } from '@/lib/keuanganHarian'
+import { catatRekapSetoran } from '@/lib/rekapSetoran'
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
@@ -334,7 +333,7 @@ export default function SetoranPusat() {
     const lama = daftarSetoran.find((s) => s.id === id)
     const kodeTokoAsli = lama?.kodeToko || kodeToko
     const jumlahBaru = Number(parseAngka(f.jumlah))
-    await updateDoc(doc(db, 'setoran', id), {
+    const isiBaru = {
       kodeToko: kodeTokoAsli,
       karyawan: f.karyawan,
       jenis: f.jenis,
@@ -345,7 +344,11 @@ export default function SetoranPusat() {
       // Setelah diedit toko, catatan ini sepenuhnya diurus toko (tidak muncul
       // lagi di Kontrol Setoran pusat).
       mandiri: true,
-    })
+    }
+    const batch = writeBatch(db)
+    batch.update(doc(db, 'setoran', id), isiBaru)
+    catatRekapSetoran(batch, id, lama, { ...isiBaru, kodeToko: kodeTokoAsli })
+    await batch.commit()
     // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
     // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
     // terpisah (bukan cuma 1 kolom yang sama).
@@ -389,7 +392,7 @@ export default function SetoranPusat() {
       idDokumen = `${buatIdSetoran(formSetoran.jenis, kodeToko, formSetoran.tanggal, jumlahAngka)}-${salt}`
     }
 
-    await setDoc(doc(db, 'setoran', idDokumen), {
+    const isiBaru = {
       kodeToko,
       karyawan: formSetoran.karyawan,
       jenis: formSetoran.jenis,
@@ -399,7 +402,11 @@ export default function SetoranPusat() {
       tanggal: formSetoran.tanggal,
       // Catatan mandiri toko — tanpa persetujuan pusat (lihat catatan di atas).
       mandiri: true,
-    })
+    }
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'setoran', idDokumen), isiBaru)
+    catatRekapSetoran(batch, idDokumen, null, isiBaru)
+    await batch.commit()
     catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { [kolomJenisSetoran(formSetoran.jenis)]: jumlahAngka }).catch(() => {})
     setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
   }
@@ -424,7 +431,10 @@ export default function SetoranPusat() {
   const hapusSetoran = async (id) => {
     if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return false
     const lama = daftarSetoran.find((s) => s.id === id)
-    await deleteDoc(doc(db, 'setoran', id))
+    const batch = writeBatch(db)
+    batch.delete(doc(db, 'setoran', id))
+    catatRekapSetoran(batch, id, lama, null)
+    await batch.commit()
     // Sama seperti di atas: setoran berstatus 'Rejected' tidak pernah ikut
     // dihitung di keuanganHarian, jadi hapus record Rejected tidak boleh
     // ikut mengurangi keuanganHarian (tidak pernah ditambahkan sebelumnya).

@@ -17,12 +17,13 @@ import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy
 import { useAuth } from '@/lib/auth'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
+import { uraiRekapSetoran } from '@/lib/rekapSetoran'
 import { Lembar, angka, geserBulan } from '../pribadi/_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../pribadi/_ui/kas'
 import { BULAN_AWAL, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
 const KAS = [['susuk', 'Kas Susuk'], ['belanja', 'Modal Belanja']]
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'setoran']
+const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapSetoran']
 const KOSONG = { susuk: {}, belanja: {} }
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
@@ -43,13 +44,13 @@ function useSeharusnya(toko) {
       (s) => setData((p) => ({ ...p, [`${toko}/${k}`]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
     return () => lepas.forEach((u) => u())
   }, [toko])
-  const [omsetCash, modalCash, setoran] = KOLEKSI.map((k) => data[`${toko}/${k}`])
+  const [omsetCash, modalCash, rekapSetoran] = KOLEKSI.map((k) => data[`${toko}/${k}`])
   const bulan = bulanWIB()
   const posisi = useMemo(() => {
-    if (!omsetCash || !modalCash || !setoran) return null
-    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, setoran, geserBulan })
+    if (!omsetCash || !modalCash || !rekapSetoran) return null
+    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, setoran: uraiRekapSetoran(rekapSetoran), geserBulan })
     return { susuk: h.susuk.akhir, belanja: h.belanja.akhir }
-  }, [toko, bulan, omsetCash, modalCash, setoran])
+  }, [toko, bulan, omsetCash, modalCash, rekapSetoran])
   return { posisi, gagal }
 }
 
@@ -98,7 +99,7 @@ export default function KasOpnamePage() {
   useEffect(() => {
     if (!boleh) return
     getDocs(collection(db, 'karyawan')).then((s) => setKaryawan(s.docs.map((d) => d.data()).filter((k) => k.statusAktif))).catch(() => {})
-    return onSnapshot(query(collection(db, 'kasOpname'), orderBy('dicatatPada', 'desc'), limit(100)),
+    return onSnapshot(query(collection(db, 'kasOpname'), orderBy('dicatatPada', 'desc'), limit(30)),
       (s) => { setRiwayat(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setGagalRiwayat(false) }, () => setGagalRiwayat(true))
   }, [boleh])
   useEffect(() => {
