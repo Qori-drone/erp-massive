@@ -9,12 +9,9 @@ import {
   onSnapshot,
   query,
   orderBy,
-  doc,
-  getDoc,
-  writeBatch,
 } from 'firebase/firestore'
 import { catatDeltaKeuangan, kolomJenisSetoran, JENIS_MASUK_TOKO } from '@/lib/keuanganHarian'
-import { catatRekapSetoran } from '@/lib/rekapSetoran'
+import { dengarSetoran, simpanSetoran } from '@/lib/setoran'
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
@@ -29,20 +26,12 @@ const formatAngka = (nilai) => {
 }
 const parseAngka = (nilai) => nilai.toString().replace(/\./g, '').replace(/\D/g, '')
 
-// Skema ID dokumen custom (sesuai konvensi setoran/modal lainnya, biar gampang
-// dicari langsung di Firestore console): jenisTanpaSpasi-kodeToko-tanggal-nominal
-// mis. "Setoran-BTM-2026-07-15-50000". Spasi pada "jenis" DIHAPUS total (bukan
-// diganti underscore) — sesuai instruksi eksplisit sebelumnya untuk "ModalSusuk".
-const slugJenis = (s) => (s || '').replace(/\s+/g, '')
-const buatIdSetoran = (jenis, kodeToko, tanggal, jumlah) =>
-  `${slugJenis(jenis)}-${kodeToko}-${tanggal}-${jumlah}`
-
 const formatTanggal = (str) => formatTanggalID(str, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
 })
 
 // Semua uang keluar-masuk antara toko dan pusat sekarang DICATAT MANDIRI oleh
-// toko di sini (koleksi 'setoran', ditandai mandiri: true), 4 jenis:
+// toko di sini, tersimpan per bulan (lihat lib/setoran.js), 4 jenis:
 //  - KELUAR: Setoran (hasil penjualan) & Tutup Buku MBS (sisa MBS)
 //  - MASUK : Modal Susuk & MBS (Modal Belanja Sp)
 // Tidak ada lagi persetujuan/konfirmasi pusat di halaman ini; catatan pusat
@@ -284,12 +273,8 @@ export default function SetoranPusat() {
       setDaftarKaryawan(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
 
-    const unsubSetoran = onSnapshot(
-      query(collection(db, 'setoran'), orderBy('tanggal', 'desc')),
-      (snapshot) => {
-        setDaftarSetoran(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
-      }
-    )
+    // Tersimpan per bulan (lib/setoran.js) — sedikit dokumen, bukan per catatan.
+    const unsubSetoran = dengarSetoran('', (l) => setDaftarSetoran(l.sort((a, b) => b.tanggal.localeCompare(a.tanggal))))
 
     const unsubModal = onSnapshot(
       query(collection(db, 'modalPusat'), orderBy('tanggal', 'desc')),
@@ -333,22 +318,8 @@ export default function SetoranPusat() {
     const lama = daftarSetoran.find((s) => s.id === id)
     const kodeTokoAsli = lama?.kodeToko || kodeToko
     const jumlahBaru = Number(parseAngka(f.jumlah))
-    const isiBaru = {
-      kodeToko: kodeTokoAsli,
-      karyawan: f.karyawan,
-      jenis: f.jenis,
-      arah: arahJenis(f.jenis),
-      jumlah: jumlahBaru,
-      keterangan: f.keterangan,
-      tanggal: f.tanggal,
-      // Setelah diedit toko, catatan ini sepenuhnya diurus toko (tidak muncul
-      // lagi di Kontrol Setoran pusat).
-      mandiri: true,
-    }
-    const batch = writeBatch(db)
-    batch.update(doc(db, 'setoran', id), isiBaru)
-    catatRekapSetoran(batch, id, lama, { ...isiBaru, kodeToko: kodeTokoAsli })
-    await batch.commit()
+    if (!lama) throw new Error('Catatan tidak ditemukan. Muat ulang halaman.')
+    await simpanSetoran(lama, { kodeToko: kodeTokoAsli, karyawan: f.karyawan, jenis: f.jenis, jumlah: jumlahBaru, keterangan: f.keterangan, tanggal: f.tanggal })
     // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
     // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
     // terpisah (bukan cuma 1 kolom yang sama).
@@ -380,33 +351,7 @@ export default function SetoranPusat() {
 
     const jumlahAngka = Number(parseAngka(formSetoran.jumlah))
 
-    // Pakai ID dokumen custom (jenis-kodeToko-tanggal-nominal), BUKAN ID acak
-    // dari addDoc — supaya konsisten dengan skema ID setoran/modal yang lain
-    // dan gampang dicari langsung di Firestore console. Jaga-jaga kalau ID itu
-    // ternyata sudah dipakai (mis. dua setoran jenis+nominal+tanggal sama
-    // persis), tambahkan angka di belakangnya supaya tidak saling menimpa.
-    let idDokumen = buatIdSetoran(formSetoran.jenis, kodeToko, formSetoran.tanggal, jumlahAngka)
-    let salt = 1
-    while ((await getDoc(doc(db, 'setoran', idDokumen))).exists()) {
-      salt++
-      idDokumen = `${buatIdSetoran(formSetoran.jenis, kodeToko, formSetoran.tanggal, jumlahAngka)}-${salt}`
-    }
-
-    const isiBaru = {
-      kodeToko,
-      karyawan: formSetoran.karyawan,
-      jenis: formSetoran.jenis,
-      arah: arahJenis(formSetoran.jenis),
-      jumlah: jumlahAngka,
-      keterangan: formSetoran.keterangan,
-      tanggal: formSetoran.tanggal,
-      // Catatan mandiri toko — tanpa persetujuan pusat (lihat catatan di atas).
-      mandiri: true,
-    }
-    const batch = writeBatch(db)
-    batch.set(doc(db, 'setoran', idDokumen), isiBaru)
-    catatRekapSetoran(batch, idDokumen, null, isiBaru)
-    await batch.commit()
+    await simpanSetoran(null, { kodeToko, karyawan: formSetoran.karyawan, jenis: formSetoran.jenis, jumlah: jumlahAngka, keterangan: formSetoran.keterangan, tanggal: formSetoran.tanggal })
     catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { [kolomJenisSetoran(formSetoran.jenis)]: jumlahAngka }).catch(() => {})
     setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
   }
@@ -431,10 +376,8 @@ export default function SetoranPusat() {
   const hapusSetoran = async (id) => {
     if (!window.confirm('Yakin hapus data setoran ini? Tindakan ini tidak bisa dibatalkan.')) return false
     const lama = daftarSetoran.find((s) => s.id === id)
-    const batch = writeBatch(db)
-    batch.delete(doc(db, 'setoran', id))
-    catatRekapSetoran(batch, id, lama, null)
-    await batch.commit()
+    if (!lama) return false
+    try { await simpanSetoran(lama, null) } catch (e) { alert('Gagal menghapus: ' + e.message); return false }
     // Sama seperti di atas: setoran berstatus 'Rejected' tidak pernah ikut
     // dihitung di keuanganHarian, jadi hapus record Rejected tidak boleh
     // ikut mengurangi keuanganHarian (tidak pernah ditambahkan sebelumnya).

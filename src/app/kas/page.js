@@ -17,13 +17,13 @@ import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy
 import { useAuth } from '@/lib/auth'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
-import { uraiRekapSetoran } from '@/lib/rekapSetoran'
+import { dengarSetoran } from '@/lib/setoran'
 import { Lembar, angka, geserBulan } from '../pribadi/_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../pribadi/_ui/kas'
 import { BULAN_AWAL, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
 const KAS = [['susuk', 'Kas Susuk'], ['belanja', 'Modal Belanja']]
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapSetoran']
+const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash']
 const KOSONG = { susuk: {}, belanja: {} }
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
@@ -42,15 +42,16 @@ function useSeharusnya(toko) {
     if (!toko) return
     const lepas = KOLEKSI.map((k) => onSnapshot(query(collection(db, k), where('kodeToko', '==', toko)),
       (s) => setData((p) => ({ ...p, [`${toko}/${k}`]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
+    lepas.push(dengarSetoran(toko, (l) => setData((p) => ({ ...p, [`${toko}/setoran`]: l })), () => setGagal(true)))
     return () => lepas.forEach((u) => u())
   }, [toko])
-  const [omsetCash, modalCash, rekapSetoran] = KOLEKSI.map((k) => data[`${toko}/${k}`])
+  const [omsetCash, modalCash, setoran] = [...KOLEKSI, 'setoran'].map((k) => data[`${toko}/${k}`])
   const bulan = bulanWIB()
   const posisi = useMemo(() => {
-    if (!omsetCash || !modalCash || !rekapSetoran) return null
-    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, setoran: uraiRekapSetoran(rekapSetoran), geserBulan })
+    if (!omsetCash || !modalCash || !setoran) return null
+    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, setoran, geserBulan })
     return { susuk: h.susuk.akhir, belanja: h.belanja.akhir }
-  }, [toko, bulan, omsetCash, modalCash, rekapSetoran])
+  }, [toko, bulan, omsetCash, modalCash, setoran])
   return { posisi, gagal }
 }
 

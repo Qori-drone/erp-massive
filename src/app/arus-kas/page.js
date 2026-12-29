@@ -8,11 +8,11 @@ import { db } from '@/lib/firebase'
 import { collection, onSnapshot } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
-import { uraiRekapSetoran } from '@/lib/rekapSetoran'
+import { dengarSetoran } from '@/lib/setoran'
 import { geserBulan, labelBulan, labelTanggal, useKhususOwner } from '../pribadi/_ui/umum'
 import { BULAN_AWAL, BarisRinci, JudulBulan, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapSetoran']
+const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash']
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
 
@@ -42,6 +42,7 @@ export default function ArusKasPage() {
   const [toko, setToko] = useState(TOKO_REKAP[0])
   const [bulan, setBulan] = useState(() => bulanWIB())
   const [data, setData] = useState({})
+  const [setoran, setSetoran] = useState(null)
   const [gagal, setGagal] = useState(false)
   const [buka, setBuka] = useState('')
   const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
@@ -50,14 +51,15 @@ export default function ArusKasPage() {
     if (!owner) return
     const lepas = KOLEKSI.map((k) => onSnapshot(collection(db, k),
       (s) => setData((p) => ({ ...p, [k]: s.docs.map((d) => ({ ...d.data(), id: d.id })) })), () => setGagal(true)))
+    lepas.push(dengarSetoran('', setSetoran, () => setGagal(true)))
     return () => lepas.forEach((u) => u())
   }, [owner])
   if (!owner) return null
 
   const bulanIni = bulanWIB()
-  const h = KOLEKSI.every((k) => data[k]) ? hitungArusKas({
+  const h = setoran && KOLEKSI.every((k) => data[k]) ? hitungArusKas({
     kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni, geserBulan,
-    omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran: uraiRekapSetoran(data.rekapSetoran),
+    omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran,
   }) : null
   const waktu = bulan === bulanIni ? 'sekarang' : `akhir ${labelBulan(bulan)}`
   const alih = (k) => setBuka(buka === k ? '' : k)
