@@ -70,6 +70,7 @@ const SLOT_SUBJUDUL_HP = 'slot-subjudul-hp'
 const TOMBOL_TAMBAH_HP = {
   '/transaksi': { event: EVENT_TRANSAKSI_BARU, label: 'Transaksi Baru' },
   '/setoran': { event: 'erp:setoran-baru', label: 'Setoran Baru' },
+  '/kas': { event: 'erp:kas-opname-baru', label: 'Catat Kas' },
   '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
   '/stok': { event: 'erp:stok-baru', label: 'Belanja Stok', hanyaOwner: true },
   '/pengambilan-gaji': { event: 'erp:ambil-gaji-baru', label: 'Ambil Gaji', hanyaOwner: true },
