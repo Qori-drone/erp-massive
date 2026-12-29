@@ -7,10 +7,9 @@ import { db } from '@/lib/firebase'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { gabungProfit, hitungProfit } from '@/lib/profit'
-import { formatRp, geserBulan, labelBulan, useKhususOwner } from '../pribadi/_ui/umum'
-import { BULAN_AWAL, JudulGeser, TOKO_REKAP, susunBarisGaji } from '../_gaji/umum'
+import { geserBulan, labelBulan, useKhususOwner } from '../pribadi/_ui/umum'
+import { BULAN_AWAL, BarisRinci, JudulGeser, TOKO_REKAP, rupiah, susunBarisGaji } from '../_gaji/umum'
 
-const rupiah = (n) => (n < 0 ? `- ${formatRp(-n)}` : formatRp(n))
 const bulanSetahun = (tahun) => Array.from({ length: 12 }, (_, i) => `${tahun}-${String(i + 1).padStart(2, '0')}`).filter((b) => b >= BULAN_AWAL && b <= bulanWIB())
 
 const isiDok = async (jalur) => { const s = await getDoc(doc(db, ...jalur.split('/'))); return s.exists() ? s.data() : null }
@@ -23,26 +22,6 @@ const muatBulan = async (bulan, karyawan) => {
     isiKueri(query(collection(db, 'biayaOperasional'), where('tanggal', '>=', `${bulan}-01`), where('tanggal', '<=', `${bulan}-31`))),
   ])
   return hitungProfit({ rekapMargin: rekap, biaya, ambil, barisGaji: susunBarisGaji({ karyawan, bulan, presensi, gaji, gajiLalu, rekap, ambil }) })
-}
-
-// Baris yang bisa diketuk untuk melihat rinciannya.
-function BarisRinci({ label, nilai, rincian, buka, onBuka }) {
-  return (
-    <div className="border-t border-gray-100">
-      <button type="button" onClick={onBuka} disabled={!rincian.length} aria-expanded={buka} className="w-full px-3.5 py-3 flex items-center gap-2 text-left active:bg-gray-50">
-        <span className="flex-1 min-w-0 truncate text-sm text-gray-600">{label}</span>
-        <span className="shrink-0 text-sm font-medium tabular-nums text-gray-900">{nilai}</span>
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={`w-4 h-4 shrink-0 text-gray-300 transition-transform ${buka ? 'rotate-90' : ''}`}><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      </button>
-      {buka && (
-        <ul className="bg-gray-50 py-1.5">
-          {rincian.map(([a, n]) => (
-            <li key={a} className="pl-3.5 pr-9 py-1.5 flex justify-between gap-3 text-[13px] text-gray-600"><span className="min-w-0 truncate">{a}</span><span className="shrink-0 tabular-nums">{rupiah(n)}</span></li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
 }
 
 export default function ProfitPage() {

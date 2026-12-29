@@ -20,6 +20,7 @@ const menuOwner = [
   { label: 'Pengambilan Gaji', icon: '💴', href: '/pengambilan-gaji', grup: 'TOKO' },
   { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'TOKO' },
   { label: 'Stok', icon: '📦', href: '/stok', grup: 'TOKO' },
+  { label: 'Arus Kas', icon: '💧', href: '/arus-kas', grup: 'TOKO' },
   { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
@@ -55,7 +56,7 @@ const menuManajemen = menuOwner
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/pendapatan', '/profit', '/prestasi', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/profit', '/prestasi', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/arus-kas', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -99,7 +100,7 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/kas', '/setoran', '/pribadi']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/arus-kas', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
 // Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname & Setoran & Modal

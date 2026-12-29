@@ -6,7 +6,7 @@ import { db } from '@/lib/firebase'
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { aturanGaji, hitungGaji, marginPerTeknisi } from '@/lib/gaji'
-import { geserBulan, labelBulan } from '../pribadi/_ui/umum'
+import { formatRp, geserBulan, labelBulan } from '../pribadi/_ui/umum'
 
 export const BULAN_AWAL = '2026-01'
 export const TOKO_REKAP = ['QT', 'BTM']
@@ -89,3 +89,25 @@ export const JudulBulan = ({ bulan, onGanti }) => (
     sebelum={bulan > BULAN_AWAL && (() => onGanti(geserBulan(bulan, -1)))}
     sesudah={bulan < bulanWIB() && (() => onGanti(geserBulan(bulan, 1)))} />
 )
+
+export const rupiah = (n) => (n < 0 ? `- ${formatRp(-n)}` : formatRp(n))
+
+// Baris yang bisa diketuk untuk melihat rinciannya.
+export function BarisRinci({ label, nilai, rincian, buka, onBuka }) {
+  return (
+    <div className="border-t border-gray-100">
+      <button type="button" onClick={onBuka} disabled={!rincian.length} aria-expanded={buka} className="w-full px-3.5 py-3 flex items-center gap-2 text-left active:bg-gray-50">
+        <span className="flex-1 min-w-0 truncate text-sm text-gray-600">{label}</span>
+        <span className="shrink-0 text-sm font-medium tabular-nums text-gray-900">{nilai}</span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={`w-4 h-4 shrink-0 text-gray-300 transition-transform ${buka ? 'rotate-90' : ''}`}><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {buka && (
+        <ul className="bg-gray-50 py-1.5">
+          {rincian.map(([a, n], i) => (
+            <li key={`${a}|${i}`} className="pl-3.5 pr-9 py-1.5 flex justify-between gap-3 text-[13px] text-gray-600"><span className="min-w-0 truncate">{a}</span><span className="shrink-0 tabular-nums">{rupiah(n)}</span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
