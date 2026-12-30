@@ -19,7 +19,8 @@ const cocokkanTeknisi = (namaTersimpan, daftarKaryawan) => {
   const cocok = daftarKaryawan.find((k) =>
     normal(labelTeknisi(k)) === normal(namaTersimpan) ||
     normal(k.nama) === normal(namaTersimpan) ||
-    normal(k.namaPanggilan) === normal(namaTersimpan))
+    normal(k.namaPanggilan) === normal(namaTersimpan) ||
+      (k.namaLama || []).some((n) => normal(n) === normal(namaTersimpan)))
   return cocok ? labelTeknisi(cocok) : namaTersimpan
 }
 

@@ -32,6 +32,8 @@ export const namaLengkapTeknisi = (label, karyawan) => {
     const panggilan = rapi(k.namaPanggilan).toLowerCase()
     return nama === kecil || (panggilan && (panggilan === tanpaSebutan
       || `${rapi(k.jabatan).toLowerCase()} ${panggilan}` === kecil))
+      // Sebutan sebelum nama / jabatannya diganti (lib/staf.js).
+      || (k.namaLama || []).some((n) => [kecil, tanpaSebutan].includes(rapi(n).toLowerCase()))
   })
   if (!cocok) return asli
   return rapi(cocok.jabatan).toLowerCase() === 'owner' ? TEKNISI_OWNER : rapi(cocok.nama)
