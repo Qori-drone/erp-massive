@@ -172,6 +172,7 @@ export default function KasTerkiniPage() {
   const [isiDiubah, setIsi] = useState(null)
   const [saldoDiubah, setSaldo] = useState(null)
   const [kreditDiubah, setKredit] = useState(null) // { nama: { limit, terpakai, jatuhTempo } }
+  const [bersih, setBersih] = useState(false) // isian sedang dikosongkan lewat tombol Bersihkan
   const [depoDiubah, setDepoDiubah] = useState(null) // null = belum disentuh, ikut catatan terakhir
   const [daftarToko, setDaftarToko] = useState([])
   const [gagal, setGagal] = useState(false)
@@ -189,7 +190,7 @@ export default function KasTerkiniPage() {
   const [formulir, setFormulir] = useState(false)
   const [aturKredit, setAturKredit] = useState('') // hutang yang limit & jatuh temponya sedang diubah
   const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
-  const kosongkan = () => { setIsi(null); setSaldo(null); setKredit(null); setDepoDiubah(null); setUbah(null); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
+  const kosongkan = () => { setIsi(null); setSaldo(null); setKredit(null); setDepoDiubah(null); setUbah(null); setBersih(false); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
   // Menutup formulir baru: isian disimpan sementara. Menutup saat mengubah = batal.
   const tutupFormulir = () => { if (sibuk) return; if (ubah) kosongkan(); else setFormulir(false) }
   useEffect(() => {
@@ -253,7 +254,30 @@ export default function KasTerkiniPage() {
   const totalTerpakai = barisKredit.reduce((s, b) => s + angka(b.terpakai), 0)
   const subtotal = { tunai: totalTunai, rekening: totalRekening, deposito: totalDeposito, hutang: totalTerpakai }[bagian]
   const draf = [isiDiubah, saldoDiubah, kreditDiubah, depoDiubah].some((x) => x !== null)
-  const terisi = depoDiubah !== null || [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
+  const adaIsi = (l) => l.some((v) => (v ?? '') !== '')
+  // Setelah Bersihkan, limit & nama deposito yang tersisa tidak dihitung sebagai isian.
+  const terisi = bersih
+    ? adaIsi([...Object.values(isi), ...Object.values(saldo), ...KREDIT.map((n) => kredit[n]?.terpakai), ...Object.values(deposito).flatMap((x) => Object.values(x))])
+    : depoDiubah !== null || adaIsi([...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))])
+  // Kosongkan semua angka untuk ditulis ulang. Nama deposito, limit & jatuh tempo
+  // tetap; bisa dikembalikan ke isi semula.
+  const bersihkan = () => {
+    if (draf && !ubah && !confirm('Kosongkan semua isian, termasuk yang sudah Anda ubah?')) return
+    setIsi({})
+    setSaldo({})
+    setKredit(Object.fromEntries(KREDIT.map((n) => [n, { limit: String(isiKredit(n, 'limit')), jatuhTempo: String(isiKredit(n, 'jatuhTempo')), terpakai: '' }])))
+    setDepoDiubah(Object.fromEntries(Object.entries(deposito).map(([j, x]) => [j, Object.fromEntries(Object.keys(x).map((n) => [n, '']))])))
+    setBersih(true)
+  }
+  const kembalikan = () => {
+    if ([...Object.values(isi), ...Object.values(saldo), ...KREDIT.map((n) => kredit[n]?.terpakai), ...Object.values(deposito).flatMap((x) => Object.values(x))].some((v) => angka(v)) && !confirm('Isian yang baru ditulis akan diganti. Lanjutkan?')) return
+    const x = ubah && salinIsian(ubah)
+    setIsi(x ? x.isi : null)
+    setSaldo(x ? x.saldo : null)
+    setKredit(x ? x.kredit : null)
+    setDepoDiubah(ubah?.deposito || null)
+    setBersih(false)
+  }
   const simpan = async () => {
     if (!terisi || sibuk) return
     setSibuk(true)
@@ -287,6 +311,7 @@ export default function KasTerkiniPage() {
     setKredit(x.kredit)
     setDepoDiubah(lihat.deposito || null)
     setUbah(lihat)
+    setBersih(false)
     setLihat(null)
     setBagian('tunai')
     setFormulir(true)
@@ -335,7 +360,12 @@ export default function KasTerkiniPage() {
               <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : ubah ? 'Simpan perubahan' : 'Simpan'}</button>
             </div>
           )}>
-          {terakhir && <p className="mb-2 px-1 text-xs text-gray-400">Disalin dari {labelWaktu(terakhir.dicatatPada)}. Ubah yang berbeda saja.</p>}
+          {(ubah || terakhir) && (
+            <p className="mb-1 pl-1 flex items-center justify-between gap-3 text-xs text-gray-400">
+              <span className="min-w-0 truncate">{bersih ? 'Kosong. Isi satu per satu.' : terakhir ? `Disalin dari ${labelWaktu(terakhir.dicatatPada)}` : ''}</span>
+              <button type="button" onClick={bersih ? kembalikan : bersihkan} className="shrink-0 -mr-1 px-2 py-1.5 text-[13px] text-blue-600">{bersih ? 'Kembalikan' : 'Bersihkan'}</button>
+            </p>
+          )}
           {bagian === 'tunai' && (
             <div className="grid grid-cols-3 gap-2">
               {PECAHAN.flatMap((p) => p.nilai.map((n) => {
