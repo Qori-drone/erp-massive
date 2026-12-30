@@ -1,7 +1,7 @@
 'use client'
 
 // Bagian bersama halaman grup "Pribadi Owner" (Kas Terkini, Konsumsi Rumah
-// Tangga, Sumber Uang). Datanya di Firestore Hot, koleksi berawalan `pribadi`,
+// Tangga, Pemasukan Pribadi). Datanya di Firestore Hot, koleksi berawalan `pribadi`,
 // terpisah dari keuangan toko: tidak ikut laporan / rekap mana pun.
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'

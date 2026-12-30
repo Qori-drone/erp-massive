@@ -3,7 +3,7 @@
 // dihitung otomatis mulai 1 Jan 2027 dari saldo 0:
 //   + setoran, omset non-cash, tutup buku modal belanja
 //   − modal TF, modal susuk & belanja, operasional (termasuk stok & angsuran),
-//     gaji tim, gaji owner ("Keluarga Qori"), Sumber Uang "Ambil dari Toko"
+//     gaji tim, gaji owner ("Keluarga Qori"), Pemasukan Pribadi "Ambil dari Toko"
 // Saldo minus = toko sedang memakai uang owner.
 //
 // Omset non-cash & modal TF tidak punya jam/tanggal uangnya bergerak, jadi

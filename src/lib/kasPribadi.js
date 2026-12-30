@@ -1,6 +1,6 @@
 // Selisih Kas Terkini (Pribadi Owner): uang tercatat dibanding uang seharusnya.
 //
-// Uang seharusnya = uang di catatan kas sebelumnya + Sumber Uang
+// Uang seharusnya = uang di catatan kas sebelumnya + Pemasukan Pribadi
 //   - Konsumsi yang dibayar Cash & TF/QRIS - hutang yang dibayar,
 // untuk semua catatan yang waktunya di antara dua catatan kas itu.
 //
@@ -20,7 +20,7 @@
 const angka = (n) => Number(n) || 0
 const tanggalDari = (iso) => new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10)
 
-// Waktu kejadian sebuah catatan Konsumsi / Sumber Uang (ms). Catatan lama tanpa
+// Waktu kejadian sebuah catatan Konsumsi / Pemasukan Pribadi (ms). Catatan lama tanpa
 // jam: pakai waktu dicatat bila harinya sama, selain itu jam 12 siang.
 export const waktuCatatan = (b) => {
   if (b.jam) return Date.parse(`${b.tanggal}T${b.jam}:00+07:00`)

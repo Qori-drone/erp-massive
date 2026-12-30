@@ -14,7 +14,7 @@
 // masih punya hutang di situ: dianggap belum diisi, supaya tidak terbaca lunas.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
 // Rekening yang dikosongkan tidak ikut disimpan (beda dengan saldo 0).
-// Selisih dihitung dari Sumber Uang & Konsumsi, tidak disimpan (lib/kasPribadi.js).
+// Selisih dihitung dari Pemasukan Pribadi & Konsumsi, tidak disimpan (lib/kasPribadi.js).
 // Mengubah catatan: isinya dimuat ke formulir yang
 // sama; tanggal & dicatatPada tetap, ditambah diubahPada.
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -127,7 +127,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
     }),
   }[tab] || []
   const hitungan = h ? [
-    ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang & gaji', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
+    ['Uang sebelumnya', teks(h.sebelum)], ['Pemasukan Pribadi & gaji', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
     h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], h.ubahTitipan && [h.ubahTitipan > 0 ? 'Titipan masuk' : 'Titipan diambil', `${h.ubahTitipan > 0 ? '+' : '−'} ${teks(Math.abs(h.ubahTitipan))}`], ['Uang seharusnya', teks(h.seharusnya), true], ['Uang tercatat', teks(h.tercatat), true],
     h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
   ].filter(Boolean) : []

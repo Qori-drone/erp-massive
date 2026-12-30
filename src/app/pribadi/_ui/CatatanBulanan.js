@@ -1,7 +1,7 @@
 'use client'
 
 // Daftar catatan uang per bulan + popup input. Dipakai Konsumsi Rumah Tangga
-// dan Sumber Uang; bedanya hanya koleksi, daftar kategori, dan metode bayar.
+// dan Pemasukan Pribadi; bedanya hanya koleksi, daftar kategori, dan metode bayar.
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, query, updateDoc, where } from 'firebase/firestore'

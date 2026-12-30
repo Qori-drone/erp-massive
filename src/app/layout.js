@@ -37,7 +37,7 @@ const menuOwner = [
   { label: 'Kasbon & Gaji', icon: '📝', href: '/kasbon', grup: 'FINANCE' },
   { label: 'Kas Terkini', icon: '👛', href: '/pribadi/kas-terkini', grup: 'PRIBADI OWNER' },
   { label: 'Konsumsi Rumah Tangga', icon: '🍚', href: '/pribadi/konsumsi', grup: 'PRIBADI OWNER' },
-  { label: 'Sumber Uang', icon: '💸', href: '/pribadi/sumber-uang', grup: 'PRIBADI OWNER' },
+  { label: 'Pemasukan Pribadi', icon: '💸', href: '/pribadi/sumber-uang', grup: 'PRIBADI OWNER' },
   { label: 'Uang Titip', icon: '🤝', href: '/pribadi/uang-titip', grup: 'PRIBADI OWNER' },
   { label: 'Toko', icon: '🏪', href: '/master/toko', grup: 'MASTER' },
   { label: 'Karyawan', icon: '👤', href: '/master/karyawan', grup: 'MASTER' },
