@@ -106,7 +106,8 @@ function LembarRincian({ r, h, onTutup, bawah }) {
       {tab === 'ringkasan' ? (
         <div className="flex flex-col gap-2 text-sm text-gray-500">
           <div className="px-3 py-2 rounded-xl bg-gray-50">
-            <BarisHitung label="Cash + rekening" nilai={teks(liquid.liquid)} />
+            <BarisHitung label="Cash" nilai={teks(liquid.cash)} tebal />
+            <BarisHitung label="Rekening" nilai={teks(liquid.rekening)} tebal />
             <BarisHitung label="Hutang" nilai={liquid.hutang ? `− ${teks(liquid.hutang)}` : '0'} />
             {!!jumlah.deposito && <p className="py-1 text-xs text-gray-400">Deposito {teks(jumlah.deposito)} tidak dihitung.</p>}
             {hutangKosong(r).length > 0 && <p className="py-1 text-xs text-red-600">Hutang belum diisi: {hutangKosong(r).join(', ')}. Belum dikurangkan.</p>}
