@@ -120,6 +120,7 @@ const KATEGORI_DEFAULT = [
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BRI QORI HAQQUN NAFI]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BRI AISYA HANNA]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [KUR BRI]' },
+  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Bunga [KUR BRI]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [Hutang Gilang]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [Lain-lain]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Motor', nama: 'Ganti Oli [Revo Merah]' },

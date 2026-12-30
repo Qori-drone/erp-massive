@@ -1,9 +1,9 @@
 // Uang toko yang dipegang owner (permintaan owner, 31 Des 2026). Toko belum
 // punya rekening sendiri, jadi uangnya dianggap titipan "Toko Q-TECH" dan
 // dihitung otomatis mulai 1 Jan 2027 dari saldo 0:
-//   + setoran, omset non-cash, tutup buku modal belanja
-//   − modal TF, modal susuk & belanja, operasional yang dibayar dari pusat (termasuk
-//     stok & angsuran; yang dari kas susuk tidak lewat owner, lib/operasional.js),
+//   + setoran, omset non-cash, tutup buku Operasional dan Stok
+//   − modal TF, modal susuk, titipan Operasional dan Stok, operasional yang dibayar dari pusat (termasuk
+//     stok & angsuran; yang dibayar toko sudah lewat titipannya, lib/operasional.js),
 //     gaji tim, gaji owner ("Keluarga Qori")
 // Saldo minus = toko sedang memakai uang owner.
 //
@@ -34,8 +34,8 @@ const daftarBulan = (dari, sampai) => { const l = []; for (let b = dari; b <= sa
 
 // Kelompok baris rincian, urut tampil.
 export const BARIS = [
-  ['setoran', 'Setoran toko', 1], ['nonCash', 'Omset non-cash', 1], ['tutupBuku', 'Tutup buku modal belanja', 1],
-  ['modalTF', 'Modal sparepart', -1], ['modalToko', 'Modal belanja & susuk', -1], ['operasional', 'Operasional dari pusat', -1],
+  ['setoran', 'Setoran toko', 1], ['nonCash', 'Omset non-cash', 1], ['tutupBuku', 'Tutup buku Ops & Stok', 1],
+  ['modalTF', 'Modal sparepart', -1], ['modalSusuk', 'Modal susuk', -1], ['titipOps', 'Titip Operasional dan Stok', -1], ['operasional', 'Operasional dari pusat', -1],
   ['gaji', 'Gaji tim', -1], ['gajiOwner', 'Gaji Anda', -1],
 ]
 const TANDA = Object.fromEntries(BARIS.map(([k, , t]) => [k, t]))
@@ -60,7 +60,7 @@ export const hitungUangToko = (data, bulanIni) => {
   const jendela = [BULAN_MULAI, geser(bulanIni, -1)].sort()[1] // bulan tertua yang rinciannya dibaca
   const rekap = [...isiRekap('nonCash', data.omsetTF, data.awal?.omsetTF), ...isiRekap('modalTF', data.modalTF, data.awal?.modalTF)]
   const bertanggal = [
-    ...isiSetoran('setoran', data.setoran), ...isiSetoran('tutupBuku', data.tutupBuku), ...isiSetoran('modalToko', data.susuk), ...isiSetoran('modalToko', data.belanja),
+    ...isiSetoran('setoran', data.setoran), ...isiSetoran('tutupBuku', data.tutupBuku), ...isiSetoran('modalSusuk', data.susuk), ...isiSetoran('titipOps', data.belanja),
     ...isiOperasional(data.operasional),
     ...uraiBertanggal(data).filter((x) => x.tanggal >= `${jendela}-01`),
     ...daftarBulan(BULAN_MULAI, geser(jendela, -1)).flatMap((b) => BERTANGGAL.map((k) => ({ k, tanggal: `${b}-28`, n: angka(data.bulanan?.[b]?.[k]) }))),

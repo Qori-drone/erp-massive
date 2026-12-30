@@ -17,12 +17,13 @@ import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy
 import { useAuth } from '@/lib/auth'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
+import { NAMA_KAS_OPS } from '@/lib/operasional'
 import { dengarSetoran } from '@/lib/setoran'
 import { Lembar, angka, geserBulan } from '../pribadi/_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../pribadi/_ui/kas'
 import { BULAN_AWAL, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
-const KAS = [['susuk', 'Kas Susuk'], ['belanja', 'Modal Belanja']]
+const KAS = [['susuk', 'Kas Susuk'], ['belanja', NAMA_KAS_OPS]]
 const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapOperasional']
 const KOSONG = { susuk: {}, belanja: {} }
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')

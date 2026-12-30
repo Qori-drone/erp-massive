@@ -33,7 +33,7 @@ const formatTanggal = (str) => formatTanggalID(str, {
 // Semua uang keluar-masuk antara toko dan pusat sekarang DICATAT MANDIRI oleh
 // toko di sini, tersimpan per bulan (lihat lib/setoran.js), 4 jenis:
 //  - KELUAR: Setoran (hasil penjualan) & Tutup Buku MBS (sisa MBS)
-//  - MASUK : Modal Susuk & MBS (Modal Belanja Sp)
+//  - MASUK : Modal Susuk & MBS (sekarang bernama Operasional dan Stok)
 // Tidak ada lagi persetujuan/konfirmasi pusat di halaman ini; catatan pusat
 // sendiri (koleksi 'modalPusat') nanti dibandingkan terpisah. Modal dari pusat
 // yang dulu SUDAH dikonfirmasi disalin sekali jadi catatan toko (dariModalPusat
@@ -101,9 +101,9 @@ const JENIS_SETORAN = [
   },
   {
     value: 'Tutup Buku MBS',
-    label: 'Tutup Buku MB',
+    label: 'Tutup Buku Ops & Stok',
     arah: 'keluar',
-    desc: 'Menyetor sisa Modal Belanja Sp ke pusat saat tutup buku',
+    desc: 'Menyetor sisa Operasional dan Stok ke pusat saat tutup buku',
     color: 'bg-orange-100 text-orange-700',
   },
   {
@@ -115,9 +115,9 @@ const JENIS_SETORAN = [
   },
   {
     value: 'MBS',
-    label: 'Modal Belanja',
+    label: 'Operasional dan Stok',
     arah: 'masuk',
-    desc: 'Menerima Modal Belanja Sp dari pusat',
+    desc: 'Menerima titipan Operasional dan Stok dari pusat',
     color: 'bg-purple-100 text-purple-700',
   },
 ]
@@ -615,7 +615,7 @@ export default function SetoranPusat() {
 
         {/* HP: riwayat setoran + modal dari pusat dalam satu daftar per tahun,
             dikelompokkan per bulan. Satu baris per data; uang masuk dari pusat
-            (Modal Susuk / Modal Belanja) bertanda + biru. */}
+            (Modal Susuk / Operasional dan Stok) bertanda + biru. */}
         <div className="md:hidden bg-white rounded-xl shadow-sm overflow-hidden">
           <div className="pl-3.5 pr-3 py-2.5 flex items-center justify-between gap-2">
             <p className="font-semibold text-[15px]">Riwayat</p>

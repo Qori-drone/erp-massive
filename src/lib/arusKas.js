@@ -1,8 +1,11 @@
 // Arus kas toko (permintaan owner, 30 Des 2026). Rumusnya sama dengan
 // "Kontrol Cash" di sheet:
-//   Kas susuk     = sisa lalu + omset cash + modal susuk − setoran − operasional
-//                   yang dibayar dari laci (mulai Jan 2027, lib/operasional.js)
-//   Modal belanja = sisa lalu + modal dari pusat − modal cash terpakai − tutup buku
+//   Kas susuk            = sisa lalu + omset cash + modal susuk − setoran
+//   Operasional dan Stok = sisa lalu + titipan dari pusat − modal cash sparepart
+//                          − operasional yang dibayar toko − tutup buku
+// Operasional dan Stok (dulu "Modal Belanja"; kunci data tetap `belanja` / 'MBS')
+// = uang cash yang dititipkan owner ke toko. Operasionalnya baru ikut dihitung
+// mulai Jan 2027 (lib/operasional.js).
 //
 // Omset cash & modal cash dari rekapOmsetCash / rekapModalCash (menurut bulan
 // unit diambil), BUKAN dari keuanganHarian (angka lamanya tidak sama dengan
@@ -43,12 +46,12 @@ export const hitungArusKas = ({ kodeToko, bulan, bulanAwal, bulanIni, omsetCash,
       baris('Omset cash', 1, perTanggal(omsetCash, kodeToko, b, bulanIni)),
       baris('Modal susuk dari pusat', 1, dariCatatan('Modal Susuk', b)),
       baris('Setoran ke pusat', -1, dariCatatan('Setoran', b)),
-      ...(b >= '2027-01' ? [baris('Operasional dari laci', -1, operasionalCash(b))] : []),
     ],
     belanja: [
-      baris('Modal belanja dari pusat', 1, dariCatatan('MBS', b)),
-      baris('Modal cash terpakai', -1, perTanggal(modalCash, kodeToko, b, bulanIni)),
-      baris('Tutup buku modal belanja', -1, dariCatatan('Tutup Buku MBS', b)),
+      baris('Titipan dari pusat', 1, dariCatatan('MBS', b)),
+      baris('Sparepart cash', -1, perTanggal(modalCash, kodeToko, b, bulanIni)),
+      ...(b >= '2027-01' ? [baris('Operasional & stok cash', -1, operasionalCash(b))] : []),
+      baris('Tutup buku', -1, dariCatatan('Tutup Buku MBS', b)),
     ],
   })
   const jumlah = (l) => l.reduce((s, x) => s + x.nilai, 0)

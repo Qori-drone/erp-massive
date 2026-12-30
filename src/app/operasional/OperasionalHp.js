@@ -12,6 +12,7 @@ import { deleteField } from 'firebase/firestore'
 import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
+import { ANGSURAN_KUR, KATEGORI_BUNGA_KUR, KATEGORI_KUR, jadwalKur } from '@/lib/kur'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 
 const BULAN_AWAL = '2025-01'
@@ -81,10 +82,12 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
   // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
   const akunIni = f.akun || (f.kategori ? akunBawaan(f) : '')
   const stok = akunIni === AKUN_STOK
-  // Dibayar dari kas susuk (laci toko) atau pusat. Belum dipilih = ikut tebakan
+  // Dibayar toko (kas Operasional dan Stok) atau pusat. Belum dipilih = ikut tebakan
   // menurut kategorinya; catatan lama yang terbagi dua dibiarkan kalau tidak diubah.
   const terbagi = !!awal.id && angka(awal.cash) > 0 && angka(awal.tfPusat) > 0 && angka(f.jumlah) === awal.jumlah && !f.dibayar
   const dibayar = f.dibayar || dibayarDari(awal) || (f.kategori && !terbagi ? dibayarBawaan(f) : '')
+  // Angsuran KUR baru: otomatis dipisah jadi pokok & bunga (lib/kur.js).
+  const kur = !awal.id && f.kategori === KATEGORI_KUR && angka(f.jumlah) === ANGSURAN_KUR ? jadwalKur(f.tanggal) : null
   const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
     && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0))
 
@@ -101,7 +104,11 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
       ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty) } : {}),
     }
     try {
-      await simpanBiaya(awal.id ? awal : null, awal.perluCek ? { ...data, perluCek: deleteField() } : data)
+      if (kur) {
+        const bagian = (nominal) => ({ ...data, jumlah: nominal, ...isiDibayar(dibayar, nominal), keterangan: data.keterangan || `Angsuran ke-${kur.ke}` })
+        await simpanBiaya(null, bagian(kur.pokok))
+        await simpanBiaya(null, { ...bagian(kur.bunga), kategori: KATEGORI_BUNGA_KUR, akun: 'Beban keuangan' })
+      } else await simpanBiaya(awal.id ? awal : null, awal.perluCek ? { ...data, perluCek: deleteField() } : data)
       onTersimpan(data)
     } catch (e) {
       setSibuk(false)
@@ -136,7 +143,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
               <p className="px-1 py-1 text-xs font-medium text-gray-500">{g}</p>
               {perGrup[g].map((k) => (
                 <button key={k.id} type="button"
-                  onClick={() => { ubah({ kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k) }); setPilihKategori(false); setCari('') }}
+                  onClick={() => { ubah({ kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k), ...(k.nama === KATEGORI_KUR && !awal.id && !angka(f.jumlah) ? { jumlah: ANGSURAN_KUR } : {}) }); setPilihKategori(false); setCari('') }}
                   className={`w-full px-3 py-2.5 rounded-lg text-left text-sm active:bg-gray-100 ${k.nama === f.kategori && k.frekuensi === f.frekuensi ? 'bg-blue-50 text-blue-600 font-medium' : 'text-gray-800'}`}>
                   {k.nama}
                 </button>
@@ -166,8 +173,8 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
             onChange={(e) => ubah({ jumlah: angka(e.target.value) })}
             className="flex-1 min-w-0 bg-transparent outline-none text-[22px]! font-semibold tabular-nums text-gray-900" />
         </label>
-        <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex items-center gap-1.5">
-          <span className="shrink-0 w-24 text-sm text-gray-500">Dibayar dari</span>
+        <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
+          <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
           {Object.entries(DIBAYAR).map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={dibayar === k} onClick={() => ubah({ dibayar: k })}
               className={`flex-1 h-9 rounded-full text-[13px] ${dibayar === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>{label}</button>
@@ -211,6 +218,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
               className="flex-1 min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
           </label>
         </div>
+        {kur && <p className="mt-2 px-3 py-2 rounded-lg bg-gray-50 text-[13px] text-gray-500">Angsuran ke-{kur.ke} dari 36, otomatis dipisah: pokok {formatRp(kur.pokok)}, bunga {formatRp(kur.bunga)}.</p>}
         {awal.perluCek && <p className="mt-2 px-3 py-2 rounded-lg bg-amber-50 text-[13px] text-amber-800">Perlu dilengkapi: {awal.perluCek}</p>}
         <div className="mt-3 flex gap-2">
           {awal.id && (

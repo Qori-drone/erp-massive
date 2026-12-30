@@ -1,6 +1,6 @@
 'use client'
 
-// Arus Kas (owner): kas susuk & modal belanja yang SEHARUSNYA ada di laci toko,
+// Arus Kas (owner): kas susuk & Operasional dan Stok yang SEHARUSNYA ada di laci toko,
 // per bulan. Rumus: lib/arusKas.js.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase'
 import { collection, onSnapshot } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
+import { NAMA_KAS_OPS } from '@/lib/operasional'
 import { dengarSetoran } from '@/lib/setoran'
 import { geserBulan, labelBulan, labelTanggal, useKhususOwner } from '../pribadi/_ui/umum'
 import { BULAN_AWAL, BarisRinci, JudulBulan, TOKO_REKAP, rupiah } from '../_gaji/umum'
@@ -80,7 +81,7 @@ export default function ArusKasPage() {
       </div>
       <div className="bg-white rounded-xl pb-1"><JudulBulan bulan={bulan} onGanti={(b) => { setBulan(b); setBuka('') }} /></div>
       <KartuKas kunci="susuk" judul="Kas Susuk" waktu={waktu} isi={h?.susuk} gagal={gagal} buka={buka} onAlih={alih} />
-      <KartuKas kunci="belanja" judul="Modal Belanja" waktu={waktu} isi={h?.belanja} gagal={gagal} buka={buka} onAlih={alih} />
+      <KartuKas kunci="belanja" judul={NAMA_KAS_OPS} waktu={waktu} isi={h?.belanja} gagal={gagal} buka={buka} onAlih={alih} />
     </div>
   )
 }

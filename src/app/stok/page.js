@@ -96,8 +96,8 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
             {b ? isiAngka('sisa', 'Sisa sekarang') : isiAngka('total', 'Total harga (Rp)')}
           </div>
           {!b && (
-            <div role="radiogroup" aria-label="Dibayar dari" className="flex items-center gap-1.5">
-              <span className="shrink-0 mr-2 text-[13px] text-gray-500">Dibayar dari</span>
+            <div role="radiogroup" aria-label="Dibayar dari" className="flex flex-wrap gap-1.5">
+              <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
               {Object.entries(DIBAYAR).map(([k, label]) => (
                 <button key={k} type="button" role="radio" aria-checked={f.dibayar === k} onClick={() => ubah({ dibayar: k })}
                   className={`flex-1 h-9 rounded-full text-[13px] ${f.dibayar === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>{label}</button>
