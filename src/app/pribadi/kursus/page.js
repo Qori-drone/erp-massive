@@ -1,7 +1,8 @@
 'use client'
 
 // Opsi Kursus Privat: kursus apa saja yang ditawarkan, biaya, kurikulum, benefit.
-// Koleksi Hot `pribadiKursus`: { nama, biaya, durasi, kurikulum: [teks], benefit: [teks] }.
+// Koleksi Hot `pribadiKursus`: { nama, biaya, durasi, slogan, kurikulum: [teks], benefit: [teks] }.
+// Baris kurikulum yang diawali "Tahap" jadi judul; nomor materi mulai lagi dari 1.
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
@@ -10,13 +11,18 @@ import { Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 
 const baris = (t) => t.split('\n').map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, '').trim()).filter(Boolean)
 
+const judulTahap = (x) => /^tahap\s/i.test(x)
+const jumlahMateri = (l) => (l || []).filter((x) => !judulTahap(x)).length
+// ['Tahap 1', 'a', 'b'] -> [['Tahap 1', null], ['a', 1], ['b', 2]]
+const beriNomor = (l) => { let n = 0; return l.map((x) => (judulTahap(x) ? [x, (n = 0) || null] : [x, (n += 1)])) }
+
 function LembarForm({ awal, onTutup }) {
-  const [f, setF] = useState(() => ({ nama: awal?.nama || '', biaya: awal?.biaya || 0, durasi: awal?.durasi || '', kurikulum: (awal?.kurikulum || []).join('\n'), benefit: (awal?.benefit || []).join('\n') }))
+  const [f, setF] = useState(() => ({ nama: awal?.nama || '', biaya: awal?.biaya || 0, durasi: awal?.durasi || '', slogan: awal?.slogan || '', kurikulum: (awal?.kurikulum || []).join('\n'), benefit: (awal?.benefit || []).join('\n') }))
   const [sibuk, setSibuk] = useState(false)
   const ubah = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }))
   const simpan = async () => {
     setSibuk(true)
-    const isi = { nama: f.nama.trim(), biaya: angka(f.biaya), durasi: f.durasi.trim(), kurikulum: baris(f.kurikulum), benefit: baris(f.benefit) }
+    const isi = { nama: f.nama.trim(), biaya: angka(f.biaya), durasi: f.durasi.trim(), slogan: f.slogan.trim(), kurikulum: baris(f.kurikulum), benefit: baris(f.benefit) }
     try { if (awal) await updateDoc(doc(db, 'pribadiKursus', awal.id), isi); else await addDoc(collection(db, 'pribadiKursus'), { ...isi, dibuatPada: new Date().toISOString() }); onTutup() } catch (e) { alert('Gagal menyimpan: ' + e.message); setSibuk(false) }
   }
   const panjang = (k, label, contoh) => (
@@ -31,7 +37,8 @@ function LembarForm({ awal, onTutup }) {
         <div className="col-span-2"><PetakIsian label="Nama kursus" terisi={false}><input aria-label="Nama kursus" maxLength={100} value={f.nama} onChange={ubah('nama')} className={kelasInput} /></PetakIsian></div>
         <PetakIsian label="Biaya" terisi={false}><input inputMode="numeric" aria-label="Biaya" placeholder="0" value={angka(f.biaya) ? angka(f.biaya).toLocaleString('id-ID') : ''} onChange={(e) => setF((p) => ({ ...p, biaya: angka(e.target.value) }))} className={kelasInput} /></PetakIsian>
         <PetakIsian label="Lama kursus" terisi={false}><input aria-label="Lama kursus" placeholder="mis. 25 hari" maxLength={40} value={f.durasi} onChange={ubah('durasi')} className={kelasInput} /></PetakIsian>
-        <div className="col-span-2">{panjang('kurikulum', 'Kurikulum (satu baris satu materi)', 'Tulis atau tempel daftarnya')}</div>
+        <div className="col-span-2"><PetakIsian label="Slogan" terisi={false}><input aria-label="Slogan" placeholder="Opsional" maxLength={150} value={f.slogan} onChange={ubah('slogan')} className={kelasInput} /></PetakIsian></div>
+        <div className="col-span-2">{panjang('kurikulum', 'Kurikulum (satu baris satu materi)', 'Awali judul dengan "Tahap", mis.\nTahap 1: Intro\nPerkenalan alat')}</div>
         <div className="col-span-2">{panjang('benefit', 'Benefit (satu baris satu benefit)', 'Tulis atau tempel daftarnya')}</div>
       </div>
     </Lembar>
@@ -46,7 +53,9 @@ function LembarRincian({ k, onTutup, onUbah }) {
   const bagian = (judul, isi) => (
     <section className="mt-4">
       <p className="text-xs text-gray-400">{judul}</p>
-      {isi?.length ? <ol className="mt-1 divide-y divide-gray-100">{isi.map((x, i) => <li key={i} className="py-2 flex gap-3 text-sm text-gray-900"><span className="w-5 shrink-0 text-gray-400 tabular-nums">{i + 1}</span><span className="min-w-0">{x}</span></li>)}</ol> : <p className="mt-1 text-sm text-gray-300">Belum diisi</p>}
+      {isi?.length ? <ol className="mt-1 divide-y divide-gray-100">{beriNomor(isi).map(([x, n], i) => (n === null
+        ? <li key={i} className="pt-4 pb-2 text-sm font-semibold text-gray-900">{x}</li>
+        : <li key={i} className="py-2 flex gap-3 text-sm text-gray-900"><span className="w-5 shrink-0 text-gray-400 tabular-nums">{n}</span><span className="min-w-0">{x}</span></li>))}</ol> : <p className="mt-1 text-sm text-gray-300">Belum diisi</p>}
     </section>
   )
   return (
@@ -58,6 +67,7 @@ function LembarRincian({ k, onTutup, onUbah }) {
         </div>
       )}>
       <p className="text-[22px] leading-7 font-semibold tabular-nums text-gray-900">{formatRp(k.biaya)}</p>
+      {k.slogan && <p className="text-[13px] text-gray-500">{k.slogan}</p>}
       {k.durasi && <p className="text-[13px] text-gray-500">{k.durasi}</p>}
       {bagian('Kurikulum', k.kurikulum)}
       {bagian('Benefit', k.benefit)}
@@ -96,8 +106,8 @@ export default function KursusPage() {
                 <li key={k.id}>
                   <button type="button" onClick={() => setLihat(k.id)} className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left active:bg-gray-50">
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-gray-900">{k.nama}</span>
-                      <span className="block truncate text-xs text-gray-400">{[k.durasi, `${k.kurikulum?.length || 0} materi`, `${k.benefit?.length || 0} benefit`].filter(Boolean).join(' · ')}</span>
+                      <span className="block text-sm font-medium text-gray-900">{k.nama}</span>
+                      <span className="block truncate text-xs text-gray-400">{[k.durasi, `${jumlahMateri(k.kurikulum)} materi`, `${k.benefit?.length || 0} benefit`].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{formatRp(k.biaya)}</span>
                   </button>
