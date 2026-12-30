@@ -9,7 +9,7 @@ import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { jamCatatan } from '@/lib/kasPribadi'
 import { Lembar, angka, formatRp, geserBulan, labelBulan, labelTanggal, useKhususOwner } from './umum'
 
-function Pilihan({ label, daftar, nilai, onPilih }) {
+export function Pilihan({ label, daftar, nilai, onPilih }) {
   return (
     <div role="radiogroup" aria-label={label}>
       <p className="mb-1.5 text-[13px] text-gray-500">{label}</p>
@@ -24,8 +24,8 @@ function Pilihan({ label, daftar, nilai, onPilih }) {
 }
 // Jam ikut dicatat karena selisih Kas Terkini perlu tahu mana yang terjadi
 // sebelum / sesudah uang dihitung (lib/kasPribadi.js).
-const jamSekarang = () => jamCatatan({ tanggal: tanggalWIB(), dicatatPada: new Date().toISOString() })
-const kelasInput = 'w-full min-w-0 h-11 px-3 rounded-xl border border-gray-300 bg-white text-[15px] text-gray-900 outline-none focus:border-blue-500'
+export const jamSekarang = () => jamCatatan({ tanggal: tanggalWIB(), dicatatPada: new Date().toISOString() })
+export const kelasInput = 'w-full min-w-0 h-11 px-3 rounded-xl border border-gray-300 bg-white text-[15px] text-gray-900 outline-none focus:border-blue-500'
 
 function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
   const [f, setF] = useState(() => ({ ...awal, jam: awal.id ? jamCatatan(awal) : jamSekarang() }))

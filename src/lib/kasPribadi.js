@@ -33,8 +33,8 @@ export const jumlahCash = (r) => r.totalTunai ?? Object.entries(r.pecahan || {})
 
 export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s + Object.values(isi || {}).reduce((t, n) => t + angka(n), 0), 0)
 
-// Uang titip [{ nama, nominal }]: uang orang lain yang ikut tersimpan di cash /
-// rekening. Tidak ada di catatan = 0. Bukan milik sendiri, jadi dikurangkan, dan
+// r.titipan [{ nama, nominal }]: uang orang lain yang ikut tersimpan di cash /
+// rekening saat kas itu dicatat; diisi halaman Kas Terkini dari lib/titipan.js. Bukan milik sendiri, jadi dikurangkan, dan
 // titipan yang bertambah / diambil bukan selisih.
 export const jumlahTitipan = (r) => (r.titipan || []).reduce((s, x) => s + angka(x.nominal), 0)
 

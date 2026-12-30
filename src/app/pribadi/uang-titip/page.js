@@ -1,0 +1,166 @@
+'use client'
+
+// Uang Titip: siapa menitip berapa, kapan, dan sudah diambil berapa. Halaman
+// utama = saldo per orang; ketuk orangnya untuk riwayat. Data: lib/titipan.js.
+import { useEffect, useState } from 'react'
+import { tanggalWIB } from '@/lib/tanggal'
+import { dengarTitipan, riwayatTitipan, samaNama, simpanTitipan } from '@/lib/titipan'
+import { Pilihan, jamSekarang, kelasInput } from '../_ui/CatatanBulanan'
+import { Lembar, angka, formatRp, labelTanggal, useKhususOwner } from '../_ui/umum'
+
+const JENIS = { Titip: 'titip', Ambil: 'ambil' }
+const teksJenis = (j) => (j === 'ambil' ? 'Ambil' : 'Titip')
+const teksNilai = (c) => `${c.jenis === 'ambil' ? '−' : '+'} ${c.nominal.toLocaleString('id-ID')}`
+const warnaNilai = (c) => (c.jenis === 'ambil' ? 'text-red-600' : 'text-green-700')
+
+// awal: { orang?, catatan?, jenis }. Tanpa orang = pilih / ketik namanya.
+function LembarIsi({ awal, daftar, onTutup, onSelesai }) {
+  const c = awal.catatan
+  const [f, setF] = useState(() => ({ nama: awal.orang?.nama || '', jenis: c?.jenis || awal.jenis || 'titip', nominal: c?.nominal || 0, keterangan: c?.keterangan || '', tanggal: c?.tanggal || tanggalWIB(), jam: c?.jam || jamSekarang() }))
+  const [sibuk, setSibuk] = useState(false)
+  const ubah = (x) => setF((p) => ({ ...p, ...x }))
+  const orang = awal.orang || daftar.find((o) => samaNama(o.nama, f.nama))
+  const lama = c ? (c.jenis === 'ambil' ? -c.nominal : c.nominal) : 0
+  const sisa = (orang?.saldo || 0) - lama + (f.jenis === 'ambil' ? -1 : 1) * angka(f.nominal)
+  const bisa = angka(f.nominal) > 0 && f.nama.trim() && f.tanggal && sisa >= 0 && !sibuk
+  const jalankan = async (baru) => {
+    setSibuk(true)
+    try { onSelesai(await simpanTitipan({ idOrang: orang?.id, nama: f.nama, idCatatan: c?.id, baru })) } catch (e) { alert('Gagal menyimpan: ' + e.message); setSibuk(false) }
+  }
+  const simpan = () => bisa && jalankan({ jenis: f.jenis, nominal: angka(f.nominal), tanggal: f.tanggal, jam: f.jam || '12:00', keterangan: f.keterangan.trim() })
+  return (
+    <Lembar judul={awal.orang ? `${c ? 'Ubah catatan' : teksJenis(f.jenis)} · ${awal.orang.nama}` : 'Catat Titipan'} onTutup={() => !sibuk && onTutup()}
+      bawah={(
+        <div className="flex gap-2">
+          {c && <button type="button" disabled={sibuk} onClick={() => confirm(`Hapus catatan ${teksJenis(c.jenis).toLowerCase()} ${formatRp(c.nominal)} ini?`) && jalankan(null)} className="h-12 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus</button>}
+          <button type="button" onClick={simpan} disabled={!bisa} className="flex-1 h-12 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
+        </div>
+      )}>
+      <div className="flex flex-col gap-3.5">
+        <Pilihan label="Jenis" daftar={Object.keys(JENIS)} nilai={teksJenis(f.jenis)} onPilih={(k) => ubah({ jenis: JENIS[k] })} />
+        <label className="flex items-baseline gap-2 border-b border-gray-200 pb-1.5 focus-within:border-blue-500">
+          <span className="text-gray-400">Rp</span>
+          <input inputMode="numeric" aria-label="Nominal" placeholder="0" value={angka(f.nominal) ? angka(f.nominal).toLocaleString('id-ID') : ''}
+            onChange={(e) => ubah({ nominal: angka(e.target.value) })} className="flex-1 min-w-0 bg-transparent outline-none text-[22px]! font-semibold tabular-nums text-gray-900" />
+        </label>
+        {!awal.orang && (
+          <div>
+            <input aria-label="Punya siapa" placeholder="Punya siapa" maxLength={40} value={f.nama} onChange={(e) => ubah({ nama: e.target.value })} className={kelasInput} />
+            {daftar.length > 0 && (
+              <div className="mt-2 flex gap-1.5 overflow-x-auto">
+                {daftar.map((o) => (
+                  <button key={o.id} type="button" aria-pressed={orang?.id === o.id} onClick={() => ubah({ nama: o.nama })}
+                    className={`shrink-0 h-9 px-3.5 rounded-full text-[13px] ${orang?.id === o.id ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>{o.nama}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <input aria-label="Keterangan" placeholder="Keterangan (opsional)" value={f.keterangan} onChange={(e) => ubah({ keterangan: e.target.value })} className={kelasInput} />
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 mr-1 text-[13px] text-gray-500">Waktu</span>
+          <input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value, jam: e.target.value === tanggalWIB() ? jamSekarang() : '12:00' })} className={kelasInput} />
+          <span className="w-28 shrink-0"><input type="time" aria-label="Jam" value={f.jam} onChange={(e) => ubah({ jam: e.target.value })} className={kelasInput} /></span>
+        </div>
+        <p data-sisa className="flex justify-between gap-3 text-sm text-gray-500"><span>Sisa titipan setelah ini</span>
+          <span className={`tabular-nums font-medium ${sisa < 0 ? 'text-red-600' : 'text-gray-900'}`}>{sisa < 0 ? `kurang ${formatRp(-sisa)}` : formatRp(sisa)}</span></p>
+      </div>
+    </Lembar>
+  )
+}
+
+function LembarOrang({ orang, onTutup, onIsi }) {
+  const riwayat = riwayatTitipan(orang)
+  return (
+    <Lembar judul={orang.nama} onTutup={onTutup} tinggi="h-[32.25rem]"
+      atas={(
+        <div className="shrink-0 px-4 pb-3 border-b border-gray-100">
+          <p className="text-xs text-gray-400">Masih dititipkan</p>
+          <p data-saldo className="text-[22px] leading-7 font-semibold tabular-nums text-gray-900">{formatRp(orang.saldo)}</p>
+        </div>
+      )}
+      bawah={(
+        <div className="flex gap-2">
+          <button type="button" disabled={!orang.saldo} onClick={() => onIsi({ orang, jenis: 'ambil' })} className="flex-1 h-12 rounded-xl bg-red-50 text-sm font-semibold text-red-600 disabled:opacity-40">Ambil</button>
+          <button type="button" onClick={() => onIsi({ orang, jenis: 'titip' })} className="flex-1 h-12 rounded-xl bg-blue-600 text-sm font-semibold text-white">Titip lagi</button>
+        </div>
+      )}>
+      <ul aria-label="Riwayat titipan" className="divide-y divide-gray-100">
+        {riwayat.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onIsi({ orang, catatan: c })} className="w-full py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
+              <span className="min-w-0">
+                <span className="block truncate text-sm text-gray-900">{labelTanggal(c.tanggal)}{c.jam && `, ${c.jam.replace(':', '.')}`}</span>
+                <span className="block truncate text-xs text-gray-400">{[teksJenis(c.jenis), c.keterangan].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="shrink-0 text-right tabular-nums">
+                <span className={`block text-sm font-medium ${warnaNilai(c)}`}>{teksNilai(c)}</span>
+                <span className="block text-xs text-gray-400">sisa {c.sisa.toLocaleString('id-ID')}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Lembar>
+  )
+}
+
+export default function UangTitipPage() {
+  const owner = useKhususOwner()
+  const [daftar, setDaftar] = useState(null)
+  const [gagal, setGagal] = useState(false)
+  const [buka, setBuka] = useState('') // id orang yang riwayatnya dibuka
+  const [isian, setIsian] = useState(null)
+  useEffect(() => {
+    if (!owner) return
+    return dengarTitipan((d) => { setDaftar(d); setGagal(false) }, () => setGagal(true))
+  }, [owner])
+  useEffect(() => {
+    const baru = () => setIsian({ jenis: 'titip' })
+    window.addEventListener('erp:uang-titip-baru', baru)
+    return () => window.removeEventListener('erp:uang-titip-baru', baru)
+  }, [])
+  if (!owner) return null
+  // Yang masih ada titipannya di atas.
+  const urut = [...(daftar || [])].sort((a, b) => !!b.saldo - !!a.saldo || a.nama.localeCompare(b.nama))
+  const total = urut.reduce((s, o) => s + (o.saldo || 0), 0)
+  const terbuka = urut.find((o) => o.id === buka)
+  return (
+    <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
+      <div className="hidden md:flex items-center gap-3 mb-5">
+        <h1 className="flex-1 text-2xl font-bold text-gray-900">Uang Titip</h1>
+        <button type="button" onClick={() => setIsian({ jenis: 'titip' })} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Catat Titipan</button>
+      </div>
+      {gagal ? <p className="py-10 text-center text-sm text-red-600">Catatan gagal dimuat. Periksa koneksi lalu buka lagi.</p>
+        : daftar === null ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
+          : (
+            <>
+              <div className="px-3.5 py-3 bg-white rounded-xl">
+                <p className="text-xs text-gray-400">Total uang titip</p>
+                <p data-total className="text-2xl font-bold tabular-nums text-gray-900">{formatRp(total)}</p>
+              </div>
+              {urut.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Belum ada titipan.<br />Ketuk + di kanan atas untuk mencatat.</p> : (
+                <ul aria-label="Daftar titipan" className="mt-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
+                  {urut.map((o) => {
+                    const akhir = riwayatTitipan(o)[0]
+                    return (
+                      <li key={o.id}>
+                        <button type="button" onClick={() => setBuka(o.id)} className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left active:bg-gray-50">
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-gray-900">{o.nama}</span>
+                            {akhir && <span className="block truncate text-xs text-gray-400">{labelTanggal(akhir.tanggal)} · {teksJenis(akhir.jenis)} {akhir.nominal.toLocaleString('id-ID')}</span>}
+                          </span>
+                          <span className={`shrink-0 text-sm tabular-nums ${o.saldo ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{o.saldo ? formatRp(o.saldo) : 'Habis'}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+      {terbuka && !isian && <LembarOrang orang={terbuka} onTutup={() => setBuka('')} onIsi={setIsian} />}
+      {isian && <LembarIsi awal={isian} daftar={urut} onTutup={() => setIsian(null)} onSelesai={(id) => { setIsian(null); setBuka(id) }} />}
+    </div>
+  )
+}

@@ -7,8 +7,8 @@
 // deposito: { bank: { 'SeaBank Qori': n }, crypto: { BTC: n }, toko: { QT: n } }, totalDeposito,
 // kredit: { 'SPayLater Qori': { limit, terpakai, sisaLimit, jatuhTempo } },
 // totalTerpakai — utang kartu kredit / paylater, TIDAK dihitung di total uang.
-// titipan: [{ nama, nominal }], totalTitipan — uang orang lain di cash / rekening;
-// terisi otomatis dari catatan terakhir sampai dihapus (sudah diambil).
+// Uang titip tidak disimpan di sini: diambil dari halaman Uang Titip, sebesar
+// titipan yang dipegang pada jam kas itu dicatat (lib/titipan.js).
 // Terpakai yang dikosongkan disimpan 0 (tidak digunakan), KECUALI catatan sebelumnya
 // masih punya hutang di situ: dianggap belum diisi, supaya tidak terbaca lunas.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
@@ -21,6 +21,7 @@ import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { tanggalWIB } from '@/lib/tanggal'
 import { hitungLiquid, hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
+import { dengarTitipan, titipanPada } from '@/lib/titipan'
 import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../_ui/kas'
 
@@ -102,7 +103,6 @@ function BarisBuka({ label, ket, nilai, warna = 'text-gray-900', ringan, isi = [
 // Rincian satu catatan tersimpan. Semua tab satu gaya: jumlah besar, lalu petak
 // abu berisi label kecil di atas & nilai di bawahnya.
 const TAB_RINCIAN = [['ringkasan', 'Ringkasan'], ['tunai', 'Cash'], ['rekening', 'Rekening'], ['deposito', 'Deposito'], ['hutang', 'Hutang']]
-const TAB_FORMULIR = [...TAB_RINCIAN.slice(1), ['titipan', 'Titipan']]
 function LembarRincian({ r, h, onTutup, bawah }) {
   const [tab, setTab] = useState('ringkasan')
   const [buka, setBuka] = useState({ uang: false, hutang: false, titipan: false, selisih: false })
@@ -161,9 +161,10 @@ export default function KasTerkiniPage() {
   const [saldo, setSaldo] = useState({})
   const [kredit, setKredit] = useState({}) // { nama: { limit, terpakai, jatuhTempo } } — hanya yang diketik
   const [depoDiubah, setDepoDiubah] = useState(null) // null = belum disentuh, ikut catatan terakhir
-  const [titipDiubah, setTitipDiubah] = useState(null) // sama seperti deposito
   const [daftarToko, setDaftarToko] = useState([])
-  const [riwayat, setRiwayat] = useState(null)
+  const [tersimpan, setRiwayat] = useState(null)
+  const [orangTitip, setOrangTitip] = useState(null)
+  const riwayat = useMemo(() => tersimpan && tersimpan.map((r) => ({ ...r, titipan: titipanPada(orangTitip || [], r.dicatatPada) })), [tersimpan, orangTitip])
   const [gagal, setGagal] = useState(false)
   const [sibuk, setSibuk] = useState(false)
   const [lihat, setLihat] = useState(null)
@@ -171,7 +172,7 @@ export default function KasTerkiniPage() {
   const [formulir, setFormulir] = useState(false)
   const [aturKredit, setAturKredit] = useState('') // hutang yang limit & jatuh temponya sedang diubah
   const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
-  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setDepoDiubah(null); setTitipDiubah(null); setUbah(null); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
+  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setDepoDiubah(null); setUbah(null); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
   // Menutup formulir baru: isian disimpan sementara. Menutup saat mengubah = batal.
   const tutupFormulir = () => { if (sibuk) return; if (ubah) kosongkan(); else setFormulir(false) }
   useEffect(() => {
@@ -188,6 +189,10 @@ export default function KasTerkiniPage() {
     if (!owner) return
     getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
   }, [owner])
+  useEffect(() => {
+    if (!owner) return
+    return dengarTitipan(setOrangTitip, () => setGagal(true))
+  }, [owner])
   // Uang masuk & keluar sejak catatan kas terlama yang tampil.
   const sejak = riwayat?.length ? riwayat[riwayat.length - 1].tanggal : ''
   const [mutasi, setMutasi] = useState({})
@@ -197,8 +202,8 @@ export default function KasTerkiniPage() {
       (s) => setMutasi((x) => ({ ...x, [k]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
     return () => unsub.forEach((u) => u())
   }, [owner, sejak])
-  const selisih = useMemo(() => (riwayat && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
-    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, mutasi.pribadiSumberUang) : null), [riwayat, mutasi])
+  const selisih = useMemo(() => (riwayat && orangTitip && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
+    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, mutasi.pribadiSumberUang) : null), [riwayat, orangTitip, mutasi])
   if (!owner) return null
 
   const totalTunai = hitung(isi)
@@ -206,9 +211,6 @@ export default function KasTerkiniPage() {
   const depoTerakhir = (riwayat || []).find((r) => r.deposito)?.deposito
   const deposito = depoDiubah ?? (ubah ? {} : depoTerakhir) ?? {}
   const totalDeposito = Object.values(deposito).reduce((s, x) => s + Object.values(x).reduce((t, n) => t + angka(n), 0), 0)
-  const titipan = titipDiubah ?? (ubah ? [] : (riwayat || []).find((r) => r.titipan)?.titipan) ?? []
-  const totalTitipan = titipan.reduce((s, x) => s + angka(x.nominal), 0)
-  const ubahTitipan = (i, x) => setTitipDiubah(x ? titipan.map((t, j) => (j === i ? { ...t, ...x } : t)) : titipan.filter((_, j) => j !== i))
   const ubahDeposito = (jenis, nama, v) => {
     const x = { ...deposito[jenis] }
     if (v === null) delete x[nama]
@@ -226,8 +228,8 @@ export default function KasTerkiniPage() {
     return { n, limit, terpakai, diketik, sebelumnya, jatuhTempo: isiKredit(n, 'jatuhTempo'), sisa: limit !== '' && terpakai !== '' ? angka(limit) - angka(terpakai) : null }
   })
   const totalTerpakai = barisKredit.reduce((s, b) => s + angka(b.terpakai), 0)
-  const subtotal = { tunai: totalTunai, rekening: totalRekening, deposito: totalDeposito, hutang: totalTerpakai, titipan: totalTitipan }[bagian]
-  const terisi = depoDiubah !== null || titipDiubah !== null || [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
+  const subtotal = { tunai: totalTunai, rekening: totalRekening, deposito: totalDeposito, hutang: totalTerpakai }[bagian]
+  const terisi = depoDiubah !== null || [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
   const simpan = async () => {
     if (!terisi || sibuk) return
     setSibuk(true)
@@ -241,10 +243,9 @@ export default function KasTerkiniPage() {
         ...(b.jatuhTempo.trim() ? { jatuhTempo: b.jatuhTempo.trim() } : {}),
       }]).filter(([, v]) => Object.keys(v).length))
       const dataDeposito = Object.fromEntries(Object.entries(deposito).map(([j, x]) => [j, Object.fromEntries(Object.entries(x).filter(([, v]) => angka(v)).map(([n, v]) => [n, angka(v)]))]).filter(([, x]) => Object.keys(x).length))
-      const dataTitipan = titipan.filter((x) => angka(x.nominal)).map((x) => ({ nama: x.nama.trim() || 'Tanpa nama', nominal: angka(x.nominal) }))
       // Field deposito baru ditulis setelah fiturnya pernah dipakai (lihat lib/kasPribadi.js).
       const pakaiDeposito = Object.keys(dataDeposito).length > 0 || (ubah ? !!ubah.deposito : !!depoTerakhir)
-      const data = { ...(pakaiDeposito ? { deposito: dataDeposito, totalDeposito } : {}), pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai, titipan: dataTitipan, totalTitipan }
+      const data = { ...(pakaiDeposito ? { deposito: dataDeposito, totalDeposito } : {}), pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai }
       if (ubah) await updateDoc(doc(db, 'pribadiKasTerkini', ubah.id), { ...data, diubahPada: new Date().toISOString() })
       else await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), ...data })
       kosongkan()
@@ -261,7 +262,6 @@ export default function KasTerkiniPage() {
     setSaldo(teks(lihat.rekening))
     setKredit(Object.fromEntries(Object.entries(lihat.kredit || {}).map(([n, v]) => [n, teks(v)])))
     setDepoDiubah(lihat.deposito || null)
-    setTitipDiubah(lihat.titipan || null)
     setUbah(lihat)
     setLihat(null)
     setBagian('tunai')
@@ -300,8 +300,8 @@ export default function KasTerkiniPage() {
 
       {formulir && (
         <Lembar judul={ubah ? `Ubah ${labelWaktu(ubah.dicatatPada)}` : 'Catat Kas'} onTutup={tutupFormulir} tinggi="h-[32.25rem]"
-          atas={<KepalaKas daftar={TAB_FORMULIR} aktif={bagian} onPilih={setBagian} jumlah={formatRp(subtotal)}
-            warna={!subtotal ? 'text-gray-300' : bagian === 'hutang' ? 'text-red-600' : bagian === 'titipan' ? 'text-amber-700' : 'text-gray-900'} />}
+          atas={<KepalaKas daftar={TAB_RINCIAN.slice(1)} aktif={bagian} onPilih={setBagian} jumlah={formatRp(subtotal)}
+            warna={!subtotal ? 'text-gray-300' : bagian === 'hutang' ? 'text-red-600' : 'text-gray-900'} />}
           bawah={(
             <div className="flex items-center gap-3">
               <span className="flex-1 min-w-0">
@@ -357,20 +357,6 @@ export default function KasTerkiniPage() {
               {Object.keys(deposito.crypto || {}).length > 0 && <p className="mt-2 px-1 text-xs text-gray-400">Crypto: isi modal yang disetor, bukan harga pasar.</p>}
             </div>
           )}
-          {bagian === 'titipan' && (
-            <div className="flex flex-col gap-2">
-              {titipan.map((x, i) => (
-                <div key={i} className={`pl-3 flex items-center gap-3 rounded-xl ${angka(x.nominal) ? 'bg-blue-50' : 'bg-gray-50'} has-[input:focus]:ring-2 has-[input:focus]:ring-inset has-[input:focus]:ring-blue-500`}>
-                  <span className="flex-1 min-w-0 py-2.5"><input aria-label={`Nama titipan ${i + 1}`} placeholder="Punya siapa" maxLength={40} value={x.nama} onChange={(e) => ubahTitipan(i, { nama: e.target.value })} className={kelasInput} /></span>
-                  <span className="w-28 shrink-0"><input inputMode="numeric" aria-label={`Nominal titipan ${i + 1}`} placeholder="0" value={ribuan(x.nominal)}
-                    onChange={(e) => ubahTitipan(i, { nominal: e.target.value.replace(/\D/g, '').slice(0, 12) })} className={`${kelasInput} text-right`} /></span>
-                  <button type="button" aria-label={`Hapus titipan ${i + 1}`} onClick={() => ubahTitipan(i, null)} className="shrink-0 -ml-2 w-10 h-11 text-xs text-gray-400 active:text-red-600">✕</button>
-                </div>
-              ))}
-              <button type="button" onClick={() => setTitipDiubah([...titipan, { nama: '', nominal: '' }])} className="w-full h-10 rounded-xl border border-gray-200 text-[13px] text-blue-600 active:bg-gray-50">+ Uang titip</button>
-              <p className="px-1 text-xs text-gray-400">Uang orang lain yang ikut tersimpan di cash atau rekening Anda. Hapus kalau sudah diambil.</p>
-            </div>
-          )}
           {bagian === 'hutang' && (
             <div className="flex flex-col gap-2">
               {barisKredit.map((b) => {
@@ -408,7 +394,7 @@ export default function KasTerkiniPage() {
         </Lembar>
       )}
       {lihat && (
-        <LembarRincian key={lihat.id} r={lihat} h={selisih?.[lihat.id]} onTutup={() => setLihat(null)}
+        <LembarRincian key={lihat.id} r={riwayat?.find((x) => x.id === lihat.id) || lihat} h={selisih?.[lihat.id]} onTutup={() => setLihat(null)}
           bawah={(
           <div className="flex gap-2">
             <button type="button" onClick={hapus} className="h-11 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50">Hapus</button>

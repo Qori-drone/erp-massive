@@ -38,6 +38,7 @@ const menuOwner = [
   { label: 'Kas Terkini', icon: '👛', href: '/pribadi/kas-terkini', grup: 'PRIBADI OWNER' },
   { label: 'Konsumsi Rumah Tangga', icon: '🍚', href: '/pribadi/konsumsi', grup: 'PRIBADI OWNER' },
   { label: 'Sumber Uang', icon: '💸', href: '/pribadi/sumber-uang', grup: 'PRIBADI OWNER' },
+  { label: 'Uang Titip', icon: '🤝', href: '/pribadi/uang-titip', grup: 'PRIBADI OWNER' },
   { label: 'Toko', icon: '🏪', href: '/master/toko', grup: 'MASTER' },
   { label: 'Karyawan', icon: '👤', href: '/master/karyawan', grup: 'MASTER' },
   { label: 'Kategori', icon: '✂️', href: '/master/kategori', grup: 'MASTER' },
@@ -80,6 +81,7 @@ const TOMBOL_TAMBAH_HP = {
   '/pribadi/kas-terkini': { event: 'erp:kas-terkini-baru', label: 'Catat Kas', hanyaOwner: true },
   '/pribadi/konsumsi': { event: 'erp:konsumsi-baru', label: 'Pengeluaran Baru', hanyaOwner: true },
   '/pribadi/sumber-uang': { event: 'erp:sumber-uang-baru', label: 'Uang Masuk Baru', hanyaOwner: true },
+  '/pribadi/uang-titip': { event: 'erp:uang-titip-baru', label: 'Catat Titipan', hanyaOwner: true },
 }
 function TombolTambahHp({ pathname }) {
   const { user } = useAuth()
