@@ -107,9 +107,9 @@ function TombolTambahHp({ pathname }) {
 const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/arus-kas', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
-// Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname & Setoran & Modal
-// dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
-const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/kas', '/setoran']
+// Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname, Setoran & Modal,
+// serta Presensi, Prestasi & gaji (lewat Staf) dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
+const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 const DURASI_MENU_JUDUL = 160
@@ -234,22 +234,35 @@ function JudulTokoHp({ user, onLogout }) {
   )
 }
 
-// HP: bar navigasi bawah untuk pindah antar halaman bagian Transaksi
-// (Transaksi, Kas Opname, Setoran & Modal) dengan sekali ketuk. Hanya tampil
+// HP: bar navigasi bawah untuk pindah antar halaman dalam satu bagian (toko:
+// Transaksi, Stok, Kas Opname, Setoran; staf: lihat NAV_STAF) sekali ketuk. Hanya tampil
 // selama sedang di salah satu halaman itu — di Dashboard dan menu lain
 // (owner) bar ini tidak muncul; pindah bagian lewat menu ☰.
 // Disembunyikan saat sedang mengetik (keyboard terbuka) supaya tidak ikut naik
 // menutupi isian. Tingginya dibagikan lewat CSS var --tinggi-bawah supaya
 // elemen yang menempel di bawah (kartu Transaksi, dsb.) bergeser ke atasnya.
-const NAV_BAWAH_HP = [
+const NAV_TOKO = [
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
   { href: '/stok', label: 'Stok', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
   { href: '/kas', label: 'Kas Opname', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
   { href: '/setoran', label: 'Setoran & Modal', labelBar: 'Setoran', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
 ]
+// Bagian Staf (owner): urut dari orangnya, kehadiran, hasil kerja, lalu gajinya.
+const NAV_STAF = [
+  { href: '/staf', label: 'Staf', ikon: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.5 2.9-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 010 6.4M18.5 14.6c1.9.9 3 2.8 3 5.4' },
+  { href: '/presensi', label: 'Presensi', ikon: 'M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4' },
+  { href: '/prestasi', label: 'Prestasi', ikon: 'M7 4h10v5a5 5 0 01-10 0zM7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3M12 14v4M8 20h8M10 18h4' },
+  { href: '/penggajian', label: 'Penentuan Gaji', labelBar: 'Penentuan', ikon: 'M6 3h12a1 1 0 011 1v16a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zM8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01' },
+  { href: '/pengambilan-gaji', label: 'Pengambilan Gaji', labelBar: 'Gajian', ikon: 'M3 6h18v12H3zM12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM6.5 12h.01M17.5 12h.01' },
+]
+// Tombol untuk bagian yang sedang dibuka; kosong = halaman ini tanpa tombol.
+const navBagian = (menu, pathname) => {
+  const bagian = [NAV_TOKO, NAV_STAF].find((b) => b.some((n) => pathname === n.href || pathname.startsWith(n.href + '/'))) || []
+  return bagian.filter((n) => menu.some((m) => m.href === n.href))
+}
 const TINGGI_NAV_BAWAH = 'calc(56px + env(safe-area-inset-bottom, 0px))'
 function NavBawahHp({ menu, pathname }) {
-  const item = NAV_BAWAH_HP.filter((n) => menu.some((m) => m.href === n.href))
+  const item = navBagian(menu, pathname)
   const [mengetik, setMengetik] = useState(false)
   useEffect(() => {
     const isian = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA'
@@ -262,8 +275,7 @@ function NavBawahHp({ menu, pathname }) {
     document.addEventListener('focusout', keluar)
     return () => { clearTimeout(t); document.removeEventListener('focusin', masuk); document.removeEventListener('focusout', keluar) }
   }, [])
-  const diBagianIni = item.some((n) => pathname === n.href || pathname.startsWith(n.href + '/'))
-  const tampil = item.length > 1 && diBagianIni && !mengetik
+  const tampil = item.length > 1 && !mengetik
   useEffect(() => {
     const akar = document.documentElement
     akar.style.setProperty('--tinggi-bawah', tampil ? TINGGI_NAV_BAWAH : '0px')
@@ -294,7 +306,7 @@ function NavBawahHp({ menu, pathname }) {
 // Desktop: tiga tombol yang sama dengan bar bawah HP, disusun mendatar di atas
 // halaman (ikon + tulisan sebaris). gelap = dipasang di bar biru akun toko.
 function TombolBagianDesktop({ menu, pathname, gelap = false }) {
-  return NAV_BAWAH_HP.filter((n) => menu.some((m) => m.href === n.href)).map((n) => {
+  return navBagian(menu, pathname).map((n) => {
     const aktif = pathname === n.href || pathname.startsWith(n.href + '/')
     const warna = gelap
       ? (aktif ? 'bg-white text-blue-700 font-semibold' : 'text-white/85 font-medium hover:bg-white/15')
@@ -312,9 +324,9 @@ function TombolBagianDesktop({ menu, pathname, gelap = false }) {
 // Desktop owner: bar putih 52px di atas ketiga halaman itu (sama tinggi dengan
 // bar akun toko, jadi posisi menempel di bawahnya sama untuk semua akun).
 function BarBagianDesktop({ menu, pathname }) {
-  if (!NAV_BAWAH_HP.some((n) => n.href === pathname)) return null
+  if (!navBagian(menu, pathname).some((n) => n.href === pathname)) return null
   return (
-    <nav aria-label="Bagian toko" className="hidden md:flex sticky top-0 z-30 h-[52px] items-center gap-1 px-5 bg-white border-b border-gray-200">
+    <nav aria-label="Bagian halaman" className="hidden md:flex sticky top-0 z-30 h-[52px] items-center gap-1 px-5 bg-white border-b border-gray-200">
       <TombolBagianDesktop menu={menu} pathname={pathname} />
     </nav>
   )
