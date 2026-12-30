@@ -3,13 +3,17 @@
 //   poin keberangkatan = Shift Pagi + Shift Siang + Bonus + 2 × (Bonus + Masuk)
 //   uang makan         = hari yang benar-benar masuk (Pagi, Siang, Bonus + Masuk)
 //   bagi hasil         = persen × margin teknisi (anak magang, mis. 20%)
+//   borongan           = bayaran tetap sebulan, menggantikan gaji/hari & uang makan;
+//                        kehadiran tidak dihitung. Bonus margin = kelebihan margin
+//                        di atas 3,5 × borongan, dibagi 3,5 (performa tetap 3,5)
 //   total gaji         = poin × gaji/hari + makan × uang makan/hari + bagi hasil + bonus
+//                        (borongan: borongan + bonus margin + bagi hasil + bonus)
 //   performa           = margin teknisi (rekapMargin) ÷ total gaji
 //   dibawa saat gajian = total gaji − kasbon
 //
 // Koleksi di Firestore Hot (1 dokumen per bulan, ID "YYYY-MM"):
 //   presensiBulan : { bulan, hari: { [idKaryawan]: { '01': 'pagi', … } } }
-//   gajiBulan     : { bulan, karyawan: { [idKaryawan]: { gajiHarian, uangMakan, bagiHasil, bonus: [{ nominal, ket }] } } }
+//   gajiBulan     : { bulan, karyawan: { [idKaryawan]: { gajiHarian, uangMakan, borongan, bagiHasil, bonus: [{ nominal, ket }] } } }
 //   ambilGaji     : 1 dokumen per pengambilan { tanggal, bulan, idKaryawan, nama, kategori, nominal, keterangan }
 //                   bulan = gaji bulan mana yang diambil (bisa beda dari bulan tanggalnya)
 //
@@ -27,6 +31,7 @@ export const STATUS_PRESENSI = [
   { kunci: 'tanpaBonus', label: 'Tidak Dapat Bonus', poin: 0, makan: 0, warna: 'bg-gray-200 text-gray-600' },
 ]
 export const statusPresensi = (kunci) => STATUS_PRESENSI.find((s) => s.kunci === kunci)
+export const TARGET_PERFORMA = 3.5
 export const KATEGORI_AMBIL = ['Kasbon', 'Gaji']
 
 const angka = (x) => Number(x) || 0
@@ -46,16 +51,19 @@ export const hitungPresensi = (hari) => {
 
 export const hitungGaji = ({ hari, aturan, margin, ambil }) => {
   const p = hitungPresensi(hari)
-  const gajiPokok = p.poin * angka(aturan?.gajiHarian)
-  const uangMakan = p.makan * angka(aturan?.uangMakan)
+  const borongan = angka(aturan?.borongan)
+  const gajiPokok = borongan || p.poin * angka(aturan?.gajiHarian)
+  const uangMakan = borongan ? 0 : p.makan * angka(aturan?.uangMakan)
+  const batasBonus = borongan * TARGET_PERFORMA
+  const bonusMargin = borongan ? Math.max(0, Math.round((angka(margin) - batasBonus) / TARGET_PERFORMA)) : 0
   const bonus = (aturan?.bonus || []).reduce((s, b) => s + angka(b.nominal), 0)
   const bagiHasil = Math.max(0, Math.round((angka(margin) * angka(aturan?.bagiHasil)) / 100))
-  const total = gajiPokok + uangMakan + bagiHasil + bonus
+  const total = gajiPokok + uangMakan + bonusMargin + bagiHasil + bonus
   const jumlahAmbil = (kategori) => (ambil || []).filter((a) => a.kategori === kategori).reduce((s, a) => s + angka(a.nominal), 0)
   const kasbon = jumlahAmbil('Kasbon')
   const gajiDiambil = jumlahAmbil('Gaji')
   return {
-    ...p, gajiPokok, uangMakan, bagiHasil, bonus, total, kasbon, gajiDiambil,
+    ...p, borongan, batasBonus, bonusMargin, gajiPokok, uangMakan, bagiHasil, bonus, total, kasbon, gajiDiambil,
     margin: angka(margin),
     performa: total > 0 ? angka(margin) / total : null,
     saatGajian: total - kasbon,
@@ -69,7 +77,7 @@ export const aturanGaji = (id, bulanIni, bulanLalu, karyawan) => {
   const ada = bulanIni?.karyawan?.[id]
   if (ada) return ada
   const dasar = bulanLalu?.karyawan?.[id] || karyawan
-  return { gajiHarian: angka(dasar?.gajiHarian), uangMakan: angka(dasar?.uangMakan), bagiHasil: angka(dasar?.bagiHasil ?? karyawan?.bagiHasil), bonus: [] }
+  return { gajiHarian: angka(dasar?.gajiHarian), uangMakan: angka(dasar?.uangMakan), borongan: angka(dasar?.borongan), bagiHasil: angka(dasar?.bagiHasil ?? karyawan?.bagiHasil), bonus: [] }
 }
 
 // Margin per nama teknisi dari dokumen-dokumen rekapMargin sebulan.
