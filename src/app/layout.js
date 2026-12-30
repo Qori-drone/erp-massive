@@ -7,6 +7,7 @@ import Image from 'next/image'
 import './globals.css'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { waktuWIB } from '@/lib/tanggal'
+import PemuatVersi from './PemuatVersi'
 import { fiturNonaktif } from '@/lib/fiturNonaktif'
 
 const menuOwner = [
@@ -661,6 +662,7 @@ export default function RootLayout({ children }) {
           <AppLayout>
             {children}
           </AppLayout>
+          <PemuatVersi />
         </AuthProvider>
       </body>
     </html>
