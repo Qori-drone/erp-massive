@@ -157,11 +157,21 @@ function LembarRincian({ r, h, onTutup, bawah }) {
   )
 }
 
+const pilihSemua = (e) => e.target.select()
+// Catatan tersimpan -> isian formulir (teks).
+const teksSemua = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v)]))
+const salinIsian = (r) => ({
+  isi: teksSemua(Object.fromEntries(Object.entries(r?.pecahan || {}).filter(([, v]) => v))),
+  saldo: teksSemua(r?.rekening),
+  kredit: Object.fromEntries(Object.entries(r?.kredit || {}).map(([n, v]) => [n, teksSemua(v)])),
+})
+
 export default function KasTerkiniPage() {
   const owner = useKhususOwner()
-  const [isi, setIsi] = useState({})
-  const [saldo, setSaldo] = useState({})
-  const [kredit, setKredit] = useState({}) // { nama: { limit, terpakai, jatuhTempo } } — hanya yang diketik
+  // Isian; null = belum disentuh, ikut salinan catatan terakhir (lihat `salinan`).
+  const [isiDiubah, setIsi] = useState(null)
+  const [saldoDiubah, setSaldo] = useState(null)
+  const [kreditDiubah, setKredit] = useState(null) // { nama: { limit, terpakai, jatuhTempo } }
   const [depoDiubah, setDepoDiubah] = useState(null) // null = belum disentuh, ikut catatan terakhir
   const [daftarToko, setDaftarToko] = useState([])
   const [gagal, setGagal] = useState(false)
@@ -179,7 +189,7 @@ export default function KasTerkiniPage() {
   const [formulir, setFormulir] = useState(false)
   const [aturKredit, setAturKredit] = useState('') // hutang yang limit & jatuh temponya sedang diubah
   const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
-  const kosongkan = () => { setIsi({}); setSaldo({}); setKredit({}); setDepoDiubah(null); setUbah(null); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
+  const kosongkan = () => { setIsi(null); setSaldo(null); setKredit(null); setDepoDiubah(null); setUbah(null); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
   // Menutup formulir baru: isian disimpan sementara. Menutup saat mengubah = batal.
   const tutupFormulir = () => { if (sibuk) return; if (ubah) kosongkan(); else setFormulir(false) }
   useEffect(() => {
@@ -213,6 +223,12 @@ export default function KasTerkiniPage() {
     ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, [...mutasi.pribadiSumberUang, ...toko.gajiOwner]) : null), [riwayat, orangTitip, toko, mutasi])
   if (!owner) return null
 
+  // Catatan baru mulai dari salinan catatan terakhir, jadi cukup ubah yang berbeda.
+  const terakhir = ubah ? null : riwayat?.[0]
+  const salinan = salinIsian(terakhir)
+  const isi = isiDiubah ?? salinan.isi
+  const saldo = saldoDiubah ?? salinan.saldo
+  const kredit = kreditDiubah ?? salinan.kredit
   const totalTunai = hitung(isi)
   const totalRekening = REKENING.reduce((s, n) => s + angka(saldo[n]), 0)
   const depoTerakhir = (riwayat || []).find((r) => r.deposito)?.deposito
@@ -226,7 +242,7 @@ export default function KasTerkiniPage() {
   }
   const total = totalTunai + totalRekening + totalDeposito
   const isiKredit = (n, k) => kredit[n]?.[k] ?? (ubah || k === 'terpakai' ? '' : (riwayat || []).find((x) => x.kredit?.[n]?.[k])?.kredit[n][k] ?? '')
-  const ubahKredit = (n, k, v) => { setKredit((x) => ({ ...x, [n]: { ...x[n], [k]: v } })); }
+  const ubahKredit = (n, k, v) => { setKredit({ ...kredit, [n]: { ...kredit[n], [k]: v } }); }
   const barisKredit = KREDIT.map((n) => {
     const limit = isiKredit(n, 'limit')
     const sebelumnya = (riwayat || []).find((x) => (!ubah || x.dicatatPada < ubah.dicatatPada) && x.kredit?.[n]?.terpakai !== undefined)?.kredit[n].terpakai
@@ -236,6 +252,7 @@ export default function KasTerkiniPage() {
   })
   const totalTerpakai = barisKredit.reduce((s, b) => s + angka(b.terpakai), 0)
   const subtotal = { tunai: totalTunai, rekening: totalRekening, deposito: totalDeposito, hutang: totalTerpakai }[bagian]
+  const draf = [isiDiubah, saldoDiubah, kreditDiubah, depoDiubah].some((x) => x !== null)
   const terisi = depoDiubah !== null || [...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))].some((v) => v !== '')
   const simpan = async () => {
     if (!terisi || sibuk) return
@@ -263,11 +280,11 @@ export default function KasTerkiniPage() {
     }
   }
   const mulaiUbah = () => {
-    if (terisi && !ubah && !confirm('Isian yang belum disimpan akan diganti dengan catatan ini. Lanjutkan?')) return
-    const teks = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v)]))
-    setIsi(Object.fromEntries(Object.entries(lihat.pecahan || {}).filter(([, v]) => v).map(([k, v]) => [k, String(v)])))
-    setSaldo(teks(lihat.rekening))
-    setKredit(Object.fromEntries(Object.entries(lihat.kredit || {}).map(([n, v]) => [n, teks(v)])))
+    if (draf && !ubah && !confirm('Isian yang belum disimpan akan diganti dengan catatan ini. Lanjutkan?')) return
+    const x = salinIsian(lihat)
+    setIsi(x.isi)
+    setSaldo(x.saldo)
+    setKredit(x.kredit)
     setDepoDiubah(lihat.deposito || null)
     setUbah(lihat)
     setLihat(null)
@@ -318,14 +335,15 @@ export default function KasTerkiniPage() {
               <button type="button" onClick={simpan} disabled={!terisi || sibuk} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : ubah ? 'Simpan perubahan' : 'Simpan'}</button>
             </div>
           )}>
+          {terakhir && <p className="mb-2 px-1 text-xs text-gray-400">Disalin dari {labelWaktu(terakhir.dicatatPada)}. Ubah yang berbeda saja.</p>}
           {bagian === 'tunai' && (
             <div className="grid grid-cols-3 gap-2">
               {PECAHAN.flatMap((p) => p.nilai.map((n) => {
                 const k = kunci(p.bentuk, n)
                 return (
                   <PetakIsian key={k} label={`${n.toLocaleString('id-ID')}${p.bentuk === 'Koin' ? ' koin' : ''}`} terisi={angka(isi[k]) > 0}>
-                    <input inputMode="numeric" aria-label={`${p.bentuk} ${n}`} placeholder="0" value={isi[k] ?? ''}
-                      onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); setIsi((x) => ({ ...x, [k]: v })) }} className={kelasInput} />
+                    <input inputMode="numeric" onFocus={pilihSemua} aria-label={`${p.bentuk} ${n}`} placeholder="0" value={isi[k] ?? ''}
+                      onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 5); setIsi({ ...isi, [k]: v }) }} className={kelasInput} />
                   </PetakIsian>
                 )
               }))}
@@ -335,8 +353,8 @@ export default function KasTerkiniPage() {
             <div className="grid grid-cols-2 gap-2">
               {REKENING.map((n) => (
                 <PetakIsian key={n} label={n} terisi={(saldo[n] ?? '') !== ''}>
-                  <input inputMode="numeric" aria-label={n} placeholder="0" value={ribuan(saldo[n])}
-                    onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 12); setSaldo((x) => ({ ...x, [n]: v })) }} className={kelasInput} />
+                  <input inputMode="numeric" onFocus={pilihSemua} aria-label={n} placeholder="0" value={ribuan(saldo[n])}
+                    onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 12); setSaldo({ ...saldo, [n]: v }) }} className={kelasInput} />
                 </PetakIsian>
               ))}
             </div>
@@ -347,7 +365,7 @@ export default function KasTerkiniPage() {
                 {JENIS_DEPOSITO.flatMap((j) => Object.entries(deposito[j.jenis] || {}).map(([n, v]) => (
                   <PetakIsian key={j.jenis + n} label={j.jenis === 'toko' ? `Toko ${n}` : n} terisi={angka(v) > 0}
                     aksi={<button type="button" aria-label={`Hapus deposito ${j.judul} ${n}`} onClick={() => ubahDeposito(j.jenis, n, null)} className="absolute top-0 right-0 w-9 h-8 text-xs text-gray-400 active:text-red-600">✕</button>}>
-                    <input inputMode="numeric" aria-label={`Deposito ${j.judul} ${n}`} placeholder="0" value={ribuan(v)}
+                    <input inputMode="numeric" onFocus={pilihSemua} aria-label={`Deposito ${j.judul} ${n}`} placeholder="0" value={ribuan(v)}
                       onChange={(e) => ubahDeposito(j.jenis, n, e.target.value.replace(/\D/g, '').slice(0, 12))} className={kelasInput} />
                   </PetakIsian>
                 )))}
@@ -372,7 +390,7 @@ export default function KasTerkiniPage() {
                   <div key={b.n} role="group" aria-label={b.n} className={`px-3 py-2 rounded-xl ${angka(b.diketik) ? 'bg-blue-50' : 'bg-gray-50'} has-[input:focus]:ring-2 has-[input:focus]:ring-inset has-[input:focus]:ring-blue-500`}>
                     <label className="flex items-center gap-3">
                       <span className="flex-1 min-w-0 truncate text-sm text-gray-900">{b.n}</span>
-                      <span className="w-28 shrink-0"><input inputMode="numeric" aria-label={`Terpakai ${b.n}`} placeholder="0" value={ribuan(b.diketik)}
+                      <span className="w-28 shrink-0"><input inputMode="numeric" onFocus={pilihSemua} aria-label={`Terpakai ${b.n}`} placeholder="0" value={ribuan(b.diketik)}
                         onChange={(e) => ubahKredit(b.n, 'terpakai', e.target.value.replace(/\D/g, '').slice(0, 12))} className={`${kelasInput} text-right`} /></span>
                     </label>
                     <div className="mt-0.5 flex justify-between gap-3 text-xs">
