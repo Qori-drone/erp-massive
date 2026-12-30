@@ -74,7 +74,7 @@ function Lembar({ judul, onTutup, onKembali, children }) {
 }
 
 // Asal uangnya ditampilkan mulai Jan 2027 (sejak dipakai menghitung kas).
-const labelBayar = (b) => (b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
+const labelBayar = (b) => (b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
 
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
@@ -104,7 +104,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     const data = {
       kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori,
       akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
-      ...(terbagi ? {} : isiDibayar(dibayar, angka(f.jumlah))),
+      ...(terbagi || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
       ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty) } : {}),
     }
@@ -178,7 +178,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
             onChange={(e) => ubah({ jumlah: angka(e.target.value) })}
             className="flex-1 min-w-0 bg-transparent outline-none text-[22px]! font-semibold tabular-nums text-gray-900" />
         </label>
-        {!tokoSendiri && <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
+        {!tokoSendiri && !awal.nonTunai && <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
           <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
           {Object.entries(DIBAYAR).map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={dibayar === k} onClick={() => ubah({ dibayar: k })}

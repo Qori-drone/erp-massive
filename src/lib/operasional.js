@@ -34,7 +34,9 @@ export const dibayarBawaan = (k) => (k?.frekuensi && k.frekuensi !== 'Harian / D
 // dan bukan milik toko yang sudah tutup.
 export const kategoriToko = (k) => !['Rekening', 'Langganan'].includes(k.grup) && k.frekuensi !== 'Rutin Tahunan' && !/Jateng_Demak|Nopri/.test(k.nama)
 
-const idRekap = (b) => (b?.tanggal?.slice(0, 7) >= MULAI_OPERASIONAL && b.kodeToko ? `${b.kodeToko}_${b.tanggal.slice(0, 7)}` : '')
+// `nonTunai: true` = beban bulanan dari uang yang sudah dibayar sebelumnya (sewa
+// setahun yang dibagi per bulan): masuk profit, tapi tidak mengurangi kas mana pun.
+const idRekap = (b) => (!b?.nonTunai && b?.tanggal?.slice(0, 7) >= MULAI_OPERASIONAL && b.kodeToko ? `${b.kodeToko}_${b.tanggal.slice(0, 7)}` : '')
 
 // lama = catatan sebelum diubah (null = baru). data = field yang ditulis (null = hapus).
 export async function simpanBiaya(lama, data) {
