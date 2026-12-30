@@ -4,6 +4,7 @@
 // dan Pemasukan Pribadi; bedanya hanya koleksi, daftar kategori, dan metode bayar.
 // tambahan: catatan dari halaman lain yang ikut tampil & terjumlah (null = masih
 // dimuat); diubah di halaman asalnya. onKetuk(b) -> true = sudah ditangani.
+// children boleh fungsi (bulan yang sedang dilihat) => isi.
 // `ringkas` = tidak ditampilkan satu per satu, kecuali kategorinya dipilih.
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -161,7 +162,7 @@ export default function CatatanBulanan({ atur, tambahan = KOSONG, onKetuk, child
         {perKategori.map(([k, n]) => barisRingkas(k, k, n))}
         {perMetode && <p className="px-3.5 py-2 border-t border-gray-100 text-xs text-gray-400 tabular-nums">{perMetode}</p>}
       </div>
-      {children}
+      {typeof children === 'function' ? children(bulan) : children}
       {memuat ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
         : data.gagal ? <p className="py-10 text-center text-sm text-red-600">Catatan gagal dimuat. Periksa koneksi lalu buka lagi.</p>
           : isi.length === 0 && baris.length > 0 ? null : isi.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Belum ada catatan di {labelBulan(bulan)}.<br />Ketuk + di kanan atas untuk mencatat.</p>

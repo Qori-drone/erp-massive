@@ -138,8 +138,14 @@ export default function SumberUangPage() {
   const otomatis = usePemasukanOtomatis(owner, tandaiGagal)
   const [seabank, setSeabank] = useState('') // bulan yang dibuka
   const [deposito, setDeposito] = useState(null) // 'baru' | catatan
-  const hariIni = tanggalWIB()
-  const sudah = otomatis?.daftar.find((x) => x.kategori === BUNGA_SEABANK && x.tanggal === hariIni)
+  // Keterangan tombol Bunga SeaBank mengikuti bulan yang sedang dilihat.
+  const statusBunga = (bulan) => {
+    if (!otomatis) return ['…', true]
+    const hari = otomatis.daftar.filter((x) => x.kategori === BUNGA_SEABANK && x.tanggal.slice(0, 7) === bulan)
+    if (bulan !== bulanWIB()) return hari.length ? [`${hari.length} hari terisi`, true] : ['Belum diisi', true]
+    const ini = hari.find((x) => x.tanggal === tanggalWIB())
+    return ini ? [`Hari ini ${formatRp(ini.nominal)}`, true] : ['Hari ini belum diisi', false]
+  }
   const kelas = 'min-w-0 px-3.5 py-2.5 rounded-xl bg-white text-left active:bg-gray-50 disabled:opacity-50'
   const ketuk = (b) => {
     if (b.kategori === BUNGA_DEPOSITO) { setDeposito(b); return true }
@@ -149,16 +155,16 @@ export default function SumberUangPage() {
   return (
     <>
       <CatatanBulanan atur={ATUR} tambahan={otomatis?.daftar || (gagal ? [] : null)} onKetuk={ketuk}>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" disabled={!otomatis} onClick={() => setSeabank(bulanWIB())} className={kelas}>
+        {(bulan) => <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" disabled={!otomatis} onClick={() => setSeabank(bulan)} className={kelas}>
             <span className="block text-sm font-medium text-blue-600">{BUNGA_SEABANK}</span>
-            <span className={`block truncate text-xs ${sudah ? 'text-gray-400' : 'text-amber-700'}`}>{!otomatis ? '…' : sudah ? `Hari ini ${formatRp(sudah.nominal)}` : 'Hari ini belum diisi'}</span>
+            <span className={`block truncate text-xs ${statusBunga(bulan)[1] ? 'text-gray-400' : 'text-amber-700'}`}>{statusBunga(bulan)[0]}</span>
           </button>
           <button type="button" onClick={() => setDeposito('baru')} className={kelas}>
             <span className="block text-sm font-medium text-blue-600">{BUNGA_DEPOSITO}</span>
             <span className="block truncate text-xs text-gray-400">Nominal atau persen</span>
           </button>
-        </div>
+        </div>}
       </CatatanBulanan>
       {seabank && otomatis && <LembarSeabank seabank={otomatis.seabank} bulanAwal={seabank} onTutup={() => setSeabank('')} />}
       {deposito && <LembarDeposito awal={deposito === 'baru' ? null : deposito} onTutup={() => setDeposito(null)} />}
