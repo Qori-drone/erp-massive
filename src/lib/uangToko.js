@@ -3,14 +3,14 @@
 // dihitung otomatis mulai 1 Jan 2027 dari saldo 0:
 //   + setoran, omset non-cash, tutup buku modal belanja
 //   − modal TF, modal susuk & belanja, operasional (termasuk stok & angsuran),
-//     gaji tim, gaji owner ("Keluarga Qori"), Pemasukan Pribadi "Ambil dari Toko"
+//     gaji tim, gaji owner ("Keluarga Qori")
 // Saldo minus = toko sedang memakai uang owner.
 //
 // Omset non-cash & modal TF tidak punya jam/tanggal uangnya bergerak, jadi
 // nilainya disimpan di catatan kas saat disimpan (`tokoRekap`). Sisanya dihitung
 // dari tanggalnya, jadi catatan yang disusulkan tetap masuk di harinya.
 //
-// Hemat read: operasional, gaji & ambil hanya didengarkan bulan ini + bulan lalu.
+// Hemat read: operasional & gaji hanya didengarkan bulan ini + bulan lalu.
 // Bulan yang lebih lama diringkas sekali ke `pribadiToko/bulanan`. Nilai rekap
 // sebelum 2027 ada di `pribadiToko/awal`, supaya unit lama yang baru diambil /
 // diklaim garansi tidak terhitung lagi sebagai uang baru.
@@ -23,7 +23,6 @@ import { waktuCatatan } from '@/lib/kasPribadi'
 export const TOKO = 'QT'
 export const NAMA_TOKO = 'Toko Q-TECH'
 export const BULAN_MULAI = '2027-01'
-export const AMBIL_TOKO = 'Ambil dari Toko'
 export const ID_OWNER = 'keluarga-qori' // penerima gaji owner di Pengambilan Gaji
 const BLM = 'BlmDiambil'
 
@@ -36,17 +35,16 @@ const daftarBulan = (dari, sampai) => { const l = []; for (let b = dari; b <= sa
 export const BARIS = [
   ['setoran', 'Setoran toko', 1], ['nonCash', 'Omset non-cash', 1], ['tutupBuku', 'Tutup buku modal belanja', 1],
   ['modalTF', 'Modal sparepart', -1], ['modalToko', 'Modal belanja & susuk', -1], ['operasional', 'Operasional & stok', -1],
-  ['gaji', 'Gaji tim', -1], ['gajiOwner', 'Gaji Anda', -1], ['ambil', 'Diambil Anda', -1],
+  ['gaji', 'Gaji tim', -1], ['gajiOwner', 'Gaji Anda', -1],
 ]
 const TANDA = Object.fromEntries(BARIS.map(([k, , t]) => [k, t]))
-const BERTANGGAL = ['operasional', 'gaji', 'gajiOwner', 'ambil']
+const BERTANGGAL = ['operasional', 'gaji', 'gajiOwner']
 
-// Catatan operasional / gaji / sumber uang -> [{ k, tanggal, n, t? }]. t = jamnya
+// Catatan operasional / gaji -> [{ k, tanggal, n, t? }]. t = jamnya
 // ikut dihitung (uang pindah ke owner, harus searah dengan catatan masuknya).
-export const uraiBertanggal = ({ biaya, ambilGaji, sumber }) => [
+export const uraiBertanggal = ({ biaya, ambilGaji }) => [
   ...biaya.filter((b) => b.kodeToko === TOKO).map((b) => ({ k: 'operasional', tanggal: b.tanggal, n: angka(b.jumlah), nama: b.kategori })),
   ...ambilGaji.map((a) => (a.idKaryawan === ID_OWNER ? { k: 'gajiOwner', tanggal: a.tanggal, n: angka(a.nominal), t: waktuCatatan(a) } : { k: 'gaji', tanggal: a.tanggal, n: angka(a.nominal), nama: a.nama })),
-  ...sumber.filter((s) => s.kategori === AMBIL_TOKO).map((s) => ({ k: 'ambil', tanggal: s.tanggal, n: angka(s.nominal), t: waktuCatatan(s), nama: s.keterangan })),
 ]
 const isiRekap = (k, dok, awal) => dok.filter((d) => d.kodeToko === TOKO).flatMap((d) => Object.entries(d)
   .filter(([id, v]) => id !== 'total' && v && typeof v === 'object')
@@ -54,7 +52,7 @@ const isiRekap = (k, dok, awal) => dok.filter((d) => d.kodeToko === TOKO).flatMa
 const isiSetoran = (k, dok) => dok.filter((d) => d.kodeToko === TOKO).flatMap((d) => Object.values(d)
   .filter((v) => v && typeof v === 'object').map((v) => ({ k, bulan: d.bulan, tanggal: v.tanggal, n: angka(v.nominal) })))
 
-// data: { omsetTF, modalTF, setoran, susuk, belanja, tutupBuku, biaya, ambilGaji, sumber, awal, bulanan }
+// data: { omsetTF, modalTF, setoran, susuk, belanja, tutupBuku, biaya, ambilGaji, awal, bulanan }
 export const hitungUangToko = (data, bulanIni) => {
   const jendela = [BULAN_MULAI, geser(bulanIni, -1)].sort()[1] // bulan tertua yang rinciannya dibaca
   const rekap = [...isiRekap('nonCash', data.omsetTF, data.awal?.omsetTF), ...isiRekap('modalTF', data.modalTF, data.awal?.modalTF)]
@@ -89,7 +87,7 @@ export const hitungUangToko = (data, bulanIni) => {
 }
 
 const REKAP = { omsetTF: 'rekapOmsetTF', modalTF: 'rekapModalTF', setoran: 'rekapSetoran', susuk: 'rekapModalSusuk', belanja: 'rekapModalBelanja', tutupBuku: 'rekapTutupBuku' }
-const CATATAN = { biaya: 'biayaOperasional', ambilGaji: 'ambilGaji', sumber: 'pribadiSumberUang' }
+const CATATAN = { biaya: 'biayaOperasional', ambilGaji: 'ambilGaji' }
 const isi = (s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))
 
 // Bulan yang sudah lewat dari jendela diringkas sekali, lalu disimpan.
@@ -100,15 +98,15 @@ const ringkasBulanLama = async (jendela) => {
   if (!kurang.length) return ada
   const baru = {}
   for (const b of kurang) {
-    const [biaya, ambilGaji, sumber] = await Promise.all(Object.values(CATATAN).map(async (k) => isi(await getDocs(query(collection(db, k), where('tanggal', '>=', `${b}-01`), where('tanggal', '<=', `${b}-31`))))))
-    const l = uraiBertanggal({ biaya, ambilGaji, sumber })
+    const [biaya, ambilGaji] = await Promise.all(Object.values(CATATAN).map(async (k) => isi(await getDocs(query(collection(db, k), where('tanggal', '>=', `${b}-01`), where('tanggal', '<=', `${b}-31`))))))
+    const l = uraiBertanggal({ biaya, ambilGaji })
     baru[b] = Object.fromEntries(BERTANGGAL.map((k) => [k, total(l.filter((x) => x.k === k))]))
   }
   await setDoc(doc(db, 'pribadiToko', 'bulanan'), baru, { merge: true })
   return { ...ada, ...baru }
 }
 
-// null = masih dimuat. gajiOwner: catatan gaji owner, untuk dihitung sebagai uang masuk.
+// null = masih dimuat.
 export function useUangToko(aktif, onGagal) {
   const [data, setData] = useState({})
   const bulanIni = bulanWIB()
@@ -127,6 +125,6 @@ export function useUangToko(aktif, onGagal) {
   }, [aktif, bulanIni, onGagal])
   return useMemo(() => {
     if (!['awal', 'bulanan', ...Object.keys(REKAP), ...Object.keys(CATATAN)].every((k) => data[k])) return null
-    return { ...hitungUangToko(data, bulanIni), gajiOwner: data.ambilGaji.filter((a) => a.idKaryawan === ID_OWNER && a.tanggal >= `${BULAN_MULAI}-01`) }
+    return hitungUangToko(data, bulanIni)
   }, [data, bulanIni])
 }

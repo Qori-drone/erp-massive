@@ -23,6 +23,7 @@ import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy
 import { tanggalWIB } from '@/lib/tanggal'
 import { hitungLiquid, hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
 import { dengarTitipan, titipanPada } from '@/lib/titipan'
+import { usePemasukanOtomatis } from '@/lib/pemasukan'
 import { NAMA_TOKO, useUangToko } from '@/lib/uangToko'
 import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../_ui/kas'
@@ -127,7 +128,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
     }),
   }[tab] || []
   const hitungan = h ? [
-    ['Uang sebelumnya', teks(h.sebelum)], ['Pemasukan Pribadi & gaji', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
+    ['Uang sebelumnya', teks(h.sebelum)], ['Pemasukan Pribadi', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
     h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], h.ubahTitipan && [h.ubahTitipan > 0 ? 'Titipan masuk' : 'Titipan diambil', `${h.ubahTitipan > 0 ? '+' : '−'} ${teks(Math.abs(h.ubahTitipan))}`], ['Uang seharusnya', teks(h.seharusnya), true], ['Uang tercatat', teks(h.tercatat), true],
     h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
   ].filter(Boolean) : []
@@ -180,6 +181,7 @@ export default function KasTerkiniPage() {
   const [orangTitip, setOrangTitip] = useState(null)
   const tandaiGagal = useCallback(() => setGagal(true), [])
   const toko = useUangToko(owner, tandaiGagal)
+  const otomatis = usePemasukanOtomatis(owner, tandaiGagal) // gaji, bunga SeaBank, kursus
   const riwayat = useMemo(() => tersimpan && tersimpan.map((r) => {
     const uangToko = toko?.pada(r) || 0
     return { ...r, titipan: [...(uangToko ? [{ nama: NAMA_TOKO, nominal: uangToko }] : []), ...titipanPada(orangTitip || [], r.dicatatPada)] }
@@ -220,8 +222,8 @@ export default function KasTerkiniPage() {
       (s) => setMutasi((x) => ({ ...x, [k]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
     return () => unsub.forEach((u) => u())
   }, [owner, sejak])
-  const selisih = useMemo(() => (riwayat && orangTitip && toko && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
-    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, [...mutasi.pribadiSumberUang, ...toko.gajiOwner]) : null), [riwayat, orangTitip, toko, mutasi])
+  const selisih = useMemo(() => (riwayat && orangTitip && toko && otomatis && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
+    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, [...mutasi.pribadiSumberUang, ...otomatis.daftar]) : null), [riwayat, orangTitip, toko, otomatis, mutasi])
   if (!owner) return null
 
   // Catatan baru mulai dari salinan catatan terakhir, jadi cukup ubah yang berbeda.

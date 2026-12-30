@@ -39,6 +39,8 @@ const menuOwner = [
   { label: 'Konsumsi Rumah Tangga', icon: '🍚', href: '/pribadi/konsumsi', grup: 'PRIBADI OWNER' },
   { label: 'Pemasukan Pribadi', icon: '💸', href: '/pribadi/sumber-uang', grup: 'PRIBADI OWNER' },
   { label: 'Uang Titip', icon: '🤝', href: '/pribadi/uang-titip', grup: 'PRIBADI OWNER' },
+  { label: 'Opsi Kursus', icon: '📚', href: '/pribadi/kursus', grup: 'KURSUS PRIVAT' },
+  { label: 'Peserta Kursus', icon: '🎓', href: '/pribadi/peserta', grup: 'KURSUS PRIVAT' },
   { label: 'Toko', icon: '🏪', href: '/master/toko', grup: 'MASTER' },
   { label: 'Karyawan', icon: '👤', href: '/master/karyawan', grup: 'MASTER' },
   { label: 'Kategori', icon: '✂️', href: '/master/kategori', grup: 'MASTER' },
@@ -54,7 +56,7 @@ const menuOwner = [
 // membukanya — di menunya tetap tampil di grup OPERASIONAL.
 const menuManajemen = menuOwner
   .map((item) => (item.href === '/operasional' ? { ...item, grup: 'OPERASIONAL' } : item))
-  .filter((item) => item.grup !== 'TOKO' && item.grup !== 'MASTER' && item.grup !== 'PRIBADI OWNER')
+  .filter((item) => item.grup !== 'TOKO' && item.grup !== 'MASTER' && item.grup !== 'PRIBADI OWNER' && item.grup !== 'KURSUS PRIVAT')
 
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
@@ -82,6 +84,8 @@ const TOMBOL_TAMBAH_HP = {
   '/pribadi/konsumsi': { event: 'erp:konsumsi-baru', label: 'Pengeluaran Baru', hanyaOwner: true },
   '/pribadi/sumber-uang': { event: 'erp:sumber-uang-baru', label: 'Uang Masuk Baru', hanyaOwner: true },
   '/pribadi/uang-titip': { event: 'erp:uang-titip-baru', label: 'Catat Titipan', hanyaOwner: true },
+  '/pribadi/kursus': { event: 'erp:kursus-baru', label: 'Kursus Baru', hanyaOwner: true },
+  '/pribadi/peserta': { event: 'erp:peserta-baru', label: 'Peserta Baru', hanyaOwner: true },
 }
 function TombolTambahHp({ pathname }) {
   const { user } = useAuth()

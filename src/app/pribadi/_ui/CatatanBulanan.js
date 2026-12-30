@@ -2,8 +2,9 @@
 
 // Daftar catatan uang per bulan + popup input. Dipakai Konsumsi Rumah Tangga
 // dan Pemasukan Pribadi; bedanya hanya koleksi, daftar kategori, dan metode bayar.
-// atur.otomatis: catatan dari halaman lain yang ikut tampil & terjumlah, hanya
-// bisa diubah di halaman asalnya.
+// tambahan: catatan dari halaman lain yang ikut tampil & terjumlah (null = masih
+// dimuat); diubah di halaman asalnya. onKetuk(b) -> true = sudah ditangani.
+// `ringkas` = tidak ditampilkan satu per satu, kecuali kategorinya dipilih.
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { db } from '@/lib/firebase'
@@ -97,28 +98,22 @@ function LembarCatatan({ awal, atur, onTutup, onTersimpan }) {
   )
 }
 
-export default function CatatanBulanan({ atur }) {
+const KOSONG = []
+export default function CatatanBulanan({ atur, tambahan = KOSONG, onKetuk, children }) {
   const owner = useKhususOwner()
   const bulanIni = bulanWIB()
   const [bulan, setBulan] = useState(bulanIni)
   const [data, setData] = useState({ bulan: '', baris: null, gagal: false })
   const [pilih, setPilih] = useState('')
   const [lembar, setLembar] = useState(null)
-  const { koleksi, event, otomatis } = atur
+  const { koleksi, event } = atur
   const router = useRouter()
-  const [luar, setLuar] = useState(otomatis ? null : [])
 
   useEffect(() => {
     if (!owner) return
     const q = query(collection(db, koleksi), where('tanggal', '>=', `${bulan}-01`), where('tanggal', '<=', `${bulan}-31`))
     return onSnapshot(q, (s) => setData({ bulan, baris: s.docs.map((d) => ({ id: d.id, ...d.data() })) }), () => setData({ bulan, baris: [], gagal: true }))
   }, [owner, bulan, koleksi])
-  useEffect(() => {
-    if (!owner || !otomatis) return
-    return onSnapshot(query(collection(db, otomatis.koleksi), where(otomatis.kolom, '==', otomatis.nilai)),
-      (s) => setLuar(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((d) => d.tanggal >= otomatis.sejak).map((d) => ({ id: d.id, tanggal: d.tanggal, nominal: d.nominal, dicatatPada: d.dicatatPada, halaman: otomatis.halaman, ...otomatis.jadi(d) }))),
-      () => setData((x) => ({ ...x, gagal: true })))
-  }, [owner, otomatis])
   const baru = () => setLembar({ nominal: '', keterangan: '', kategori: atur.kategori[0], metode: atur.metode?.[0], tanggal: tanggalWIB() })
   useEffect(() => {
     const buka = () => setLembar({ nominal: '', keterangan: '', kategori: atur.kategori[0], metode: atur.metode?.[0], tanggal: tanggalWIB() })
@@ -127,14 +122,14 @@ export default function CatatanBulanan({ atur }) {
   }, [event, atur])
   if (!owner) return null
 
-  const memuat = data.bulan !== bulan || (!luar && !data.gagal)
-  const baris = memuat ? [] : [...data.baris, ...(luar || []).filter((b) => b.tanggal.slice(0, 7) === bulan)]
+  const memuat = data.bulan !== bulan || !tambahan
+  const baris = memuat ? [] : [...data.baris, ...tambahan.filter((b) => b.tanggal.slice(0, 7) === bulan)]
   const jumlah = (l) => l.reduce((s, b) => s + (b.nominal || 0), 0)
   const kelompokkan = (kunci) => Object.entries(baris.reduce((m, b) => { (m[b[kunci]] ||= []).push(b); return m }, {}))
   const perKategori = kelompokkan('kategori').map(([k, l]) => [k, jumlah(l)]).sort((a, b) => b[1] - a[1])
   const perMetode = atur.metode && baris.length ? kelompokkan('metode').map(([k, l]) => `${k} ${formatRp(jumlah(l))}`).join(' · ') : ''
   const aktif = perKategori.some(([k]) => k === pilih) ? pilih : ''
-  const isi = aktif ? baris.filter((b) => b.kategori === aktif) : baris
+  const isi = aktif ? baris.filter((b) => b.kategori === aktif) : baris.filter((b) => !b.ringkas)
   const perTanggal = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {})).sort((a, b) => b[0].localeCompare(a[0]))
     .map(([t, l]) => [t, l.sort((x, y) => (y.dicatatPada || '').localeCompare(x.dicatatPada || ''))])
   const barisRingkas = (k, label, n) => (
@@ -166,16 +161,17 @@ export default function CatatanBulanan({ atur }) {
         {perKategori.map(([k, n]) => barisRingkas(k, k, n))}
         {perMetode && <p className="px-3.5 py-2 border-t border-gray-100 text-xs text-gray-400 tabular-nums">{perMetode}</p>}
       </div>
+      {children}
       {memuat ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
         : data.gagal ? <p className="py-10 text-center text-sm text-red-600">Catatan gagal dimuat. Periksa koneksi lalu buka lagi.</p>
-          : isi.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Belum ada catatan di {labelBulan(bulan)}.<br />Ketuk + di kanan atas untuk mencatat.</p>
+          : isi.length === 0 && baris.length > 0 ? null : isi.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Belum ada catatan di {labelBulan(bulan)}.<br />Ketuk + di kanan atas untuk mencatat.</p>
             : perTanggal.map(([t, l]) => (
               <section key={t} className="mt-4">
                 <p className="mb-1.5 px-1 flex justify-between text-xs text-gray-500"><span>{labelTanggal(t)}</span><span className="tabular-nums">{formatRp(jumlah(l))}</span></p>
                 <ul className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
                   {l.map((b) => (
                     <li key={b.id}>
-                      <button type="button" onClick={() => (b.halaman ? router.push(b.halaman) : setLembar(b))} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
+                      <button type="button" onClick={() => { if (onKetuk?.(b)) return; if (b.halaman) router.push(b.halaman); else setLembar(b) }} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
                         <span className="min-w-0">
                           <span className="block truncate text-sm text-gray-900">{b.keterangan || b.kategori}</span>
                           <span className="block truncate text-xs text-gray-400">{[b.keterangan && b.kategori, b.hutang ? `Hutang: ${b.hutang}` : b.metode].filter(Boolean).join(' · ')}</span>
