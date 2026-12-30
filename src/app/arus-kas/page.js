@@ -12,7 +12,7 @@ import { dengarSetoran } from '@/lib/setoran'
 import { geserBulan, labelBulan, labelTanggal, useKhususOwner } from '../pribadi/_ui/umum'
 import { BULAN_AWAL, BarisRinci, JudulBulan, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash']
+const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapOperasional']
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
 
@@ -29,7 +29,7 @@ function KartuKas({ kunci, judul, waktu, isi, gagal, buka, onAlih }) {
           <div className="border-t border-gray-100 pl-3.5 pr-9 py-3 flex justify-between gap-3 text-sm"><span className="text-gray-600">Sisa bulan lalu</span><span data-awal className="font-medium tabular-nums text-gray-900">{rupiah(isi.awal)}</span></div>
           {isi.baris.map((b) => (
             <BarisRinci key={b.label} label={b.label} nilai={rupiah(b.nilai)} buka={buka === `${kunci}|${b.label}`} onBuka={() => onAlih(`${kunci}|${b.label}`)}
-              rincian={b.rincian.map(([t, n]) => [t ? labelTanggal(t) : 'Unit belum diambil', n])} />
+              rincian={b.rincian.map(([t, n, nama]) => [[t ? labelTanggal(t) : 'Unit belum diambil', nama].filter(Boolean).join(' · '), n])} />
           ))}
         </>
       )}
@@ -59,7 +59,7 @@ export default function ArusKasPage() {
   const bulanIni = bulanWIB()
   const h = setoran && KOLEKSI.every((k) => data[k]) ? hitungArusKas({
     kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni, geserBulan,
-    omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran,
+    omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran, operasional: data.rekapOperasional,
   }) : null
   const waktu = bulan === bulanIni ? 'sekarang' : `akhir ${labelBulan(bulan)}`
   const alih = (k) => setBuka(buka === k ? '' : k)

@@ -23,7 +23,7 @@ import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, label
 import { BULAN_AWAL, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
 const KAS = [['susuk', 'Kas Susuk'], ['belanja', 'Modal Belanja']]
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash']
+const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapOperasional']
 const KOSONG = { susuk: {}, belanja: {} }
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
@@ -45,13 +45,13 @@ function useSeharusnya(toko) {
     lepas.push(dengarSetoran(toko, (l) => setData((p) => ({ ...p, [`${toko}/setoran`]: l })), () => setGagal(true)))
     return () => lepas.forEach((u) => u())
   }, [toko])
-  const [omsetCash, modalCash, setoran] = [...KOLEKSI, 'setoran'].map((k) => data[`${toko}/${k}`])
+  const [omsetCash, modalCash, operasional, setoran] = [...KOLEKSI, 'setoran'].map((k) => data[`${toko}/${k}`])
   const bulan = bulanWIB()
   const posisi = useMemo(() => {
-    if (!omsetCash || !modalCash || !setoran) return null
-    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, setoran, geserBulan })
+    if (!omsetCash || !modalCash || !operasional || !setoran) return null
+    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, operasional, setoran, geserBulan })
     return { susuk: h.susuk.akhir, belanja: h.belanja.akhir }
-  }, [toko, bulan, omsetCash, modalCash, setoran])
+  }, [toko, bulan, omsetCash, modalCash, operasional, setoran])
   return { posisi, gagal }
 }
 

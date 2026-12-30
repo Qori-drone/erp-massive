@@ -4,6 +4,7 @@ import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import OperasionalHp from './OperasionalHp'
 import { adaPemakaian } from '@/lib/stok'
+import { DIBAYAR, dibayarBawaan, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { akunBawaan, akunBiaya, bukanBeban, ringkasAkun } from '@/lib/akunOperasional'
 import { db } from '@/lib/firebase'
 import {
@@ -250,22 +251,23 @@ const importDefault = async () => {
 
   const tambahBiaya = async () => {
     if (!form.jumlah || !form.kategori) return
-    await addDoc(collection(db, 'biayaOperasional'), {
+    await simpanBiaya(null, {
       kodeToko: form.kodeToko,
       frekuensi: form.frekuensi,
       grup: form.grup,
       kategori: form.kategori,
       akun: akunBawaan(form),
       jumlah: Number(parseAngka(form.jumlah)),
+      ...isiDibayar(form.dibayar || dibayarBawaan(form), Number(parseAngka(form.jumlah))),
       keterangan: form.keterangan,
       tanggal: form.tanggal,
     })
-    setForm((f) => ({ ...f, jumlah: '', keterangan: '' }))
+    setForm((f) => ({ ...f, jumlah: '', keterangan: '', dibayar: '' }))
   }
 
   const hapusBiaya = async (id) => {
     if (adaPemakaian(daftarBiaya.find((b) => b.id === id) || {})) { alert('Stok ini sudah dipakai di transaksi. Hapus dulu dari pekerjaannya.'); return }
-    await deleteDoc(doc(db, 'biayaOperasional', id))
+    await simpanBiaya(daftarBiaya.find((b) => b.id === id), null)
   }
 
 const tambahKategori = async () => {
@@ -446,6 +448,14 @@ const tambahKategori = async () => {
                     ...f, jumlah: parseAngka(e.target.value)
                   }))}
                   className="border rounded px-3 py-2 w-full" />
+              </div>
+              <div>
+                <label className="text-sm text-gray-500 mb-1 block">Dibayar dari</label>
+                <select aria-label="Dibayar dari" value={form.dibayar || dibayarBawaan(form)}
+                  onChange={(e) => setForm((f) => ({ ...f, dibayar: e.target.value }))}
+                  className="border rounded px-3 py-2 w-full">
+                  {Object.entries(DIBAYAR).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </select>
               </div>
               <div>
                 <label className="text-sm text-gray-500 mb-1 block">Keterangan (opsional)</label>

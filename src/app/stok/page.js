@@ -7,7 +7,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
-import { addDoc, collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
+import { collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
+import { DIBAYAR, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { tanggalWIB } from '@/lib/tanggal'
 import { AKUN_STOK, KATEGORI_STOK, hargaStok, kueriStok, namaStok, nilaiKeluar, nilaiSisa, sisaStok, totalPakai } from '@/lib/stok'
 
@@ -41,7 +42,7 @@ const Isian = ({ label, children }) => (
 function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
   const [f, setF] = useState(() => b
     ? { nama: b.stokNama || b.keterangan || '', qty: b.stokQty || '', sisa: b.stokQty ? sisaStok(b) : '' }
-    : { nama: '', qty: '', total: '', tanggal: tanggalWIB(), toko: toko || (daftarToko.length === 1 ? daftarToko[0] : '') })
+    : { nama: '', qty: '', total: '', dibayar: 'pusat', tanggal: tanggalWIB(), toko: toko || (daftarToko.length === 1 ? daftarToko[0] : '') })
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   const terpakai = b ? totalPakai(b).qty : 0
@@ -56,9 +57,9 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
     try {
       if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), stokQty: qty, stokKeluar: keluar, stokCek: deleteField() })
       else {
-        await addDoc(collection(db, 'biayaOperasional'), {
+        await simpanBiaya(null, {
           ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: angka(f.total), keterangan: f.nama.trim(), tanggal: f.tanggal,
-          stokNama: f.nama.trim(), stokQty: qty,
+          stokNama: f.nama.trim(), stokQty: qty, ...isiDibayar(f.dibayar, angka(f.total)),
         })
       }
       onTutup()
@@ -94,6 +95,15 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
             {isiAngka('qty', b ? 'Jumlah dibeli' : 'Jumlah barang')}
             {b ? isiAngka('sisa', 'Sisa sekarang') : isiAngka('total', 'Total harga (Rp)')}
           </div>
+          {!b && (
+            <div role="radiogroup" aria-label="Dibayar dari" className="flex items-center gap-1.5">
+              <span className="shrink-0 mr-2 text-[13px] text-gray-500">Dibayar dari</span>
+              {Object.entries(DIBAYAR).map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={f.dibayar === k} onClick={() => ubah({ dibayar: k })}
+                  className={`flex-1 h-9 rounded-full text-[13px] ${f.dibayar === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>{label}</button>
+              ))}
+            </div>
+          )}
           {!b && <Isian label="Tanggal"><input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} /></Isian>}
           {salah && <p className="text-[13px] text-red-600">{salah}</p>}
           {!salah && keluar > 0 && <p className="text-[13px] text-gray-500">{keluar} keluar di luar transaksi (rusak, hilang, latihan) dihitung sebagai beban {formatRp(nilaiKeluar({ ...b, stokQty: qty, stokKeluar: keluar }))}.</p>}
