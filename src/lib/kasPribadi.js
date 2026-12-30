@@ -33,21 +33,27 @@ export const jumlahCash = (r) => r.totalTunai ?? Object.entries(r.pecahan || {})
 
 export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s + Object.values(isi || {}).reduce((t, n) => t + angka(n), 0), 0)
 
-// Uang liquid = cash + rekening (tanpa deposito). Aman dipakai = liquid − hutang.
+// Uang titip [{ nama, nominal }]: uang orang lain yang ikut tersimpan di cash /
+// rekening. Tidak ada di catatan = 0. Bukan milik sendiri, jadi dikurangkan, dan
+// titipan yang bertambah / diambil bukan selisih.
+export const jumlahTitipan = (r) => (r.titipan || []).reduce((s, x) => s + angka(x.nominal), 0)
+
+// Uang liquid = cash + rekening (tanpa deposito). Aman dipakai = liquid − hutang − titipan.
 export const hitungLiquid = (r) => {
   const cash = jumlahCash(r)
   const rekening = r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + angka(n), 0)
   const hutang = angka(r.totalTerpakai)
-  return { cash, rekening, liquid: cash + rekening, hutang, aman: cash + rekening - hutang }
+  const titipan = jumlahTitipan(r)
+  return { cash, rekening, liquid: cash + rekening, hutang, titipan, aman: cash + rekening - hutang - titipan }
 }
 
-// -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }
+// -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, ubahTitipan, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }
 export function hitungSelisih(daftarKas, konsumsi, sumber) {
   const kas = [...daftarKas].sort((a, b) => a.dicatatPada.localeCompare(b.dicatatPada))
   const uangKeluar = konsumsi.map((b) => ({ ...b, t: waktuCatatan(b) }))
   const uangMasuk = sumber.map((b) => ({ ...b, t: waktuCatatan(b) }))
   const hasil = {}
-  let rek = {}, hut = {}, cash = 0, depo = null, sejak = null
+  let rek = {}, hut = {}, cash = 0, depo = null, titip = 0, sejak = null
   kas.forEach((r) => {
     const t = Date.parse(r.dicatatPada)
     const rekBaru = { ...rek, ...(r.rekening || {}) }
@@ -74,10 +80,11 @@ export function hitungSelisih(daftarKas, konsumsi, sumber) {
       Object.keys(terpakai).forEach((n) => { if (!(n in hut)) hutBaru[n] = terpakai[n] })
       const sebelum = cash + (depo ?? 0) + Object.values(rek).reduce((s, n) => s + n, 0)
       const tercatat = jumlahCash(r) + (depo === null ? 0 : depoBaru) + Object.keys(rek).reduce((s, n) => s + rekBaru[n], 0)
-      const seharusnya = sebelum + masuk - keluar - bayarHutang
-      hasil[r.id] = { sejak: new Date(sejak).toISOString(), sebelum, masuk, keluar, bayarHutang, hutangLebih, seharusnya, tercatat, selisih: tercatat - seharusnya - hutangLebih }
+      const ubahTitipan = jumlahTitipan(r) - titip
+      const seharusnya = sebelum + masuk - keluar - bayarHutang + ubahTitipan
+      hasil[r.id] = { sejak: new Date(sejak).toISOString(), sebelum, masuk, keluar, bayarHutang, ubahTitipan, hutangLebih, seharusnya, tercatat, selisih: tercatat - seharusnya - hutangLebih }
     }
-    rek = rekBaru; hut = hutBaru; cash = jumlahCash(r); depo = depoBaru; sejak = t
+    rek = rekBaru; hut = hutBaru; cash = jumlahCash(r); depo = depoBaru; titip = jumlahTitipan(r); sejak = t
   })
   return hasil
 }
