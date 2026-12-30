@@ -107,9 +107,11 @@ function TombolTambahHp({ pathname }) {
 const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/arus-kas', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
-// Laci (menu samping) HP lebih ringkas lagi: Stok, Kas Opname, Setoran & Modal,
-// serta Presensi, Prestasi & gaji (lewat Staf) dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
-const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji']
+// Laci (menu samping) HP lebih ringkas lagi (owner): Stok, Operasional, Kas Opname,
+// Setoran & Modal,
+// serta Presensi, Prestasi & gaji (lewat Staf), Arus Kas & Profit (lewat
+// Pendapatan) dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
+const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/operasional', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji', '/arus-kas', '/profit']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 const DURASI_MENU_JUDUL = 160
@@ -235,7 +237,7 @@ function JudulTokoHp({ user, onLogout }) {
 }
 
 // HP: bar navigasi bawah untuk pindah antar halaman dalam satu bagian (toko:
-// Transaksi, Stok, Kas Opname, Setoran; staf: lihat NAV_STAF) sekali ketuk. Hanya tampil
+// Transaksi, Stok, Operasional, Kas Opname, Setoran; staf & keuangan: lihat NAV_STAF, NAV_KEUANGAN) sekali ketuk. Hanya tampil
 // selama sedang di salah satu halaman itu — di Dashboard dan menu lain
 // (owner) bar ini tidak muncul; pindah bagian lewat menu ☰.
 // Disembunyikan saat sedang mengetik (keyboard terbuka) supaya tidak ikut naik
@@ -244,6 +246,7 @@ function JudulTokoHp({ user, onLogout }) {
 const NAV_TOKO = [
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
   { href: '/stok', label: 'Stok', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
+  { href: '/operasional', label: 'Operasional', ikon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' }, // hanya owner (tidak ada di MENU_TOKO)
   { href: '/kas', label: 'Kas Opname', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
   { href: '/setoran', label: 'Setoran & Modal', labelBar: 'Setoran', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
 ]
@@ -255,9 +258,15 @@ const NAV_STAF = [
   { href: '/penggajian', label: 'Penentuan Gaji', labelBar: 'Penentuan', ikon: 'M6 3h12a1 1 0 011 1v16a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zM8 7h8M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01' },
   { href: '/pengambilan-gaji', label: 'Pengambilan Gaji', labelBar: 'Gajian', ikon: 'M3 6h18v12H3zM12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM6.5 12h.01M17.5 12h.01' },
 ]
+// Bagian keuangan toko (owner).
+const NAV_KEUANGAN = [
+  { href: '/pendapatan', label: 'Pendapatan', ikon: 'M4 20h16M6 20v-6h3v6M11 20V9h3v11M16 20V4h3v16' },
+  { href: '/arus-kas', label: 'Arus Kas', ikon: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4' },
+  { href: '/profit', label: 'Rangkuman Profit', labelBar: 'Profit', ikon: 'M3 17l6-6 4 4 8-9M15 6h6v6' },
+]
 // Tombol untuk bagian yang sedang dibuka; kosong = halaman ini tanpa tombol.
 const navBagian = (menu, pathname) => {
-  const bagian = [NAV_TOKO, NAV_STAF].find((b) => b.some((n) => pathname === n.href || pathname.startsWith(n.href + '/'))) || []
+  const bagian = [NAV_TOKO, NAV_STAF, NAV_KEUANGAN].find((b) => b.some((n) => pathname === n.href || pathname.startsWith(n.href + '/'))) || []
   return bagian.filter((n) => menu.some((m) => m.href === n.href))
 }
 const TINGGI_NAV_BAWAH = 'calc(56px + env(safe-area-inset-bottom, 0px))'
@@ -295,7 +304,7 @@ function NavBawahHp({ menu, pathname }) {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
                 className="w-[22px] h-[22px]" aria-hidden="true"><path d={n.ikon} /></svg>
             </span>
-            <span className={`max-w-full truncate px-1 text-[11px] leading-tight ${aktif ? 'font-semibold text-blue-700' : 'text-gray-500'}`}>{n.labelBar || n.label}</span>
+            <span className={`max-w-full truncate text-[11px] leading-tight ${item.length > 4 ? 'tracking-tight' : 'px-1'} ${aktif ? 'font-semibold text-blue-700' : 'text-gray-500'}`}>{n.labelBar || n.label}</span>
           </Link>
         )
       })}
@@ -324,7 +333,8 @@ function TombolBagianDesktop({ menu, pathname, gelap = false }) {
 // Desktop owner: bar putih 52px di atas ketiga halaman itu (sama tinggi dengan
 // bar akun toko, jadi posisi menempel di bawahnya sama untuk semua akun).
 function BarBagianDesktop({ menu, pathname }) {
-  if (!navBagian(menu, pathname).some((n) => n.href === pathname)) return null
+  const bagian = navBagian(menu, pathname)
+  if (bagian.length < 2 || !bagian.some((n) => n.href === pathname)) return null
   return (
     <nav aria-label="Bagian halaman" className="hidden md:flex sticky top-0 z-30 h-[52px] items-center gap-1 px-5 bg-white border-b border-gray-200">
       <TombolBagianDesktop menu={menu} pathname={pathname} />
@@ -626,7 +636,7 @@ function AppLayout({ children }) {
           onClick={(e) => { if (e.target.closest('a')) setMenuHpTerbuka(false) }}>
           <div className="absolute inset-0 bg-black/50" onClick={() => setMenuHpTerbuka(false)} />
           <SidebarOwner user={user} onLogout={handleLogout} pathname={pathname}
-            menu={menuUntukRole.filter((item) => !MENU_DISEMBUNYIKAN_LACI_HP.includes(item.href))}
+            menu={menuUntukRole.filter((item) => user.role !== 'owner' || !MENU_DISEMBUNYIKAN_LACI_HP.includes(item.href))}
             expanded={true} setExpanded={(buka) => { if (!buka) setMenuHpTerbuka(false) }} />
         </div>
       )}
