@@ -99,7 +99,7 @@ function BarisBuka({ label, ket, nilai, warna = 'text-gray-900', ringan, isi = [
 const TAB_RINCIAN = [['ringkasan', 'Ringkasan'], ['tunai', 'Cash'], ['rekening', 'Rekening'], ['deposito', 'Deposito'], ['hutang', 'Hutang']]
 function LembarRincian({ r, h, onTutup, bawah }) {
   const [tab, setTab] = useState('ringkasan')
-  const [buka, setBuka] = useState({ uang: true, hutang: true, selisih: false })
+  const [buka, setBuka] = useState({ uang: false, hutang: false, selisih: false })
   const ketuk = (k) => setBuka((x) => ({ ...x, [k]: !x[k] }))
   const teks = (n) => n.toLocaleString('id-ID')
   const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined).map((n) => [n, teks(r.rekening[n])])
