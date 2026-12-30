@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { tanggalWIB } from '@/lib/tanggal'
-import { hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
+import { hitungLiquid, hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
 import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../_ui/kas'
 
@@ -34,16 +34,15 @@ const JENIS_DEPOSITO = [
 ]
 const KREDIT = DAFTAR_HUTANG
 const ribuan = (v) => (v === '' || v === undefined ? '' : angka(v).toLocaleString('id-ID'))
+// Hutang yang belum diisi di catatan ini: belum ikut dikurangkan dari uang liquid.
+const hutangKosong = (r) => KREDIT.filter((n) => r.kredit?.[n]?.terpakai === undefined)
+const teksMinus = (n) => `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('id-ID')}`
 const teksTempo = (t) => (/^\d{1,2}$/.test(t) ? `tgl ${t}` : t)
 
 // Rincian satu catatan: cash, rekening, deposito, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
 function EmpatJumlah({ r }) {
-  const isi = [
-    ['Cash', r.totalTunai ?? hitung(r.pecahan || {})],
-    ['Rekening', r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + n, 0)],
-    ['Deposito', jumlahDeposito(r.deposito)],
-    ['Hutang', r.totalTerpakai ?? 0],
-  ]
+  const l = hitungLiquid(r)
+  const isi = [['Cash', l.cash], ['Rekening', l.rekening], ['Deposito', jumlahDeposito(r.deposito)], ['Hutang', l.hutang]]
   return (
     <span className="mt-2.5 grid grid-cols-[1fr_1.15fr_1fr_1fr] gap-1.5">
       {isi.map(([label, n]) => (
@@ -69,11 +68,12 @@ function NilaiSelisih({ h }) {
 
 // Rincian satu catatan tersimpan. Semua tab satu gaya: jumlah besar, lalu petak
 // abu berisi label kecil di atas & nilai di bawahnya.
-const TAB_RINCIAN = [['selisih', 'Selisih'], ['tunai', 'Cash'], ['rekening', 'Rekening'], ['deposito', 'Deposito'], ['hutang', 'Hutang']]
+const TAB_RINCIAN = [['liquid', 'Liquid'], ['selisih', 'Selisih'], ['tunai', 'Cash'], ['rekening', 'Rekening'], ['deposito', 'Deposito'], ['hutang', 'Hutang']]
 function LembarRincian({ r, h, onTutup, bawah }) {
-  const [tab, setTab] = useState('selisih')
+  const [tab, setTab] = useState('liquid')
   const teks = (n) => n.toLocaleString('id-ID')
   const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined).map((n) => [n, teks(r.rekening[n])])
+  const liquid = hitungLiquid(r)
   const jumlah = {
     tunai: r.totalTunai ?? hitung(r.pecahan || {}), rekening: Object.values(r.rekening || {}).reduce((s, n) => s + n, 0),
     deposito: jumlahDeposito(r.deposito), hutang: r.totalTerpakai ?? 0,
@@ -94,17 +94,23 @@ function LembarRincian({ r, h, onTutup, bawah }) {
     h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], ['Uang seharusnya', teks(h.seharusnya), true], ['Uang tercatat', teks(h.tercatat), true],
     h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
   ].filter(Boolean) : [['Total uang', teks(uang)], ['Hutang', teks(jumlah.hutang)], ['Uang dikurangi hutang', teks(uang - jumlah.hutang), true]]
+  const barisLiquid = [
+    ['Cash', teks(liquid.cash)], ['Rekening', teks(liquid.rekening)], ['Uang liquid', teks(liquid.liquid), true],
+    ['Hutang', liquid.hutang ? `− ${teks(liquid.hutang)}` : '0'], ['Aman dipakai', teksMinus(liquid.aman), true],
+  ]
   return (
     <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[28.5rem]" bawah={bawah}
       atas={<KepalaKas daftar={TAB_RINCIAN} aktif={tab} onPilih={setTab}
-        warna={tab === 'selisih' ? (h ? warnaSelisih(h.selisih) : 'text-gray-400') : tab === 'hutang' && jumlah.hutang ? 'text-red-600' : 'text-gray-900'}
-        jumlah={tab !== 'selisih' ? formatRp(jumlah[tab]) : h ? teksSelisih(h.selisih) : h === null ? 'Catatan awal' : '…'} />}>
-      {tab === 'selisih' ? (
+        warna={tab === 'liquid' ? (liquid.aman < 0 ? 'text-red-600' : 'text-gray-900') : tab === 'selisih' ? (h ? warnaSelisih(h.selisih) : 'text-gray-400') : tab === 'hutang' && jumlah.hutang ? 'text-red-600' : 'text-gray-900'}
+        jumlah={tab === 'liquid' ? `${liquid.aman < 0 ? '−' : ''}${formatRp(Math.abs(liquid.aman))}` : tab !== 'selisih' ? formatRp(jumlah[tab]) : h ? teksSelisih(h.selisih) : h === null ? 'Catatan awal' : '…'} />}>
+      {tab === 'liquid' || tab === 'selisih' ? (
         <div className="px-3 py-2 rounded-xl bg-gray-50 text-sm">
-          {hitungan.map(([label, nilai, tebal]) => (
+          {(tab === 'liquid' ? barisLiquid : hitungan).map(([label, nilai, tebal]) => (
             <p key={label} className={`py-1 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : 'text-gray-500'}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{nilai}</span></p>
           ))}
-          {h === null && <p className="pt-1 pb-1 text-xs text-gray-400">Jadi patokan. Selisih muncul mulai catatan berikutnya.</p>}
+          {tab === 'liquid' && !!jumlah.deposito && <p className="pt-1 pb-1 text-xs text-gray-400">Deposito {teks(jumlah.deposito)} tidak dihitung.</p>}
+          {tab === 'liquid' && hutangKosong(r).length > 0 && <p className="pt-1 pb-1 text-xs text-red-600">Hutang belum diisi: {hutangKosong(r).join(', ')}. Belum dikurangkan.</p>}
+          {tab === 'selisih' && h === null && <p className="pt-1 pb-1 text-xs text-gray-400">Jadi patokan. Selisih muncul mulai catatan berikutnya.</p>}
         </div>
       ) : isi.length === 0 ? <p className="py-8 text-center text-sm text-gray-400">Tidak ada isinya.</p> : (
         <ul className={`grid gap-2 ${tab === 'tunai' ? 'grid-cols-3' : tab === 'hutang' ? 'grid-cols-1' : 'grid-cols-2'}`}>
@@ -245,6 +251,10 @@ export default function KasTerkiniPage() {
                       <span className="text-sm font-medium text-gray-900">{labelWaktu(r.dicatatPada)}</span>
                       <NilaiSelisih h={selisih?.[r.id]} />
                     </span>
+                    <span className="mt-2 flex items-baseline justify-between gap-3">
+                      <span className="text-xs text-gray-500">Aman dipakai{hutangKosong(r).length > 0 && <span className="text-red-600"> · hutang belum lengkap</span>}</span>
+                      <span data-aman className={`text-base font-semibold tabular-nums ${hitungLiquid(r).aman < 0 ? 'text-red-600' : 'text-gray-900'}`}>{teksMinus(hitungLiquid(r).aman)}</span>
+                    </span>
                     <EmpatJumlah r={r} />
                   </button>
                 </li>
@@ -254,7 +264,7 @@ export default function KasTerkiniPage() {
 
       {formulir && (
         <Lembar judul={ubah ? `Ubah ${labelWaktu(ubah.dicatatPada)}` : 'Catat Kas'} onTutup={tutupFormulir} tinggi="h-[32.25rem]"
-          atas={<KepalaKas daftar={TAB_RINCIAN.slice(1)} aktif={bagian} onPilih={setBagian} jumlah={formatRp(subtotal)}
+          atas={<KepalaKas daftar={TAB_RINCIAN.slice(2)} aktif={bagian} onPilih={setBagian} jumlah={formatRp(subtotal)}
             warna={!subtotal ? 'text-gray-300' : bagian === 'hutang' ? 'text-red-600' : 'text-gray-900'} />}
           bawah={(
             <div className="flex items-center gap-3">

@@ -33,6 +33,14 @@ export const jumlahCash = (r) => r.totalTunai ?? Object.entries(r.pecahan || {})
 
 export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s + Object.values(isi || {}).reduce((t, n) => t + angka(n), 0), 0)
 
+// Uang liquid = cash + rekening (tanpa deposito). Aman dipakai = liquid − hutang.
+export const hitungLiquid = (r) => {
+  const cash = jumlahCash(r)
+  const rekening = r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + angka(n), 0)
+  const hutang = angka(r.totalTerpakai)
+  return { cash, rekening, liquid: cash + rekening, hutang, aman: cash + rekening - hutang }
+}
+
 // -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }
 export function hitungSelisih(daftarKas, konsumsi, sumber) {
   const kas = [...daftarKas].sort((a, b) => a.dicatatPada.localeCompare(b.dicatatPada))
