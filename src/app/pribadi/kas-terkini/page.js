@@ -48,7 +48,8 @@ function EmpatJumlah({ r }) {
       {isi.map(([label, n]) => (
         <span key={label} className="min-w-0">
           <span className="block text-xs text-gray-400">{label}</span>
-          <span className={`block text-[13px] tabular-nums ${!n ? 'text-gray-300' : label === 'Hutang' ? 'text-red-600' : 'text-gray-900'}`}>{n.toLocaleString('id-ID')}</span>
+          {label === 'Hutang' && !n && hutangKosong(r).length > 0 ? <span className="block whitespace-nowrap text-[13px] text-red-600">belum diisi</span>
+            : <span className={`block text-[13px] tabular-nums ${!n ? 'text-gray-300' : label === 'Hutang' ? 'text-red-600' : 'text-gray-900'}`}>{n.toLocaleString('id-ID')}</span>}
         </span>
       ))}
     </span>
@@ -131,7 +132,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
         <div className="text-sm divide-y divide-gray-100">
           <BarisBuka label="Total uang" nilai={teks(liquid.liquid + jumlah.deposito)} buka={buka.uang} onKetuk={() => ketuk('uang')}
             isi={[['Cash', teks(liquid.cash)], ['Rekening', teks(liquid.rekening)], ['Deposito', teks(jumlah.deposito)]]} />
-          <BarisBuka label="Total hutang" nilai={teks(liquid.hutang)} warna={liquid.hutang ? 'text-red-600' : undefined} buka={buka.hutang} onKetuk={() => ketuk('hutang')}
+          <BarisBuka label="Total hutang" ket={hutangKosong(r).length > 0 ? <span className="text-red-600">Ada yang belum diisi</span> : undefined} nilai={teks(liquid.hutang)} warna={liquid.hutang ? 'text-red-600' : undefined} buka={buka.hutang} onKetuk={() => ketuk('hutang')}
             isi={[...KREDIT.filter((n) => r.kredit?.[n]?.terpakai).map((n) => [n, teks(r.kredit[n].terpakai)]), ...hutangKosong(r).map((n) => [n, <span key={n} className="text-red-600">belum diisi</span>])]} />
           <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.aman + jumlah.deposito)} />
           <BarisBuka label="Uang liquid" ket="Cash + rekening − hutang" nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
@@ -276,10 +277,6 @@ export default function KasTerkiniPage() {
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-sm font-medium text-gray-900">{labelWaktu(r.dicatatPada)}</span>
                       <NilaiSelisih h={selisih?.[r.id]} />
-                    </span>
-                    <span className="mt-2 flex items-baseline justify-between gap-3">
-                      <span className="text-xs text-gray-500">Uang liquid{hutangKosong(r).length > 0 && <span className="text-red-600"> · hutang belum lengkap</span>}</span>
-                      <span data-aman className={`text-base font-semibold tabular-nums ${hitungLiquid(r).aman < 0 ? 'text-red-600' : 'text-gray-900'}`}>{teksMinus(hitungLiquid(r).aman)}</span>
                     </span>
                     <EmpatJumlah r={r} />
                   </button>
