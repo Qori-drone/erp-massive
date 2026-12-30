@@ -41,6 +41,7 @@ const AKUN_PER_GRUP = {
 // Pengecualian menurut nama kategori (lebih dulu dari grupnya).
 const AKUN_PER_KATEGORI = [
   [/^angsuran/i, 'Angsuran pinjaman'],
+  [/^alat service/i, 'Perlengkapan toko'],
   [/^bahan latihan lcd/i, 'Biaya langsung servis'],
   [/^bahan latihan/i, 'Pelatihan'],
   [/^baterai multitester/i, 'Perlengkapan toko'],
