@@ -9,7 +9,7 @@ import { DAFTAR_HUTANG } from '../_ui/umum'
 const ATUR = {
   koleksi: 'pribadiKonsumsi', event: 'erp:konsumsi-baru', judul: 'Konsumsi Rumah Tangga', judulBaru: 'Pengeluaran Baru',
   labelTotal: 'Total Pengeluaran', labelKategori: 'Kategori', contoh: 'Untuk apa? Misal: Soto, bensin, sabun',
-  kategori: ['Makan & Minum', 'Transportasi', 'Kebutuhan Rumah', 'Anak', 'Kesehatan', 'Hiburan', 'Lain-lain'],
+  kategori: ['Makan & Minum', 'Transportasi', 'Kebutuhan Rumah', 'Anak', 'Kesehatan', 'Hiburan', 'Admin TF', 'Lain-lain'],
   metode: ['Cash', 'TF/QRIS', 'Hutang'],
   hutang: [...DAFTAR_HUTANG, 'Lain-lain'],
 }

@@ -99,6 +99,9 @@ const KATEGORI_DEFAULT = [
   { frekuensi: 'Harian / Dadakan', grup: 'Service Motor', nama: 'Service Motor Dadakan [Revo Merah]' },
   { frekuensi: 'Harian / Dadakan', grup: 'Service Motor', nama: 'Service Motor Dadakan [Supra Helm In]' },
   { frekuensi: 'Harian / Dadakan', grup: 'Lain-lain', nama: 'Lain-lain' },
+  // Admin TF = biaya tambahan saat transfer untuk toko (yang pribadi: Konsumsi
+  // Rumah Tangga). "Admin [nama rekening]" di bawah = biaya bulanan rekening.
+  { frekuensi: 'Harian / Dadakan', grup: 'Rekening', nama: 'Admin TF' },
 
   // ── RUTIN BULANAN ─────────────────────────────────
   { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Air [Q-TECH Service]' },
@@ -115,7 +118,6 @@ const KATEGORI_DEFAULT = [
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BCA QORI HAQQUN NAFI]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BRI QORI HAQQUN NAFI]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BRI AISYA HANNA]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [Lain-lain]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [KUR BRI]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [Hutang Gilang]' },
   { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [Lain-lain]' },
