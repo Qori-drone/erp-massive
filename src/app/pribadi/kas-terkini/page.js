@@ -172,7 +172,7 @@ export default function KasTerkiniPage() {
   const [isiDiubah, setIsi] = useState(null)
   const [saldoDiubah, setSaldo] = useState(null)
   const [kreditDiubah, setKredit] = useState(null) // { nama: { limit, terpakai, jatuhTempo } }
-  const [bersih, setBersih] = useState(false) // isian sedang dikosongkan lewat tombol Bersihkan
+  const [bersih, setBersih] = useState({}) // { [tab]: true } = tab itu dikosongkan lewat tombol Bersihkan
   const [depoDiubah, setDepoDiubah] = useState(null) // null = belum disentuh, ikut catatan terakhir
   const [daftarToko, setDaftarToko] = useState([])
   const [gagal, setGagal] = useState(false)
@@ -190,7 +190,7 @@ export default function KasTerkiniPage() {
   const [formulir, setFormulir] = useState(false)
   const [aturKredit, setAturKredit] = useState('') // hutang yang limit & jatuh temponya sedang diubah
   const [ubah, setUbah] = useState(null) // catatan tersimpan yang sedang diubah
-  const kosongkan = () => { setIsi(null); setSaldo(null); setKredit(null); setDepoDiubah(null); setUbah(null); setBersih(false); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
+  const kosongkan = () => { setIsi(null); setSaldo(null); setKredit(null); setDepoDiubah(null); setUbah(null); setBersih({}); setBagian('tunai'); setAturKredit(''); setFormulir(false) }
   // Menutup formulir baru: isian disimpan sementara. Menutup saat mengubah = batal.
   const tutupFormulir = () => { if (sibuk) return; if (ubah) kosongkan(); else setFormulir(false) }
   useEffect(() => {
@@ -256,27 +256,32 @@ export default function KasTerkiniPage() {
   const draf = [isiDiubah, saldoDiubah, kreditDiubah, depoDiubah].some((x) => x !== null)
   const adaIsi = (l) => l.some((v) => (v ?? '') !== '')
   // Setelah Bersihkan, limit & nama deposito yang tersisa tidak dihitung sebagai isian.
-  const terisi = bersih
+  const terisi = Object.values(bersih).some(Boolean)
     ? adaIsi([...Object.values(isi), ...Object.values(saldo), ...KREDIT.map((n) => kredit[n]?.terpakai), ...Object.values(deposito).flatMap((x) => Object.values(x))])
     : depoDiubah !== null || adaIsi([...Object.values(isi), ...Object.values(saldo), ...Object.values(kredit).flatMap((k) => Object.values(k))])
-  // Kosongkan semua angka untuk ditulis ulang. Nama deposito, limit & jatuh tempo
-  // tetap; bisa dikembalikan ke isi semula.
+  // Kosongkan angka di tab yang sedang dibuka untuk ditulis ulang; tab lain tetap.
+  // Nama deposito, limit & jatuh tempo tetap; bisa dikembalikan ke isi semula.
+  const TAB = {
+    tunai: { diubah: isiDiubah, isian: Object.values(isi), kosongkan: () => setIsi({}), kembalikan: (x) => setIsi(x?.isi ?? null) },
+    rekening: { diubah: saldoDiubah, isian: Object.values(saldo), kosongkan: () => setSaldo({}), kembalikan: (x) => setSaldo(x?.saldo ?? null) },
+    deposito: {
+      diubah: depoDiubah, isian: Object.values(deposito).flatMap((x) => Object.values(x)), kembalikan: () => setDepoDiubah(ubah?.deposito || null),
+      kosongkan: () => setDepoDiubah(Object.fromEntries(Object.entries(deposito).map(([j, x]) => [j, Object.fromEntries(Object.keys(x).map((n) => [n, '']))]))),
+    },
+    hutang: {
+      diubah: kreditDiubah, isian: KREDIT.map((n) => kredit[n]?.terpakai), kembalikan: (x) => setKredit(x?.kredit ?? null),
+      kosongkan: () => setKredit(Object.fromEntries(KREDIT.map((n) => [n, { limit: String(isiKredit(n, 'limit')), jatuhTempo: String(isiKredit(n, 'jatuhTempo')), terpakai: '' }]))),
+    },
+  }[bagian]
   const bersihkan = () => {
-    if (draf && !ubah && !confirm('Kosongkan semua isian, termasuk yang sudah Anda ubah?')) return
-    setIsi({})
-    setSaldo({})
-    setKredit(Object.fromEntries(KREDIT.map((n) => [n, { limit: String(isiKredit(n, 'limit')), jatuhTempo: String(isiKredit(n, 'jatuhTempo')), terpakai: '' }])))
-    setDepoDiubah(Object.fromEntries(Object.entries(deposito).map(([j, x]) => [j, Object.fromEntries(Object.keys(x).map((n) => [n, '']))])))
-    setBersih(true)
+    if (TAB.diubah && !ubah && !confirm('Kosongkan isian ini, termasuk yang sudah Anda ubah?')) return
+    TAB.kosongkan()
+    setBersih({ ...bersih, [bagian]: true })
   }
   const kembalikan = () => {
-    if ([...Object.values(isi), ...Object.values(saldo), ...KREDIT.map((n) => kredit[n]?.terpakai), ...Object.values(deposito).flatMap((x) => Object.values(x))].some((v) => angka(v)) && !confirm('Isian yang baru ditulis akan diganti. Lanjutkan?')) return
-    const x = ubah && salinIsian(ubah)
-    setIsi(x ? x.isi : null)
-    setSaldo(x ? x.saldo : null)
-    setKredit(x ? x.kredit : null)
-    setDepoDiubah(ubah?.deposito || null)
-    setBersih(false)
+    if (TAB.isian.some((v) => angka(v)) && !confirm('Isian yang baru ditulis akan diganti. Lanjutkan?')) return
+    TAB.kembalikan(ubah && salinIsian(ubah))
+    setBersih({ ...bersih, [bagian]: false })
   }
   const simpan = async () => {
     if (!terisi || sibuk) return
@@ -311,7 +316,7 @@ export default function KasTerkiniPage() {
     setKredit(x.kredit)
     setDepoDiubah(lihat.deposito || null)
     setUbah(lihat)
-    setBersih(false)
+    setBersih({})
     setLihat(null)
     setBagian('tunai')
     setFormulir(true)
@@ -362,8 +367,8 @@ export default function KasTerkiniPage() {
           )}>
           {(ubah || terakhir) && (
             <p className="mb-1 pl-1 flex items-center justify-between gap-3 text-xs text-gray-400">
-              <span className="min-w-0 truncate">{bersih ? 'Kosong. Isi satu per satu.' : terakhir ? `Disalin dari ${labelWaktu(terakhir.dicatatPada)}` : ''}</span>
-              <button type="button" onClick={bersih ? kembalikan : bersihkan} className="shrink-0 -mr-1 px-2 py-1.5 text-[13px] text-blue-600">{bersih ? 'Kembalikan' : 'Bersihkan'}</button>
+              <span className="min-w-0 truncate">{bersih[bagian] ? 'Kosong. Isi satu per satu.' : terakhir ? `Disalin dari ${labelWaktu(terakhir.dicatatPada)}` : ''}</span>
+              <button type="button" onClick={bersih[bagian] ? kembalikan : bersihkan} className="shrink-0 -mr-1 px-2 py-1.5 text-[13px] text-blue-600">{bersih[bagian] ? 'Kembalikan' : 'Bersihkan'}</button>
             </p>
           )}
           {bagian === 'tunai' && (
