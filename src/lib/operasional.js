@@ -30,6 +30,10 @@ export const isiDibayar = (dari, jumlah) => ({ cash: dari === 'toko' ? jumlah : 
 // Tebakan awal menurut kategorinya: tagihan rutin & rekening biasanya dari pusat.
 export const dibayarBawaan = (k) => (k?.frekuensi && k.frekuensi !== 'Harian / Dadakan') || k?.grup === 'Rekening' || k?.grup === 'Stok' ? 'pusat' : 'toko'
 
+// Kategori yang boleh dicatat akun toko: bukan urusan rekening / tagihan owner,
+// dan bukan milik toko yang sudah tutup.
+export const kategoriToko = (k) => !['Rekening', 'Langganan'].includes(k.grup) && k.frekuensi !== 'Rutin Tahunan' && !/Jateng_Demak|Nopri/.test(k.nama)
+
 const idRekap = (b) => (b?.tanggal?.slice(0, 7) >= MULAI_OPERASIONAL && b.kodeToko ? `${b.kodeToko}_${b.tanggal.slice(0, 7)}` : '')
 
 // lama = catatan sebelum diubah (null = baru). data = field yang ditulis (null = hapus).

@@ -6,6 +6,10 @@
 // baris biaya untuk mengubah / menghapus. Desktop memakai tampilan di page.js.
 // Khusus biaya TOKO: biaya operasional pusat (kodeToko 'PUSAT') sengaja tidak
 // ikut di sini — nanti punya halaman & kategori sendiri.
+//
+// Akun toko (prop `tokoSendiri`, lihat OperasionalToko.js) memakai tampilan yang
+// sama di HP & desktop, tapi hanya untuk biaya yang dibayar dari kas Operasional
+// dan Stok tokonya sendiri: pilihan toko, asal uang, dan akun tidak ditampilkan.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { deleteField } from 'firebase/firestore'
@@ -47,9 +51,9 @@ function Ikon({ d, className }) {
 
 function Lembar({ judul, onTutup, onKembali, children }) {
   return (
-    <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={onTutup}>
+    <div className="fixed inset-0 z-[80] bg-black/50 flex items-end md:items-center md:justify-center" onClick={onTutup}>
       <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
-        className="w-full max-h-[88dvh] flex flex-col bg-white rounded-t-3xl shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        className="w-full max-h-[88dvh] flex flex-col bg-white rounded-t-3xl md:rounded-3xl md:max-w-md shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-gray-200" />
         <div className="shrink-0 flex items-center gap-2 mb-3">
           {onKembali && (
@@ -73,7 +77,7 @@ function Lembar({ judul, onTutup, onKembali, children }) {
 const labelBayar = (b) => (b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
 
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
-function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan }) {
+function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
   const [f, setF] = useState(awal)
   const [pilihKategori, setPilihKategori] = useState(false)
   const [cari, setCari] = useState('')
@@ -85,7 +89,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
   // Dibayar toko (kas Operasional dan Stok) atau pusat. Belum dipilih = ikut tebakan
   // menurut kategorinya; catatan lama yang terbagi dua dibiarkan kalau tidak diubah.
   const terbagi = !!awal.id && angka(awal.cash) > 0 && angka(awal.tfPusat) > 0 && angka(f.jumlah) === awal.jumlah && !f.dibayar
-  const dibayar = f.dibayar || dibayarDari(awal) || (f.kategori && !terbagi ? dibayarBawaan(f) : '')
+  const dibayar = tokoSendiri ? 'toko' : f.dibayar || dibayarDari(awal) || (f.kategori && !terbagi ? dibayarBawaan(f) : '')
   // Angsuran KUR baru: otomatis dipisah jadi pokok & bunga (lib/kur.js).
   const kur = !awal.id && f.kategori === KATEGORI_KUR && angka(f.jumlah) === ANGSURAN_KUR ? jadwalKur(f.tanggal) : null
   const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
@@ -101,6 +105,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
       kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori,
       akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
       ...(terbagi ? {} : isiDibayar(dibayar, angka(f.jumlah))),
+      ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
       ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty) } : {}),
     }
     try {
@@ -159,34 +164,34 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
   return (
     <Lembar judul={awal.id ? 'Ubah Biaya' : 'Biaya Baru'} onTutup={() => !sibuk && onTutup()}>
       <div className="overflow-y-auto">
-        <div role="radiogroup" aria-label="Toko" className="flex gap-1.5">
+        {!tokoSendiri && <div role="radiogroup" aria-label="Toko" className="mb-3 flex gap-1.5">
           {daftarToko.map((t) => t.kode).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kodeToko === k} onClick={() => ubah({ kodeToko: k })}
               className={`flex-1 h-10 rounded-xl text-sm ${f.kodeToko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>
               Toko {k}
             </button>
           ))}
-        </div>
-        <label className="mt-3 flex items-baseline gap-2 border-b border-gray-200 pb-1.5 focus-within:border-blue-500">
+        </div>}
+        <label className="flex items-baseline gap-2 border-b border-gray-200 pb-1.5 focus-within:border-blue-500">
           <span className="text-gray-400">Rp</span>
           <input type="text" inputMode="numeric" aria-label="Jumlah" placeholder="0" value={angka(f.jumlah) ? angka(f.jumlah).toLocaleString('id-ID') : ''}
             onChange={(e) => ubah({ jumlah: angka(e.target.value) })}
             className="flex-1 min-w-0 bg-transparent outline-none text-[22px]! font-semibold tabular-nums text-gray-900" />
         </label>
-        <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
+        {!tokoSendiri && <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
           <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
           {Object.entries(DIBAYAR).map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={dibayar === k} onClick={() => ubah({ dibayar: k })}
               className={`flex-1 h-9 rounded-full text-[13px] ${dibayar === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>{label}</button>
           ))}
-        </div>
+        </div>}
         <div className="mt-2 divide-y divide-gray-100">
           <button type="button" onClick={() => setPilihKategori(true)} aria-label="Kategori" className="w-full h-12 flex items-center gap-3 text-left">
             <span className="shrink-0 w-24 text-sm text-gray-500">Kategori</span>
             <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.kategori ? 'text-gray-900' : 'text-blue-600'}`}>{f.kategori || 'Pilih'}</span>
             <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
           </button>
-          {f.kategori && (
+          {f.kategori && !tokoSendiri && (
             <label className="h-12 flex items-center gap-3">
               <span className="shrink-0 w-24 text-sm text-gray-500">Akun</span>
               <span className="relative flex-1 min-w-0 flex items-center justify-end gap-3">
@@ -209,7 +214,7 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
           ))}
           <label className="h-12 flex items-center gap-3">
             <span className="shrink-0 w-24 text-sm text-gray-500">Tanggal</span>
-            <input type="date" aria-label="Tanggal" value={f.tanggal} min={`${BULAN_AWAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })}
+            <input type="date" aria-label="Tanggal" value={f.tanggal} min={`${tokoSendiri ? MULAI_OPERASIONAL : BULAN_AWAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })}
               className="ml-auto min-w-0 bg-transparent outline-none text-sm! text-gray-900" />
           </label>
           <label className="h-12 flex items-center gap-3">
@@ -234,7 +239,8 @@ function LembarBiaya({ awal, daftarToko, daftarKategori, onTutup, onTersimpan })
   )
 }
 
-export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko, toko, setToko, bulan, setBulan, onKelolaKategori }) {
+export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko, toko, setToko, bulan, setBulan, onKelolaKategori, tokoSendiri }) {
+  const bulanAwal = tokoSendiri ? MULAI_OPERASIONAL : BULAN_AWAL
   const [grup, setGrup] = useState(SEMUA)
   const [terbuka, setTerbuka] = useState(() => new Set())
   const [pilihBulan, setPilihBulan] = useState(false)
@@ -257,14 +263,15 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
     b.kodeToko !== 'PUSAT' && (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
   const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
   const akun = useMemo(() => ringkasAkun(biaya), [biaya])
-  const perGrup = [...akun.beban, ...akun.bukan]
-  const perluCek = biaya.filter((b) => b.perluCek)
+  const perGrup = tokoSendiri ? [] : [...akun.beban, ...akun.bukan]
+  const perluCek = tokoSendiri ? [] : biaya.filter((b) => b.perluCek)
   // Akun yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
   const grupAktif = perGrup.some(([g]) => g === grup) || (grup === PERLU_CEK && perluCek.length) ? grup : SEMUA
   const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(b).some(([a]) => a === grupAktif))
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
+  const ket = (b) => (tokoSendiri ? b.keterangan : [toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', b.keterangan].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 
@@ -286,11 +293,17 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const panah = 'w-10 h-10 grid place-items-center rounded-full text-gray-500 active:bg-gray-100 disabled:opacity-25'
 
   const tahunList = []
-  for (let y = Number(bulanIni.slice(0, 4)); y >= Number(BULAN_AWAL.slice(0, 4)); y--) tahunList.push(y)
+  for (let y = Number(bulanIni.slice(0, 4)); y >= Number(bulanAwal.slice(0, 4)); y--) tahunList.push(y)
 
   return (
-    <div className="md:hidden px-3 py-3">
-      {slotSubjudul && createPortal(
+    <div className={tokoSendiri ? 'px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto' : 'md:hidden px-3 py-3'}>
+      {tokoSendiri && (
+        <div className="hidden md:flex items-center mb-5">
+          <h1 className="flex-1 text-2xl font-bold text-gray-900">Operasional</h1>
+          <button type="button" onClick={() => window.dispatchEvent(new Event('erp:operasional-baru'))} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Biaya Baru</button>
+        </div>
+      )}
+      {!tokoSendiri && slotSubjudul && createPortal(
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={toko} onChange={(e) => { setToko(e.target.value); setGrup(SEMUA); tutupSemua() }} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
@@ -310,15 +323,15 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
             <Ikon d="M5 8l5 5 5-5" className="w-3.5 h-3.5 text-gray-400" />
           </button>
           <div className="flex items-center">
-            <button type="button" aria-label="Bulan sebelumnya" disabled={bulan <= BULAN_AWAL} onClick={() => gantiBulan(geserBulan(bulan, -1))} className={panah}><Ikon d="M12.5 5l-5 5 5 5" className="w-4 h-4" /></button>
+            <button type="button" aria-label="Bulan sebelumnya" disabled={bulan <= bulanAwal} onClick={() => gantiBulan(geserBulan(bulan, -1))} className={panah}><Ikon d="M12.5 5l-5 5 5 5" className="w-4 h-4" /></button>
             <button type="button" aria-label="Bulan berikutnya" disabled={bulan >= bulanIni} onClick={() => gantiBulan(geserBulan(bulan, 1))} className={panah}><Ikon d="M7.5 5l5 5-5 5" className="w-4 h-4" /></button>
           </div>
         </div>
         {barisRingkas(SEMUA, 'Total Pengeluaran', total)}
-        {akun.bukan.length > 0 && akun.beban.length > 0 && judulRingkas('Beban', akun.totalBeban)}
-        {akun.beban.map(([g, n]) => barisRingkas(g, g, n))}
-        {akun.bukan.length > 0 && judulRingkas('Bukan beban', akun.totalBukan)}
-        {akun.bukan.map(([g, n]) => barisRingkas(g, g, n))}
+        {!tokoSendiri && akun.bukan.length > 0 && akun.beban.length > 0 && judulRingkas('Beban', akun.totalBeban)}
+        {!tokoSendiri && akun.beban.map(([g, n]) => barisRingkas(g, g, n))}
+        {!tokoSendiri && akun.bukan.length > 0 && judulRingkas('Bukan beban', akun.totalBukan)}
+        {!tokoSendiri && akun.bukan.map(([g, n]) => barisRingkas(g, g, n))}
       </div>
       {perluCek.length > 0 && (
         <button type="button" aria-pressed={grupAktif === PERLU_CEK} onClick={() => { setGrup(grupAktif === PERLU_CEK ? SEMUA : PERLU_CEK); tutupSemua() }}
@@ -328,7 +341,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
       )}
 
       {daftarBiaya && isi.length === 0 ? (
-        <p className="py-10 text-sm text-gray-400 text-center">Belum ada biaya di {labelBulan(bulan)}.<br />Ketuk + di kanan atas untuk mencatat.</p>
+        <p className="py-10 text-sm text-gray-400 text-center">Belum ada biaya di {labelBulan(bulan)}.<br />Ketuk {tokoSendiri ? <><span className="md:hidden">+ di kanan atas</span><span className="hidden md:inline">+ Biaya Baru</span></> : '+ di kanan atas'} untuk mencatat.</p>
       ) : isi.length > 0 && (
         <>
           <div className="mt-4 mb-1.5 px-1 flex items-center justify-between gap-3">
@@ -355,9 +368,9 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
                               <span className="block text-[13px] text-gray-600 truncate">{b.kategori}</span>
-                              {(b.keterangan || toko === 'Semua' || labelBayar(b)) && (
+                              {ket(b) && (
                                 <span className="block text-xs text-gray-400 truncate">
-                                  {[toko === 'Semua' && b.kodeToko, labelBayar(b), b.keterangan].filter(Boolean).join(' · ')}
+                                  {ket(b)}
                                 </span>
                               )}
                             </span>
@@ -374,7 +387,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
         </>
       )}
 
-      <button type="button" onClick={onKelolaKategori} className="block mx-auto mt-4 px-3 py-2 text-xs text-gray-400 active:text-gray-600">Kelola kategori</button>
+      {!tokoSendiri && <button type="button" onClick={onKelolaKategori} className="block mx-auto mt-4 px-3 py-2 text-xs text-gray-400 active:text-gray-600">Kelola kategori</button>}
 
       {pilihBulan && (
         <Lembar judul="Pilih bulan" onTutup={() => setPilihBulan(false)}>
@@ -387,7 +400,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                     const b = `${y}-${String(i + 1).padStart(2, '0')}`
                     const aktif = b === bulan
                     return (
-                      <button key={b} type="button" disabled={b > bulanIni} aria-pressed={aktif} aria-label={labelBulan(b)} onClick={() => gantiBulan(b)}
+                      <button key={b} type="button" disabled={b > bulanIni || b < bulanAwal} aria-pressed={aktif} aria-label={labelBulan(b)} onClick={() => gantiBulan(b)}
                         className={`h-10 rounded-xl text-sm ${aktif ? 'bg-blue-600 text-white font-medium' : 'text-gray-700 active:bg-gray-100 disabled:text-gray-300'}`}>{nm}</button>
                     )
                   })}
@@ -398,7 +411,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
         </Lembar>
       )}
       {lembar && (
-        <LembarBiaya awal={lembar} daftarToko={daftarToko} daftarKategori={daftarKategori} onTutup={() => setLembar(null)}
+        <LembarBiaya awal={lembar} tokoSendiri={tokoSendiri} daftarToko={daftarToko} daftarKategori={daftarKategori} onTutup={() => setLembar(null)}
           onTersimpan={(d) => {
             // Tampilkan catatan yang baru disimpan: pindah ke bulan / toko-nya, buka tanggalnya.
             setLembar(null); setBulan(d.tanggal.slice(0, 7)); setGrup(SEMUA)

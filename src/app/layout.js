@@ -252,7 +252,7 @@ function JudulTokoHp({ user, onLogout }) {
 const NAV_TOKO = [
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
   { href: '/stok', label: 'Stok', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
-  { href: '/operasional', label: 'Operasional', ikon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' }, // hanya owner (tidak ada di MENU_TOKO)
+  { href: '/operasional', label: 'Operasional', ikon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' },
   { href: '/kas', label: 'Kas Opname', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
   { href: '/setoran', label: 'Setoran & Modal', labelBar: 'Setoran', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
 ]
@@ -354,6 +354,7 @@ const LEBAR_LAYOUT_HP = 360
 const MENU_TOKO = [
   { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
   { label: 'Stok', href: '/stok' },
+  { label: 'Operasional', href: '/operasional' }, // hanya biaya dari kas Operasional dan Stok
   { label: 'Kas Opname', href: '/kas' },
   { label: 'Setoran & Modal', href: '/setoran' },
 ]

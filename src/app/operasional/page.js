@@ -3,6 +3,8 @@
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import OperasionalHp from './OperasionalHp'
+import OperasionalToko from './OperasionalToko'
+import { useAuth } from '@/lib/auth'
 import { adaPemakaian } from '@/lib/stok'
 import { DIBAYAR, dibayarBawaan, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { akunBawaan, akunBiaya, bukanBeban, ringkasAkun } from '@/lib/akunOperasional'
@@ -147,6 +149,12 @@ const frekuensiColor = {
 }
 
 export default function Operasional() {
+  const { user } = useAuth()
+  if (!user) return null
+  return user.role === 'toko' ? <OperasionalToko toko={user.kodeToko} /> : <OperasionalOwner />
+}
+
+function OperasionalOwner() {
   const [daftarBiaya, setDaftarBiaya] = useState([])
   const [daftarKategori, setDaftarKategori] = useState([])
   const [daftarToko, setDaftarToko] = useState([])
