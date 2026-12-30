@@ -8,7 +8,8 @@
 // kredit: { 'SPayLater Qori': { limit, terpakai, sisaLimit, jatuhTempo } },
 // totalTerpakai — utang kartu kredit / paylater, TIDAK dihitung di total uang.
 // Uang titip tidak disimpan di sini: diambil dari halaman Uang Titip, sebesar
-// titipan yang dipegang pada jam kas itu dicatat (lib/titipan.js).
+// titipan yang dipegang pada jam kas itu dicatat (lib/titipan.js), ditambah uang
+// toko yang dihitung otomatis (lib/uangToko.js; tokoRekap & tokoSaldo ikut disimpan).
 // Terpakai yang dikosongkan disimpan 0 (tidak digunakan), KECUALI catatan sebelumnya
 // masih punya hutang di situ: dianggap belum diisi, supaya tidak terbaca lunas.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
@@ -16,12 +17,13 @@
 // Selisih dihitung dari Sumber Uang & Konsumsi, tidak disimpan (lib/kasPribadi.js).
 // Mengubah catatan: isinya dimuat ke formulir yang
 // sama; tanggal & dicatatPada tetap, ditambah diubahPada.
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { tanggalWIB } from '@/lib/tanggal'
 import { hitungLiquid, hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
 import { dengarTitipan, titipanPada } from '@/lib/titipan'
+import { NAMA_TOKO, useUangToko } from '@/lib/uangToko'
 import { DAFTAR_HUTANG, Lembar, angka, formatRp, useKhususOwner } from '../_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../_ui/kas'
 
@@ -56,7 +58,7 @@ function EmpatJumlah({ r }) {
             : <span className={`block text-[13px] tabular-nums ${!n ? 'text-gray-300' : label === 'Hutang' ? 'text-red-600' : 'text-gray-900'}`}>{n.toLocaleString('id-ID')}</span>}
         </span>
       ))}
-      {l.titipan > 0 && <span className="col-span-4 text-xs text-amber-700">Termasuk uang titip {l.titipan.toLocaleString('id-ID')}</span>}
+      {l.dipegang > 0 && <span className="col-span-4 text-xs text-amber-700">Termasuk uang titip {l.dipegang.toLocaleString('id-ID')}</span>}
     </span>
   )
 }
@@ -125,7 +127,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
     }),
   }[tab] || []
   const hitungan = h ? [
-    ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
+    ['Uang sebelumnya', teks(h.sebelum)], ['Sumber Uang & gaji', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
     h.bayarHutang && ['Bayar hutang', `− ${teks(h.bayarHutang)}`], h.ubahTitipan && [h.ubahTitipan > 0 ? 'Titipan masuk' : 'Titipan diambil', `${h.ubahTitipan > 0 ? '+' : '−'} ${teks(Math.abs(h.ubahTitipan))}`], ['Uang seharusnya', teks(h.seharusnya), true], ['Uang tercatat', teks(h.tercatat), true],
     h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
   ].filter(Boolean) : []
@@ -139,10 +141,10 @@ function LembarRincian({ r, h, onTutup, bawah }) {
             isi={[['Cash', teks(liquid.cash)], ['Rekening', rekeningKosong(r) ? <span className="text-red-600">belum diisi</span> : teks(liquid.rekening)], ['Deposito', teks(jumlah.deposito)]]} />
           <BarisBuka label="Total hutang" ket={hutangKosong(r).length > 0 ? <span className="text-red-600">Ada yang belum diisi</span> : undefined} nilai={teks(liquid.hutang)} warna={liquid.hutang ? 'text-red-600' : undefined} buka={buka.hutang} onKetuk={() => ketuk('hutang')}
             isi={[...KREDIT.filter((n) => r.kredit?.[n]?.terpakai).map((n) => [n, teks(r.kredit[n].terpakai)]), ...hutangKosong(r).map((n) => [n, <span key={n} className="text-red-600">belum diisi</span>])]} />
-          <BarisBuka label="Uang titip" nilai={teks(liquid.titipan)} warna={liquid.titipan ? 'text-amber-700' : undefined} buka={buka.titipan} onKetuk={() => ketuk('titipan')}
-            isi={(r.titipan || []).map((x) => [x.nama, teks(x.nominal)])} />
-          <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.aman + jumlah.deposito)} />
-          <BarisBuka label="Uang liquid" ket={`Cash + rekening − hutang${liquid.titipan ? ' − titipan' : ''}`} nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
+          <BarisBuka label="Uang titip" nilai={teksMinus(liquid.titipan)} warna={liquid.titipan ? 'text-amber-700' : undefined} buka={buka.titipan} onKetuk={() => ketuk('titipan')}
+            isi={(r.titipan || []).map((x) => [x.nominal < 0 ? `${x.nama} memakai uang Anda` : x.nama, teksMinus(x.nominal)])} />
+          <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.liquid + jumlah.deposito - liquid.hutang - liquid.titipan)} />
+          <BarisBuka label="Uang liquid" ket={`Cash + rekening − hutang${liquid.dipegang ? ' − titipan' : ''}`} nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
           <BarisBuka label="Selisih" ket={h === null ? 'Ada mulai catatan berikutnya' : undefined} ringan warna={h ? warnaSelisih(h.selisih) : 'text-gray-400'} buka={buka.selisih} onKetuk={() => ketuk('selisih')}
             nilai={h ? (h.selisih === 0 ? 'Cocok' : teksSelisih(h.selisih)) : h === null ? '–' : '…'} isi={h ? hitungan : []} />
         </div>
@@ -162,10 +164,15 @@ export default function KasTerkiniPage() {
   const [kredit, setKredit] = useState({}) // { nama: { limit, terpakai, jatuhTempo } } — hanya yang diketik
   const [depoDiubah, setDepoDiubah] = useState(null) // null = belum disentuh, ikut catatan terakhir
   const [daftarToko, setDaftarToko] = useState([])
+  const [gagal, setGagal] = useState(false)
   const [tersimpan, setRiwayat] = useState(null)
   const [orangTitip, setOrangTitip] = useState(null)
-  const riwayat = useMemo(() => tersimpan && tersimpan.map((r) => ({ ...r, titipan: titipanPada(orangTitip || [], r.dicatatPada) })), [tersimpan, orangTitip])
-  const [gagal, setGagal] = useState(false)
+  const tandaiGagal = useCallback(() => setGagal(true), [])
+  const toko = useUangToko(owner, tandaiGagal)
+  const riwayat = useMemo(() => tersimpan && tersimpan.map((r) => {
+    const uangToko = toko?.pada(r) || 0
+    return { ...r, titipan: [...(uangToko ? [{ nama: NAMA_TOKO, nominal: uangToko }] : []), ...titipanPada(orangTitip || [], r.dicatatPada)] }
+  }), [tersimpan, orangTitip, toko])
   const [sibuk, setSibuk] = useState(false)
   const [lihat, setLihat] = useState(null)
   const [bagian, setBagian] = useState('tunai') // tab yang sedang dibuka
@@ -202,8 +209,8 @@ export default function KasTerkiniPage() {
       (s) => setMutasi((x) => ({ ...x, [k]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
     return () => unsub.forEach((u) => u())
   }, [owner, sejak])
-  const selisih = useMemo(() => (riwayat && orangTitip && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
-    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, mutasi.pribadiSumberUang) : null), [riwayat, orangTitip, mutasi])
+  const selisih = useMemo(() => (riwayat && orangTitip && toko && mutasi.pribadiKonsumsi && mutasi.pribadiSumberUang
+    ? hitungSelisih(riwayat, mutasi.pribadiKonsumsi, [...mutasi.pribadiSumberUang, ...toko.gajiOwner]) : null), [riwayat, orangTitip, toko, mutasi])
   if (!owner) return null
 
   const totalTunai = hitung(isi)
@@ -247,7 +254,7 @@ export default function KasTerkiniPage() {
       const pakaiDeposito = Object.keys(dataDeposito).length > 0 || (ubah ? !!ubah.deposito : !!depoTerakhir)
       const data = { ...(pakaiDeposito ? { deposito: dataDeposito, totalDeposito } : {}), pecahan, rekening, totalTunai, totalRekening, total, kredit: dataKredit, totalTerpakai }
       if (ubah) await updateDoc(doc(db, 'pribadiKasTerkini', ubah.id), { ...data, diubahPada: new Date().toISOString() })
-      else await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), ...data })
+      else await addDoc(collection(db, 'pribadiKasTerkini'), { tanggal: tanggalWIB(), dicatatPada: new Date().toISOString(), ...data, ...(toko ? { tokoRekap: toko.tokoRekap, tokoSaldo: toko.saldo } : {}) })
       kosongkan()
     } catch (e) {
       alert('Gagal menyimpan: ' + e.message)

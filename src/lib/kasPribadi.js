@@ -44,7 +44,10 @@ export const hitungLiquid = (r) => {
   const rekening = r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + angka(n), 0)
   const hutang = angka(r.totalTerpakai)
   const titipan = jumlahTitipan(r)
-  return { cash, rekening, liquid: cash + rekening, hutang, titipan, aman: cash + rekening - hutang - titipan }
+  // Titipan minus (toko memakai uang owner) = piutang: menambah kekayaan, tapi
+  // uangnya tidak di tangan, jadi tidak menambah uang liquid.
+  const dipegang = (r.titipan || []).reduce((s, x) => s + Math.max(0, angka(x.nominal)), 0)
+  return { cash, rekening, liquid: cash + rekening, hutang, titipan, dipegang, aman: cash + rekening - hutang - dipegang }
 }
 
 // -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, ubahTitipan, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }
