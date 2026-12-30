@@ -39,7 +39,7 @@ export function KepalaKas({ daftar, aktif, onPilih, jumlah, warna = 'text-gray-9
             className={`${daftar.length < 3 ? 'flex-1 ' : ''}-mb-px px-1 pb-2 border-b-2 text-[13px] ${aktif === k ? 'border-blue-600 font-semibold text-blue-600' : 'border-transparent text-gray-500'}`}>{label}</button>
         ))}
       </div>
-      <p data-jumlah className={`mt-3 text-[22px] leading-7 font-semibold tabular-nums ${warna}`}>{jumlah}</p>
+      {jumlah !== undefined && <p data-jumlah className={`mt-3 text-[22px] leading-7 font-semibold tabular-nums ${warna}`}>{jumlah}</p>}
     </div>
   )
 }

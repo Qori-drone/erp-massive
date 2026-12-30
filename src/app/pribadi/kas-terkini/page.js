@@ -66,16 +66,41 @@ function NilaiSelisih({ h }) {
   )
 }
 
-const BarisHitung = ({ label, nilai, tebal }) => (
-  <p className={`py-1 flex justify-between gap-3 ${tebal ? 'font-medium text-gray-900' : ''}`}><span className="min-w-0">{label}</span><span className="shrink-0 tabular-nums">{nilai}</span></p>
-)
+// Baris Ringkasan. Punya isi = bisa dibuka-tutup; rinciannya menjorok di bawahnya.
+function BarisBuka({ label, ket, nilai, warna = 'text-gray-900', ringan, isi = [], buka, onKetuk }) {
+  const bisa = isi.length > 0
+  // Rincian yang baru dibuka digeser masuk layar (baris paling bawah tertutup tombol).
+  const tekan = (e) => {
+    const kotak = e.currentTarget.parentElement
+    onKetuk()
+    if (!buka) setTimeout(() => kotak.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50)
+  }
+  return (
+    <div>
+      <button type="button" disabled={!bisa} aria-expanded={bisa ? !!buka : undefined} onClick={tekan} className="w-full py-2 flex items-center gap-3 text-left">
+        <span className="flex-1 min-w-0">
+          <span className={ringan ? 'text-gray-500' : 'font-medium text-gray-900'}>{label}</span>
+          {bisa && <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={`ml-1.5 inline-block w-3.5 h-3.5 text-gray-400 transition-transform ${buka ? 'rotate-90' : ''}`}><path d="M7.5 5l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          {ket && <span className="block text-xs text-gray-400">{ket}</span>}
+        </span>
+        <span className={`shrink-0 tabular-nums ${ringan ? 'font-medium' : 'text-[15px] font-semibold'} ${warna}`}>{nilai}</span>
+      </button>
+      {bisa && buka && (
+        <div className="pb-2 pl-4">
+          {isi.map(([n, v]) => <p key={n} className="py-1 flex justify-between gap-3 text-gray-500"><span className="min-w-0 truncate">{n}</span><span className="shrink-0 tabular-nums">{v}</span></p>)}
+        </div>
+      )}
+    </div>
+  )
+}
 
 // Rincian satu catatan tersimpan. Semua tab satu gaya: jumlah besar, lalu petak
 // abu berisi label kecil di atas & nilai di bawahnya.
 const TAB_RINCIAN = [['ringkasan', 'Ringkasan'], ['tunai', 'Cash'], ['rekening', 'Rekening'], ['deposito', 'Deposito'], ['hutang', 'Hutang']]
 function LembarRincian({ r, h, onTutup, bawah }) {
   const [tab, setTab] = useState('ringkasan')
-  const [bukaSelisih, setBukaSelisih] = useState(false)
+  const [buka, setBuka] = useState({ uang: true, hutang: true, selisih: false })
+  const ketuk = (k) => setBuka((x) => ({ ...x, [k]: !x[k] }))
   const teks = (n) => n.toLocaleString('id-ID')
   const rekening = REKENING.filter((n) => r.rekening?.[n] !== undefined).map((n) => [n, teks(r.rekening[n])])
   const liquid = hitungLiquid(r)
@@ -99,29 +124,19 @@ function LembarRincian({ r, h, onTutup, bawah }) {
     h.hutangLebih && ['Hutang yang belum dicatat', `− ${teks(h.hutangLebih)}`],
   ].filter(Boolean) : []
   return (
-    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[28.5rem]" bawah={bawah}
+    <Lembar judul={labelWaktu(r.dicatatPada)} onTutup={onTutup} tinggi="h-[32.25rem]" bawah={bawah}
       atas={<KepalaKas daftar={TAB_RINCIAN} aktif={tab} onPilih={setTab}
-        warna={(tab === 'ringkasan' && liquid.aman < 0) || (tab === 'hutang' && jumlah.hutang) ? 'text-red-600' : 'text-gray-900'}
-        jumlah={tab === 'ringkasan' ? <>{liquid.aman < 0 ? '−' : ''}{formatRp(Math.abs(liquid.aman))} <span className="text-[13px] font-normal text-gray-400">aman dipakai</span></> : formatRp(jumlah[tab])} />}>
+        warna={tab === 'hutang' && jumlah.hutang ? 'text-red-600' : 'text-gray-900'} jumlah={tab === 'ringkasan' ? undefined : formatRp(jumlah[tab])} />}>
       {tab === 'ringkasan' ? (
-        <div className="flex flex-col gap-2 text-sm text-gray-500">
-          <div className="px-3 py-2 rounded-xl bg-gray-50">
-            <BarisHitung label="Cash" nilai={teks(liquid.cash)} tebal />
-            <BarisHitung label="Rekening" nilai={teks(liquid.rekening)} tebal />
-            <BarisHitung label="Hutang" nilai={liquid.hutang ? `− ${teks(liquid.hutang)}` : '0'} />
-            {!!jumlah.deposito && <p className="py-1 text-xs text-gray-400">Deposito {teks(jumlah.deposito)} tidak dihitung.</p>}
-            {hutangKosong(r).length > 0 && <p className="py-1 text-xs text-red-600">Hutang belum diisi: {hutangKosong(r).join(', ')}. Belum dikurangkan.</p>}
-          </div>
-          <div className="px-3 py-1 rounded-xl bg-gray-50">
-            <button type="button" disabled={!h} aria-expanded={bukaSelisih} onClick={() => setBukaSelisih(!bukaSelisih)} className="w-full py-2 flex items-center justify-between gap-3 text-left">
-              <span className="min-w-0">
-                <span className="block">Selisih</span>
-                <span className="block text-xs text-gray-400">{h === null ? 'Ada mulai catatan berikutnya' : 'Dibanding seharusnya'}</span>
-              </span>
-              <span className={`shrink-0 font-medium tabular-nums ${h ? warnaSelisih(h.selisih) : 'text-gray-400'}`}>{h ? (h.selisih === 0 ? 'Cocok' : teksSelisih(h.selisih)) : h === null ? '–' : '…'}{h && <span aria-hidden="true" className={`ml-2 inline-block text-gray-300 transition-transform ${bukaSelisih ? 'rotate-90' : ''}`}>›</span>}</span>
-            </button>
-            {bukaSelisih && h && <div className="pt-1 pb-1 border-t border-gray-200/70">{hitungan.map(([label, nilai, tebal]) => <BarisHitung key={label} label={label} nilai={nilai} tebal={tebal} />)}</div>}
-          </div>
+        <div className="text-sm divide-y divide-gray-100">
+          <BarisBuka label="Total uang" nilai={teks(liquid.liquid + jumlah.deposito)} buka={buka.uang} onKetuk={() => ketuk('uang')}
+            isi={[['Cash', teks(liquid.cash)], ['Rekening', teks(liquid.rekening)], ['Deposito', teks(jumlah.deposito)]]} />
+          <BarisBuka label="Total hutang" nilai={teks(liquid.hutang)} warna={liquid.hutang ? 'text-red-600' : undefined} buka={buka.hutang} onKetuk={() => ketuk('hutang')}
+            isi={[...KREDIT.filter((n) => r.kredit?.[n]?.terpakai).map((n) => [n, teks(r.kredit[n].terpakai)]), ...hutangKosong(r).map((n) => [n, <span key={n} className="text-red-600">belum diisi</span>])]} />
+          <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.aman + jumlah.deposito)} />
+          <BarisBuka label="Uang liquid" ket="Cash + rekening − hutang" nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
+          <BarisBuka label="Selisih" ket={h === null ? 'Ada mulai catatan berikutnya' : undefined} ringan warna={h ? warnaSelisih(h.selisih) : 'text-gray-400'} buka={buka.selisih} onKetuk={() => ketuk('selisih')}
+            nilai={h ? (h.selisih === 0 ? 'Cocok' : teksSelisih(h.selisih)) : h === null ? '–' : '…'} isi={h ? hitungan : []} />
         </div>
       ) : isi.length === 0 ? <p className="py-8 text-center text-sm text-gray-400">Tidak ada isinya.</p> : (
         <ul className={`grid gap-2 ${tab === 'tunai' ? 'grid-cols-3' : tab === 'hutang' ? 'grid-cols-1' : 'grid-cols-2'}`}>
@@ -263,7 +278,7 @@ export default function KasTerkiniPage() {
                       <NilaiSelisih h={selisih?.[r.id]} />
                     </span>
                     <span className="mt-2 flex items-baseline justify-between gap-3">
-                      <span className="text-xs text-gray-500">Aman dipakai{hutangKosong(r).length > 0 && <span className="text-red-600"> · hutang belum lengkap</span>}</span>
+                      <span className="text-xs text-gray-500">Uang liquid{hutangKosong(r).length > 0 && <span className="text-red-600"> · hutang belum lengkap</span>}</span>
                       <span data-aman className={`text-base font-semibold tabular-nums ${hitungLiquid(r).aman < 0 ? 'text-red-600' : 'text-gray-900'}`}>{teksMinus(hitungLiquid(r).aman)}</span>
                     </span>
                     <EmpatJumlah r={r} />
