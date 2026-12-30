@@ -84,10 +84,10 @@ export function JudulGeser({ label, sebelum, sesudah, namaGeser }) {
     </div>
   )
 }
-export const JudulBulan = ({ bulan, onGanti }) => (
+export const JudulBulan = ({ bulan, onGanti, maks = bulanWIB() }) => (
   <JudulGeser label={labelBulan(bulan)} namaGeser="Bulan"
     sebelum={bulan > BULAN_AWAL && (() => onGanti(geserBulan(bulan, -1)))}
-    sesudah={bulan < bulanWIB() && (() => onGanti(geserBulan(bulan, 1)))} />
+    sesudah={bulan < maks && (() => onGanti(geserBulan(bulan, 1)))} />
 )
 
 export const rupiah = (n) => (n < 0 ? `- ${formatRp(-n)}` : formatRp(n))

@@ -15,12 +15,14 @@
 //
 // Fungsi murni (tanpa Firestore) supaya bisa diuji.
 
+// rencana: boleh diisi sebelum harinya (libur & ijin sudah pasti dari awal;
+// kehadiran baru terbukti di harinya).
 export const STATUS_PRESENSI = [
   { kunci: 'pagi', label: 'Shift Pagi', poin: 1, makan: 1, warna: 'bg-green-100 text-green-700' },
   { kunci: 'siang', label: 'Shift Siang', poin: 1, makan: 1, warna: 'bg-teal-100 text-teal-700' },
-  { kunci: 'bonus', label: 'Bonus', poin: 1, makan: 0, warna: 'bg-purple-100 text-purple-700' },
+  { kunci: 'bonus', label: 'Bonus', poin: 1, makan: 0, rencana: true, warna: 'bg-purple-100 text-purple-700' },
   { kunci: 'bonusMasuk', label: 'Bonus + Masuk', poin: 2, makan: 1, warna: 'bg-blue-100 text-blue-700' },
-  { kunci: 'ijin', label: 'Ijin', poin: 0, makan: 0, warna: 'bg-amber-100 text-amber-700' },
+  { kunci: 'ijin', label: 'Ijin', poin: 0, makan: 0, rencana: true, warna: 'bg-amber-100 text-amber-700' },
   { kunci: 'sakit', label: 'Sakit', poin: 0, makan: 0, warna: 'bg-red-100 text-red-600' },
   { kunci: 'tanpaBonus', label: 'Tidak Dapat Bonus', poin: 0, makan: 0, warna: 'bg-gray-200 text-gray-600' },
 ]
