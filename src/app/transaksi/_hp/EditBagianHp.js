@@ -15,6 +15,7 @@ import {
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
 import { hapusTransaksi } from '@/lib/hapusTransaksi'
+import { saranStok } from '@/lib/saranStok'
 import { hargaStok, kueriStokAda, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
 import { jamSampai, jatahServer, kueriServer } from '@/lib/server'
 import { useAuth } from '@/lib/auth'
@@ -454,6 +455,11 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
   const bisaDipilih = (daftarStok || [])
     .filter((b) => !b.sewaSampai && sisaStok(b, idPekerjaan) - (f.cacat.find((c) => c.id === b.id)?.qty || 0) > 0 && !f.stok.some((x) => x.id === b.id))
     .sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
+  // Saran sesuai unit + sub kategori; hilang begitu barang yang cocok sudah dipilih.
+  const cariSaran = (daftar) => saranStok({ merk: trx.merk, subKategori: f.subKategori, rincian: f.rincian, daftar })
+  const { saran, cari } = cariSaran(bisaDipilih)
+  const sudahCocok = f.stok.length > 0 && cariSaran((daftarStok || []).filter((b) => f.stok.some((x) => x.id === b.id))).saran.length > 0
+  const pakaiBarang = (id) => setF((x) => (x.stok.some((s) => s.id === id) ? x : { ...x, stok: [...x.stok, { id, qty: 1 }] }))
   const ubahStok = (id, qty) => setF((x) => ({ ...x, stok: qty > 0 ? x.stok.map((s) => (s.id === id ? { ...s, qty } : s)) : x.stok.filter((s) => s.id !== id) }))
   // Satu barang cacat: keluar dari pekerjaan, masuk daftar retur saat disimpan.
   const jadiCacat = (id) => setF((x) => {
@@ -549,12 +555,25 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
               <button type="button" onClick={() => setF((x) => ({ ...x, cacat: x.cacat.filter((y) => y.id !== c.id) }))} className="shrink-0 h-8 px-1.5 text-gray-600">Urungkan</button>
             </p>
           ))}
+          {daftarStok !== null && !sudahCocok && saran.slice(0, 3).map((b) => (
+            <button key={b.id} type="button" data-saran={b.id} aria-label={`Pakai ${namaStok(b)}`} onClick={() => pakaiBarang(b.id)}
+              className="mb-1.5 w-full px-3 py-1.5 border border-blue-200 bg-blue-50 rounded-lg flex items-center gap-2 text-left active:bg-blue-100">
+              <span className="flex-1 min-w-0">
+                <span className="line-clamp-2 break-words text-[14px] leading-snug text-gray-900">{namaStok(b)}</span>
+                <span className="block text-[12px] text-gray-500 tabular-nums">sisa {sisaStok(b, idPekerjaan)} · {formatRp(hargaStok(b))}</span>
+              </span>
+              <span className="shrink-0 text-[13px] font-semibold text-blue-600">Pakai</span>
+            </button>
+          ))}
+          {daftarStok !== null && bisaDipilih.length > 0 && !sudahCocok && cari && saran.length === 0 && (
+            <p data-saran-kosong className="mb-1.5 text-[12px] text-amber-700">{cari} belum ada di stok.</p>
+          )}
           {daftarStok === null ? <p className="py-2 text-[13px] text-gray-400">Memuat stok…</p> : bisaDipilih.length > 0 ? (
-            <select aria-label="Pilih barang stok" value="" onChange={(e) => { const id = e.target.value; if (id) setF((x) => ({ ...x, stok: [...x.stok, { id, qty: 1 }] })) }} className={kelasInput}>
+            <select aria-label="Pilih barang stok" value="" onChange={(e) => { if (e.target.value) pakaiBarang(e.target.value) }} className={kelasInput}>
               <option value="">{f.stok.length ? '+ Tambah barang' : 'Pilih dari stok'}</option>
               {bisaDipilih.map((b) => <option key={b.id} value={b.id}>{namaStok(b)} · sisa {sisaStok(b, idPekerjaan)} · {formatRp(hargaStok(b))}</option>)}
             </select>
-          ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : 'Stok kosong. Catat dulu belanjanya di Operasional, kategori Stok Sparepart.'}</p>}
+          ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : `${cari ? `${cari} belum ada di stok` : 'Stok kosong'}. Catat dulu belanjanya di Operasional, kategori Stok Sparepart.`}</p>}
         </Isian>
         {pakaiServer && (
           <Isian label="Sewa server" div atas>
