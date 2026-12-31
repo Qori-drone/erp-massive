@@ -38,34 +38,63 @@ export const kategoriToko = (k) => k.grup !== 'Keuangan' && k.frekuensi !== 'Rut
 // setahun yang dibagi per bulan): masuk profit, tapi tidak mengurangi kas mana pun.
 const idRekap = (b) => (!b?.nonTunai && b?.tanggal?.slice(0, 7) >= MULAI_OPERASIONAL && b.kodeToko ? `${b.kodeToko}_${b.tanggal.slice(0, 7)}` : '')
 
-// lama = catatan sebelum diubah (null = baru). data = field yang ditulis (null = hapus).
-// ikut = { ref, ubah(isi, idCatatan) } dokumen lain yang berubah bersamaan (lib/retur.js).
-export async function simpanBiaya(lama, data, ikut) {
-  const ref = lama ? doc(db, 'biayaOperasional', lama.id) : doc(collection(db, 'biayaOperasional'))
-  const baru = data && { ...lama, ...data }
+// Selain cash & tfPusat, belanja stok bisa dibayar (minus = uangnya kembali lewat):
+//   saldo + saldoToko — uang pusat yang dititipkan di toko sparepart (refund "nyaldo").
+//   tukar             — nilai barang retur yang ditukar; tidak ada uang bergerak.
+// Keduanya tidak mengurangi cash maupun uang pusat yang dipegang owner. Saldo per
+// toko sparepart: satu dokumen `saldoSparepart/{kodeToko}` { catatan: { [idBiaya]:
+// { toko, nominal (+ masuk / - dipakai), tanggal, ket } } }.
+export const saldoPerToko = (d) => Object.values(d?.catatan || {}).reduce((m, x) => ({ ...m, [x.toko]: (m[x.toko] || 0) + angka(x.nominal) }), {})
+
+// Beberapa catatan sekaligus dalam satu transaksi. daftar: [{ lama, data }] —
+// lama = catatan sebelum diubah (null = baru), data = field yang ditulis (null = hapus).
+// ikut = { ref, ubah(isi, idCatatan, semuaId) } dokumen lain yang berubah bersamaan (lib/retur.js).
+export async function simpanBanyakBiaya(daftar, ikut) {
+  const isian = daftar.map(({ lama, data }) => ({
+    lama, data, ref: lama ? doc(db, 'biayaOperasional', lama.id) : doc(collection(db, 'biayaOperasional')), baru: data && { ...lama, ...data },
+  }))
   await runTransaction(db, async (tx) => {
-    const isi = {}
-    const stok = baru && (baru.akun === AKUN_STOK || lama?.akun === AKUN_STOK)
-    const terkini = stok && lama ? (await tx.get(ref)).data() : null
-    const isiIkut = ikut && ikut.ubah((await tx.get(ikut.ref)).data(), ref.id)
-    const tulis = stok ? { ...data, stokAda: baru.akun === AKUN_STOK && hitungStokAda({ ...terkini, ...data }) } : data
-    for (const id of new Set([idRekap(lama), idRekap(baru)])) {
-      if (!id) continue
-      const snap = await tx.get(doc(db, 'rekapOperasional', id))
-      isi[id] = snap.exists() ? snap.data() : {}
-    }
-    if (idRekap(lama)) delete isi[idRekap(lama)][ref.id]
-    if (idRekap(baru)) {
-      const cash = bagianCash(baru)
-      isi[idRekap(baru)] = {
-        ...isi[idRekap(baru)], kodeToko: baru.kodeToko, bulan: baru.tanggal.slice(0, 7),
-        [ref.id]: { tanggal: baru.tanggal, cash, pusat: angka(baru.jumlah) - cash, kategori: baru.kategori || '' },
+    const rekap = {}
+    const saldo = {}
+    for (const x of isian) {
+      const stok = x.baru?.akun === AKUN_STOK || x.lama?.akun === AKUN_STOK
+      const terkini = stok && x.lama ? (await tx.get(x.ref)).data() : null
+      if (!x.data && terkini && (Object.keys(terkini.stokPakai || {}).length || Object.keys(terkini.stokRetur || {}).length)) throw new Error('Barangnya sudah dipakai atau diretur, jadi tidak bisa dibatalkan.')
+      x.tulis = stok && x.data ? { ...x.data, stokAda: x.baru.akun === AKUN_STOK && hitungStokAda({ ...terkini, ...x.data }) } : x.data
+      for (const id of [idRekap(x.lama), idRekap(x.baru)]) {
+        if (!id || rekap[id]) continue
+        const snap = await tx.get(doc(db, 'rekapOperasional', id))
+        rekap[id] = snap.exists() ? snap.data() : {}
+      }
+      for (const b of [x.lama, x.baru]) {
+        if (!b?.saldo || saldo[b.kodeToko]) continue
+        saldo[b.kodeToko] = (await tx.get(doc(db, 'saldoSparepart', b.kodeToko))).data() || { kodeToko: b.kodeToko, catatan: {} }
       }
     }
-    if (!data) tx.delete(ref)
-    else if (lama) tx.update(ref, tulis)
-    else tx.set(ref, tulis)
+    const isiIkut = ikut && ikut.ubah((await tx.get(ikut.ref)).data(), isian[0].ref.id, isian.map((x) => x.ref.id))
+    for (const { lama, baru, ref } of isian) {
+      if (idRekap(lama)) delete rekap[idRekap(lama)][ref.id]
+      if (idRekap(baru)) {
+        const cash = bagianCash(baru)
+        rekap[idRekap(baru)] = {
+          ...rekap[idRekap(baru)], kodeToko: baru.kodeToko, bulan: baru.tanggal.slice(0, 7),
+          [ref.id]: { tanggal: baru.tanggal, cash, pusat: angka(baru.jumlah) - cash - angka(baru.saldo) - angka(baru.tukar), kategori: baru.kategori || '' },
+        }
+      }
+      if (lama?.saldo) delete saldo[lama.kodeToko].catatan[ref.id]
+      if (baru?.saldo) saldo[baru.kodeToko].catatan[ref.id] = { toko: baru.saldoToko, nominal: -baru.saldo, tanggal: baru.tanggal, ket: baru.keterangan || '' }
+    }
+    Object.values(saldo).forEach((d) => Object.entries(saldoPerToko(d)).forEach(([toko, n]) => {
+      if (n < 0) throw new Error(`Saldo di ${toko} tidak cukup (kurang Rp ${(-n).toLocaleString('id-ID')}).`)
+    }))
+    isian.forEach(({ lama, data, ref, tulis }) => {
+      if (!data) tx.delete(ref)
+      else if (lama) tx.update(ref, tulis)
+      else tx.set(ref, tulis)
+    })
     if (isiIkut) tx.update(ikut.ref, isiIkut)
-    Object.entries(isi).forEach(([id, d]) => tx.set(doc(db, 'rekapOperasional', id), d))
+    Object.entries(rekap).forEach(([id, d]) => tx.set(doc(db, 'rekapOperasional', id), d))
+    Object.entries(saldo).forEach(([id, d]) => tx.set(doc(db, 'saldoSparepart', id), d))
   })
 }
+export const simpanBiaya = (lama, data, ikut) => simpanBanyakBiaya([{ lama, data }], ikut)

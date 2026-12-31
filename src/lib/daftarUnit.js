@@ -5,7 +5,7 @@
 // Pilihan sparepart mengikuti sub kategori di Master Kategori ("Ganti LCD" -> LCD).
 // Yang belum ada ditambahkan dari aplikasi, tersimpan di satu dokumen
 // `pengaturan/tipeUnit` { daftar: ['HP Android|Oppo|A5s', '*HP Android|Merk',
-// '#HP|Mesin|IC NFC', '=SSD|NVMe 2TB'] }.
+// '#HP|Mesin|IC NFC', '=SSD|NVMe 2TB', '@Toko sparepart'] }.
 import { db } from '@/lib/firebase'
 import { arrayUnion, collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore'
 
@@ -125,6 +125,9 @@ export const kunciSparepart = (jenis, pekerjaan) => `#${keluarga(jenis)}|${peker
 export const kunciMerk = (jenis) => `*${kelompok(jenis)}|`
 export const kunciSeri = (jenis, merk) => `${kelompok(jenis)}|${merk}|`
 export const kunciUkuran = (part) => `=${part}|`
+// Toko sparepart langganan (retur nyaldo).
+export const KUNCI_TOKO_SPAREPART = '@'
+export const tokoSparepartDari = (tambah) => unik(ambil(tambah, KUNCI_TOKO_SPAREPART)).sort((a, b) => a.localeCompare(b, 'id'))
 export const merkDari = (jenis, tambah) => unik([...Object.keys(UNIT[kelompok(jenis)]), ...ambil(tambah, kunciMerk(jenis))])
 export const seriDari = (jenis, merk, tambah) => unik([...(UNIT[kelompok(jenis)][merk] || []), ...ambil(tambah, kunciSeri(jenis, merk))])
   .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))

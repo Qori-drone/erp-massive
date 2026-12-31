@@ -547,7 +547,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
           ))}
           {f.cacat.map((c) => (
             <p key={c.id} data-cacat={c.id} className="mb-1.5 pl-3 pr-1.5 rounded-lg bg-red-50 flex items-center gap-2 text-[13px] text-red-700">
-              <span className="flex-1 min-w-0 py-1.5 break-words">{daftarStok?.find((b) => b.id === c.id) ? namaStok(daftarStok.find((b) => b.id === c.id)) : 'Barang'} ×{c.qty} cacat, menunggu refund</span>
+              <span className="flex-1 min-w-0 py-1.5 break-words">{daftarStok?.find((b) => b.id === c.id) ? namaStok(daftarStok.find((b) => b.id === c.id)) : 'Barang'} ×{c.qty} cacat, menunggu retur</span>
               <button type="button" onClick={() => setF((x) => ({ ...x, cacat: x.cacat.filter((y) => y.id !== c.id) }))} className="shrink-0 h-8 px-1.5 text-gray-600">Urungkan</button>
             </p>
           ))}

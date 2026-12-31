@@ -78,7 +78,7 @@ function Lembar({ judul, onTutup, onKembali, children }) {
 }
 
 // Asal uangnya ditampilkan mulai Jan 2027 (sejak dipakai menghitung kas).
-const labelBayar = (b) => (b.nonTunai && b.returDari ? 'tidak mengurangi kas' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
+const labelBayar = (b) => (b.nonTunai && b.returDari ? 'tidak mengurangi kas' : b.saldo ? `saldo ${b.saldoToko}` : b.tukar ? 'tukar barang' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
 
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
@@ -96,6 +96,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   // Dibayar toko (kas Operasional dan Stok) atau pusat. Belum dipilih = ikut tebakan
   // menurut kategorinya; catatan lama yang terbagi dua dibiarkan kalau tidak diubah.
   const terbagi = !!awal.id && angka(awal.cash) > 0 && angka(awal.tfPusat) > 0 && angka(f.jumlah) === awal.jumlah && !f.dibayar
+  const dariSaldo = !!awal.saldo // pembayarannya tidak diubah di sini
   const dibayar = tokoSendiri ? 'toko' : f.dibayar || dibayarDari(awal) || (f.kategori && !terbagi ? dibayarBawaan(f) : '')
   // Angsuran KUR baru: otomatis dipisah jadi pokok & bunga (lib/kur.js).
   const kur = !awal.id && f.kategori === KATEGORI_KUR && angka(f.jumlah) === ANGSURAN_KUR ? jadwalKur(f.tanggal) : null
@@ -107,11 +108,12 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     const terpakai = totalPakai(awal).qty + totalRetur(awal).qty + angka(awal.stokKeluar)
     if (adaPemakaian(awal) && ((!stok && !sewa) || f.kodeToko !== awal.kodeToko)) { alert('Stok ini sudah dipakai di transaksi, jadi akun dan tokonya tidak bisa diganti.'); return }
     if (stok && angka(f.stokQty) < terpakai) { alert(`Sudah terpakai ${terpakai}, jumlah barang tidak bisa kurang dari itu.`); return }
+    if (dariSaldo && (angka(f.jumlah) !== awal.jumlah || f.kodeToko !== awal.kodeToko)) { alert('Dibayar dari saldo toko sparepart. Kalau harganya salah, hapus lalu catat ulang lewat halaman Stok.'); return }
     setSibuk(true)
     const data = {
       kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori, sub: f.sub || '',
       akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
-      ...(terbagi || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
+      ...(terbagi || dariSaldo || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
       ...(sewa ? { akun: AKUN_STOK, stokNama: f.sub, sewaMulai: mulai, sewaJam: angka(f.sewaJam), sewaSampai: sewaSampai(f.tanggal, mulai, angka(f.sewaJam)) } : {}),
       ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty), ...f.barang } : {}),
@@ -239,7 +241,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
             onChange={(e) => ubah({ jumlah: angka(e.target.value) })}
             className="flex-1 min-w-0 bg-transparent outline-none text-[22px]! font-semibold tabular-nums text-gray-900" />
         </label>
-        {!tokoSendiri && !awal.nonTunai && <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
+        {!tokoSendiri && !awal.nonTunai && !dariSaldo && <div role="radiogroup" aria-label="Dibayar dari" className="mt-3 flex flex-wrap gap-1.5">
           <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
           {Object.entries(DIBAYAR).map(([k, label]) => (
             <button key={k} type="button" role="radio" aria-checked={dibayar === k} onClick={() => ubah({ dibayar: k })}
@@ -446,7 +448,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                     <ul className="bg-gray-50 py-1">
                       {k.baris.map((b) => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => (b.returDari ? alert('Catatan refund / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
+                          <button type="button" onClick={() => (b.returDari || b.tukarDari ? alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
                               <span className="block text-[13px] text-gray-600 truncate">{(b.returDari && b.keterangan) || b.sub || b.kategori}</span>

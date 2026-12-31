@@ -11,9 +11,10 @@
 //   stokKeluar— berkurang di luar transaksi (rusak, hilang, latihan) -> jadi beban
 //   stokPakai — { [idPekerjaan]: { trx, nama, merk, qty, nilai, tanggal } }
 //   stokCek   — true: sisanya belum pernah dicocokkan dengan barang aslinya
-//   stokRetur — { [id]: { qty, nilai, tanggal, trx?, nama?, merk?, status, kembali?,
-//               biaya? } } barang cacat. status: menunggu | uang (refund) |
-//               ganti (kembali jadi stok) | rugi (hangus). Lihat lib/retur.js
+//   stokRetur — { [id]: { qty, nilai, tanggal, alasan, trx?, nama?, merk?, status,
+//               kembali?, via?, biaya?, barangBaru? } } barang diretur. alasan: cacat |
+//               batal. status: menunggu | uang (refund) | tukar (jadi barang lain) |
+//               ganti (ditukar barang sama, tetap stok) | rugi (hangus). Lihat lib/retur.js
 //   stokAda   — lihat hitungStokAda di bawah
 //   stokAwal  — true: stok lama yang didata ulang, tidak ada uang keluar (nonTunai)
 //   stokArsip — true: catatan lama yang tidak dipakai lagi sebagai stok
@@ -76,14 +77,14 @@ export const kueriStokAda = (kodeToko) => query(collection(db, 'biayaOperasional
 
 const idRetur = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-// Barang di rak ternyata cacat: keluar dari stok, menunggu diretur (lib/retur.js).
-export const tandaiCacat = (id, qty) => runTransaction(db, async (tx) => {
+// Barang di rak diretur (cacat / user batal): keluar dari stok, menunggu hasilnya (lib/retur.js).
+export const ajukanRetur = (id, qty, alasan) => runTransaction(db, async (tx) => {
   const ref = doc(db, 'biayaOperasional', id)
   const snap = await tx.get(ref)
   if (!snap.exists()) throw new Error('Barang ini sudah dihapus.')
   const b = snap.data()
   if (qty < 1 || qty > sisaStok(b)) throw new Error(`Sisa ${namaStok(b)} tinggal ${sisaStok(b)}.`)
-  const isi = { qty, nilai: nilaiAmbil(b, qty), tanggal: tanggalWIB(), status: 'menunggu' }
+  const isi = { qty, nilai: nilaiAmbil(b, qty), tanggal: tanggalWIB(), alasan, status: 'menunggu' }
   tx.update(ref, { [`stokRetur.${idRetur()}`]: isi, stokAda: true })
 })
 
@@ -127,7 +128,7 @@ export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat
     if (n) {
       if (n + qty > sisaStok(b, idPekerjaan)) throw new Error(`Stok ${namaStok(b)} tinggal ${sisaStok(b, idPekerjaan)}.`)
       const rid = idRetur()
-      isi[`stokRetur.${rid}`] = { ...siapa, qty: n, nilai: nilaiAmbil(b, n, idPekerjaan), tanggal, status: 'menunggu' }
+      isi[`stokRetur.${rid}`] = { ...siapa, qty: n, nilai: nilaiAmbil(b, n, idPekerjaan), tanggal, alasan: 'cacat', status: 'menunggu' }
       baru = { ...b, stokRetur: { ...b.stokRetur, [rid]: isi[`stokRetur.${rid}`] } }
     }
     const pakai = { ...b.stokPakai }
