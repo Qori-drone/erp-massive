@@ -23,3 +23,7 @@ export const FITUR_NONAKTIF = [
 ]
 export const fiturNonaktif = (pathname) =>
   FITUR_NONAKTIF.some((p) => pathname === p || pathname.startsWith(p + '/'))
+
+// Tampilan laptop / komputer dimatikan sementara (permintaan owner, 1 Jan 2027):
+// perbedaannya dengan tampilan HP berisiko salah catat. false = nyala lagi.
+export const DESKTOP_NONAKTIF = true

@@ -386,7 +386,10 @@ export default function Stok() {
   const q = cari.trim().toLowerCase()
   const punya = (stok || []).filter((b) => !b.sewaSampai && (!toko || b.kodeToko === toko))
   const isi = punya.filter((b) => !q || namaStok(b).toLowerCase().includes(q)).sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
-  const habis = isi.filter((b) => b.stokQty && sisaStok(b) === 0 && !returMenunggu(b).length)
+  // Habis = terpakai; yang keluarnya hanya karena retur / hangus punya bagian sendiri.
+  const habis = isi.filter((b) => b.stokQty && sisaStok(b) === 0 && !returMenunggu(b).length && (totalPakai(b).qty > 0 || b.stokKeluar > 0))
+  const diretur = !bukaHabis ? [] : isi.flatMap((b) => Object.entries(b.stokRetur || {}).filter(([, r]) => r.status === 'uang' || r.status === 'tukar').map(([rid, r]) => ({ b, rid, ...r })))
+    .sort((x, y) => (y.selesai || '').localeCompare(x.selesai || ''))
   const retur = isi.flatMap((b) => returMenunggu(b).map((r) => ({ b, r })))
   // Hangus: barang yang dinyatakan hangus & sewa server yang habis tanpa dipakai.
   const hangus = !bukaHabis ? [] : [
@@ -482,9 +485,25 @@ export default function Stok() {
               {ada.length > 0 && <ul aria-label="Stok tersedia" className="mt-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{ada.map(baris)}</ul>}
               {(
                 <>
-                  <button type="button" aria-expanded={bukaHabis} onClick={alihHabis} className="mt-3 mb-1 px-1 py-1 text-xs font-medium text-gray-500">Habis & hangus {bukaHabis ? '▴' : '▾'}</button>
-                  {bukaHabis && habis.length + hangus.length === 0 && <p className="px-1 text-xs text-gray-400">{stokHabis ? 'Belum ada.' : 'Memuat…'}</p>}
-                  {bukaHabis && habis.length > 0 && <ul aria-label="Stok habis" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{habis.map(baris)}</ul>}
+                  <button type="button" aria-expanded={bukaHabis} onClick={alihHabis} className="mt-3 mb-1 px-1 py-1 text-xs font-medium text-gray-500">Riwayat {bukaHabis ? '▴' : '▾'}</button>
+                  {bukaHabis && habis.length + diretur.length + hangus.length === 0 && <p className="px-1 text-xs text-gray-400">{stokHabis ? 'Belum ada.' : 'Memuat…'}</p>}
+                  {bukaHabis && habis.length > 0 && <>
+                    <p className="mt-1 mb-1 px-1 text-xs font-medium text-gray-500">Habis dipakai</p>
+                    <ul aria-label="Stok habis" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{habis.map(baris)}</ul>
+                  </>}
+                  {diretur.length > 0 && <>
+                    <p className="mt-3 mb-1 px-1 text-xs font-medium text-gray-500">Sudah diretur</p>
+                    <ul aria-label="Sudah diretur" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
+                      {diretur.map((x) => (
+                        <li key={x.rid}><button type="button" onClick={() => setLembar(x.b.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
+                          <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(x.b)}{x.qty > 1 && ` ×${x.qty}`}</span>
+                            <span className="block truncate text-xs text-green-700">{x.status === 'tukar' ? `Ditukar ${x.namaBaru}` : `Refund ${formatRp(x.kembali)} · ${VIA[x.via]}`}</span>
+                            <span className="block truncate text-xs text-gray-400">{[tgl(x.selesai), ALASAN_RETUR[x.alasan], x.b.beliDi, !toko && x.b.kodeToko].filter(Boolean).join(' · ')}</span></span>
+                          <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{formatRp(x.nilai)}</span>
+                        </button></li>
+                      ))}
+                    </ul>
+                  </>}
                   {hangus.length > 0 && <>
                     <p className="mt-3 mb-1 px-1 flex justify-between text-xs font-medium text-red-600"><span>Hangus rugi</span><span className="tabular-nums">{formatRp(hangus.reduce((s, x) => s + x.nilai, 0))}</span></p>
                     <ul aria-label="Hangus rugi" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">

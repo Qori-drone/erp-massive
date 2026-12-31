@@ -3,7 +3,7 @@
 // Memilih tempat belanja sparepart (toko langganan, marketplace, orang umum, dll); yang belum ada cukup ditulis sekali.
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { KUNCI_TOKO_SPAREPART, muatTambahan, rapikan, samakan, tambahPilihan, tokoSparepartDari } from '@/lib/daftarUnit'
+import { DAERAH_TOKO, KUNCI_TOKO_SPAREPART, muatTambahan, pisahDaerah, rapikan, samakan, tambahPilihan, tokoSparepartDari } from '@/lib/daftarUnit'
 
 export default function PilihTokoSparepart({ judul = 'Toko sparepart', onPilih, onTutup }) {
   const [daftar, setDaftar] = useState(null)
@@ -14,9 +14,15 @@ export default function PilihTokoSparepart({ judul = 'Toko sparepart', onPilih, 
   const tampil = (daftar || []).filter((x) => !q || samakan(x).includes(q))
   const baru = q && daftar && !daftar.some((x) => samakan(x) === q) ? rapikan(cari) : ''
   const pilih = (x) => { onPilih(x); onTutup() }
-  const tambah = async () => {
+  const kelompok = [...DAERAH_TOKO, 'Lainnya'].map((d) => [d, tampil.filter((x) => pisahDaerah(x).daerah === d)]).filter(([, l]) => l.length)
+  // Nama baru yang belum menyebut daerahnya ditanya dulu masuk kelompok mana.
+  const daerahBaru = baru && pisahDaerah(baru).daerah !== 'Lainnya' ? [''] : [...DAERAH_TOKO, 'Lainnya']
+  const tambah = async (d) => {
+    const nama = d && d !== 'Lainnya' ? `${baru} ${d}` : baru
+    const ada = daftar.find((x) => samakan(x) === samakan(nama))
+    if (ada) { pilih(ada); return }
     setSibuk(true)
-    try { await tambahPilihan(KUNCI_TOKO_SPAREPART, baru); pilih(baru) } catch (e) { setSibuk(false); alert('Gagal menyimpan: ' + e.message) }
+    try { await tambahPilihan(KUNCI_TOKO_SPAREPART, nama); pilih(nama) } catch (e) { setSibuk(false); alert('Gagal menyimpan: ' + e.message) }
   }
   return createPortal(
     <div className="fixed inset-0 z-[120] bg-black/50 flex items-end md:items-center md:justify-center" onClick={(e) => { e.stopPropagation(); onTutup() }}>
@@ -29,9 +35,23 @@ export default function PilihTokoSparepart({ judul = 'Toko sparepart', onPilih, 
         <input type="search" value={cari} maxLength={40} onChange={(e) => setCari(e.target.value)} placeholder="Cari atau tulis yang baru" aria-label="Cari toko sparepart" className="shrink-0 h-11 mb-3 px-3.5 rounded-xl bg-gray-100 outline-none" />
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {!daftar && <p className="py-8 text-center text-sm text-gray-400">Memuat…</p>}
-          <div className="grid grid-cols-2 gap-1.5">{tampil.map((x) => <button key={x} type="button" onClick={() => pilih(x)} className="min-w-0 min-h-11 px-2 py-1.5 rounded-xl bg-gray-100 text-[14px] leading-tight text-gray-800 break-words active:bg-gray-200">{x}</button>)}</div>
+          {kelompok.map(([d, l]) => (
+            <div key={d} role="group" aria-label={d} className="mb-3">
+              <p className="mb-1.5 text-xs font-medium text-gray-500">{d}</p>
+              <div className={`grid gap-1.5 ${d === 'Lainnya' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                {l.map((x) => <button key={x} type="button" aria-label={x} onClick={() => pilih(x)} className="min-w-0 min-h-11 px-2 py-1.5 rounded-xl bg-gray-100 text-[14px] leading-tight text-gray-800 break-words active:bg-gray-200">{pisahDaerah(x).pendek}</button>)}
+              </div>
+            </div>
+          ))}
           {daftar?.length === 0 && !baru && <p className="py-6 text-center text-sm text-gray-400">Belum ada toko. Tulis namanya di kolom cari.</p>}
-          {baru && <button type="button" disabled={sibuk} onClick={tambah} className="mt-3 w-full px-3 py-2.5 rounded-xl border border-dashed border-gray-300 text-left text-sm text-blue-600 disabled:opacity-40">+ Tambah “{baru}”</button>}
+          {baru && (
+            <div role="group" aria-label="Tambah baru" className="p-3 rounded-xl border border-dashed border-gray-300">
+              <p className="mb-2 text-sm text-gray-700">Tambah “{baru}”{daerahBaru.length > 1 && ' di daerah'}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {daerahBaru.map((d) => <button key={d} type="button" disabled={sibuk} onClick={() => tambah(d)} className="h-9 px-3 rounded-full bg-blue-50 text-[13px] font-medium text-blue-700 disabled:opacity-40">{d || '+ Tambah'}</button>)}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>, document.body)

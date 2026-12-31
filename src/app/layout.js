@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -8,7 +8,7 @@ import './globals.css'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { waktuWIB } from '@/lib/tanggal'
 import PemuatVersi from './PemuatVersi'
-import { fiturNonaktif } from '@/lib/fiturNonaktif'
+import { DESKTOP_NONAKTIF, fiturNonaktif } from '@/lib/fiturNonaktif'
 
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
@@ -524,6 +524,22 @@ function PesanNonaktif() {
   )
 }
 
+// Layar yang sisi pendeknya >= 600px = laptop / komputer / tablet (batas yang sama
+// dengan pengatur viewport di AppLayout), jadi jendela yang dikecilkan tetap kena.
+const tanpaLangganan = () => () => {}
+const layarBesar = () => Math.min(window.screen.width, window.screen.height) >= 600
+function PesanBukaDiHp({ onLogout }) {
+  return (
+    <div className="min-h-screen px-6 grid place-items-center text-center bg-slate-100">
+      <div className="max-w-sm">
+        <h1 className="text-xl font-semibold text-gray-900">Buka lewat HP</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-gray-600">Tampilan laptop / komputer sementara dimatikan supaya pencatatan tidak salah. Buka erp.massiveindonesia.com di HP Android. Datanya tetap aman.</p>
+        {onLogout && <button type="button" onClick={onLogout} className="mt-5 h-10 px-5 rounded-lg bg-white border border-gray-300 text-sm text-gray-700">Keluar dari akun ini</button>}
+      </div>
+    </div>
+  )
+}
+
 function AppLayout({ children }) {
   const { user, loading, logout } = useAuth()
   const pathname = usePathname()
@@ -534,6 +550,7 @@ function AppLayout({ children }) {
   // Menu laci khusus tampilan HP (owner/manajemen) — tertutup sendiri begitu
   // salah satu menu diketuk (lihat onClick di pembungkus laci di bawah).
   const [menuHpTerbuka, setMenuHpTerbuka] = useState(false)
+  const diDesktop = useSyncExternalStore(tanpaLangganan, layarBesar, () => false) && DESKTOP_NONAKTIF
 
   // Kunci zoom di HP untuk halaman yang sudah disesuaikan untuk HP: layar
   // selalu dianggap selebar LEBAR_LAYOUT_HP px lalu diperbesar memenuhi
@@ -611,6 +628,8 @@ function AppLayout({ children }) {
       </>
     )
   }
+
+  if (diDesktop) return <PesanBukaDiHp onLogout={user ? handleLogout : null} />
 
   if (!user || pathname === '/login') {
     return <>{children}</>
@@ -709,6 +728,8 @@ export default function RootLayout({ children }) {
           <AppLayout>
             {children}
           </AppLayout>
+          {/* HP dimiringkan memakai tampilan desktop: ditutup, isiannya tidak hilang. */}
+          {DESKTOP_NONAKTIF && <div className="putar-hp fixed inset-0 z-[300] place-items-center bg-slate-100 px-6 text-center text-base font-semibold text-gray-900">Putar HP ke posisi tegak</div>}
           <PemuatVersi />
         </AuthProvider>
       </body>

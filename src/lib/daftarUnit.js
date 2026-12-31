@@ -128,6 +128,12 @@ export const kunciUkuran = (part) => `=${part}|`
 // Tempat belanja sparepart (beliDi & retur nyaldo).
 export const KUNCI_TOKO_SPAREPART = '@'
 export const tokoSparepartDari = (tambah) => unik(ambil(tambah, KUNCI_TOKO_SPAREPART)).sort((a, b) => a.localeCompare(b, 'id'))
+// Dikelompokkan menurut daerah = kata terakhir namanya ("Apac Mranggen").
+export const DAERAH_TOKO = ['Mranggen', 'Gajah', 'Sriwijaya']
+export const pisahDaerah = (nama) => {
+  const d = DAERAH_TOKO.find((x) => nama.toLowerCase().endsWith(` ${x.toLowerCase()}`))
+  return d ? { daerah: d, pendek: nama.slice(0, -d.length - 1).trim() } : { daerah: 'Lainnya', pendek: nama }
+}
 export const merkDari = (jenis, tambah) => unik([...Object.keys(UNIT[kelompok(jenis)]), ...ambil(tambah, kunciMerk(jenis))])
 export const seriDari = (jenis, merk, tambah) => unik([...(UNIT[kelompok(jenis)][merk] || []), ...ambil(tambah, kunciSeri(jenis, merk))])
   .sort((a, b) => a.localeCompare(b, 'id', { numeric: true }))
