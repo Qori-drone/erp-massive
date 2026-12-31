@@ -10,6 +10,8 @@
 // Uang titip tidak disimpan di sini: diambil dari halaman Uang Titip, sebesar
 // titipan yang dipegang pada jam kas itu dicatat (lib/titipan.js), ditambah uang
 // toko yang dihitung otomatis (lib/uangToko.js; tokoRekap & tokoSaldo ikut disimpan).
+// Sisa hutang KUR juga tidak disimpan: dihitung dari angsuran yang dicatat di
+// Operasional (lib/kur.js). Saldo yang ditahan BRI dicatat sebagai deposito bank.
 // Terpakai yang dikosongkan disimpan 0 (tidak digunakan), KECUALI catatan sebelumnya
 // masih punya hutang di situ: dianggap belum diisi, supaya tidak terbaca lunas.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
@@ -34,11 +36,12 @@ const BANK = [['BRI', PEMILIK], ['SeaBank', PEMILIK], ['ShopeePay', PEMILIK], ['
 const REKENING = BANK.flatMap(([b, milik]) => milik.map((o) => `${b} ${o}`))
 // Pilihan deposito; daftar toko diambil dari koleksi `toko`.
 const JENIS_DEPOSITO = [
-  { jenis: 'bank', judul: 'Bank', opsi: ['SeaBank', 'BRI', 'BCA', 'Bank Jago', 'Bank Neo', 'blu BCA', 'BMT DM', 'Lain-lain'].flatMap((b) => PEMILIK.map((o) => `${b} ${o}`)) },
+  { jenis: 'bank', judul: 'Bank', opsi: ['SeaBank', 'BRI', 'BCA', 'Bank Jago', 'Bank Neo', 'blu BCA', 'BMT DM', 'Lain-lain'].flatMap((b) => PEMILIK.map((o) => `${b} ${o}`)).concat('Saldo ditahan KUR') },
   { jenis: 'crypto', judul: 'Crypto', opsi: ['BTC', 'ETH', 'USDT', 'BNB', 'SOL', 'Lain-lain'] },
   { jenis: 'toko', judul: 'Toko' },
 ]
 const KREDIT = DAFTAR_HUTANG
+const KUR = 'KUR BRI'
 const ribuan = (v) => (v === '' || v === undefined ? '' : angka(v).toLocaleString('id-ID'))
 // Hutang yang belum diisi di catatan ini: belum ikut dikurangkan dari uang liquid.
 const hutangKosong = (r) => KREDIT.filter((n) => r.kredit?.[n]?.terpakai === undefined)
@@ -49,13 +52,13 @@ const teksTempo = (t) => (/^\d{1,2}$/.test(t) ? `tgl ${t}` : t)
 // Rincian satu catatan: cash, rekening, deposito, hutang. Catatan lama tanpa subtotal dihitung dari isinya.
 function EmpatJumlah({ r }) {
   const l = hitungLiquid(r)
-  const isi = [['Cash', l.cash], ['Rekening', l.rekening], ['Deposito', jumlahDeposito(r.deposito)], ['Hutang', l.hutang]]
+  const isi = [['Cash', l.cash], ['Rekening', l.rekening], ['Deposito', jumlahDeposito(r.deposito)], ['Hutang', l.totalHutang]]
   return (
     <span className="mt-2.5 grid grid-cols-[1fr_1.15fr_1fr_1fr] gap-1.5">
       {isi.map(([label, n]) => (
         <span key={label} className="min-w-0">
           <span className="block text-xs text-gray-400">{label}</span>
-          {(label === 'Hutang' && !n && hutangKosong(r).length > 0) || (label === 'Rekening' && rekeningKosong(r)) ? <span className="block whitespace-nowrap text-[13px] text-red-600">belum diisi</span>
+          {(label === 'Hutang' && !l.hutang && hutangKosong(r).length > 0) || (label === 'Rekening' && rekeningKosong(r)) ? <span className="block whitespace-nowrap text-[13px] text-red-600">belum diisi</span>
             : <span className={`block text-[13px] tabular-nums ${!n ? 'text-gray-300' : label === 'Hutang' ? 'text-red-600' : 'text-gray-900'}`}>{n.toLocaleString('id-ID')}</span>}
         </span>
       ))}
@@ -115,7 +118,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
   const liquid = hitungLiquid(r)
   const jumlah = {
     tunai: r.totalTunai ?? hitung(r.pecahan || {}), rekening: Object.values(r.rekening || {}).reduce((s, n) => s + n, 0),
-    deposito: jumlahDeposito(r.deposito), hutang: r.totalTerpakai ?? 0,
+    deposito: jumlahDeposito(r.deposito), hutang: liquid.totalHutang,
   }
   const isi = {
     tunai: PECAHAN.flatMap((p) => p.nilai.map((x) => [teks(x), r.pecahan?.[kunci(p.bentuk, x)] || 0, p.bentuk === 'Koin' ? 'koin' : 'lembar'])).filter((x) => x[1]).map(([x, q, satuan]) => [x, `${q} ${satuan}`]),
@@ -125,7 +128,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
       const k = r.kredit[n]
       return [n, k.terpakai === undefined ? 'belum diisi' : k.terpakai === 0 ? <span className="font-normal text-gray-400">tidak digunakan</span> : teks(k.terpakai),
         [k.sisaLimit !== undefined ? `Sisa limit ${teks(k.sisaLimit)}` : k.limit !== undefined && `Limit ${teks(k.limit)}`, k.jatuhTempo && `tempo ${teksTempo(k.jatuhTempo)}`].filter(Boolean).join(' · ')]
-    }),
+    }).concat(liquid.kur ? [[KUR, teks(liquid.kur), `${r.kur.kali} angsuran lagi · tempo tgl 25`]] : []),
   }[tab] || []
   const hitungan = h ? [
     ['Uang sebelumnya', teks(h.sebelum)], ['Pemasukan Pribadi', h.masuk ? `+ ${teks(h.masuk)}` : '0'], ['Konsumsi (Cash & TF/QRIS)', h.keluar ? `− ${teks(h.keluar)}` : '0'],
@@ -140,12 +143,12 @@ function LembarRincian({ r, h, onTutup, bawah }) {
         <div className="text-sm divide-y divide-gray-100">
           <BarisBuka label="Total uang" ket={rekeningKosong(r) ? <span className="text-red-600">Rekening belum diisi</span> : undefined} nilai={teks(liquid.liquid + jumlah.deposito)} buka={buka.uang} onKetuk={() => ketuk('uang')}
             isi={[['Cash', teks(liquid.cash)], ['Rekening', rekeningKosong(r) ? <span className="text-red-600">belum diisi</span> : teks(liquid.rekening)], ['Deposito', teks(jumlah.deposito)]]} />
-          <BarisBuka label="Total hutang" ket={hutangKosong(r).length > 0 ? <span className="text-red-600">Ada yang belum diisi</span> : undefined} nilai={teks(liquid.hutang)} warna={liquid.hutang ? 'text-red-600' : undefined} buka={buka.hutang} onKetuk={() => ketuk('hutang')}
-            isi={[...KREDIT.filter((n) => r.kredit?.[n]?.terpakai).map((n) => [n, teks(r.kredit[n].terpakai)]), ...hutangKosong(r).map((n) => [n, <span key={n} className="text-red-600">belum diisi</span>])]} />
+          <BarisBuka label="Total hutang" ket={hutangKosong(r).length > 0 ? <span className="text-red-600">Ada yang belum diisi</span> : undefined} nilai={teks(liquid.totalHutang)} warna={liquid.totalHutang ? 'text-red-600' : undefined} buka={buka.hutang} onKetuk={() => ketuk('hutang')}
+            isi={[...KREDIT.filter((n) => r.kredit?.[n]?.terpakai).map((n) => [n, teks(r.kredit[n].terpakai)]), ...(liquid.kur ? [[KUR, teks(liquid.kur)]] : []), ...hutangKosong(r).map((n) => [n, <span key={n} className="text-red-600">belum diisi</span>])]} />
           <BarisBuka label="Uang titip" nilai={teksMinus(liquid.titipan)} warna={liquid.titipan ? 'text-amber-700' : undefined} buka={buka.titipan} onKetuk={() => ketuk('titipan')}
             isi={(r.titipan || []).map((x) => [x.nominal < 0 ? `${x.nama} memakai uang Anda` : x.nama, teksMinus(x.nominal)])} />
-          <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.liquid + jumlah.deposito - liquid.hutang - liquid.titipan)} />
-          <BarisBuka label="Uang liquid" ket={`Cash + rekening − hutang${liquid.dipegang ? ' − titipan' : ''}`} nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
+          <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.liquid + jumlah.deposito - liquid.totalHutang - liquid.titipan)} warna={liquid.liquid + jumlah.deposito - liquid.totalHutang - liquid.titipan < 0 ? 'text-red-600' : undefined} />
+          <BarisBuka label="Uang liquid" ket={`Cash + rekening − hutang${liquid.kur ? ' selain KUR' : ''}${liquid.dipegang ? ' − titipan' : ''}`} nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
           <BarisBuka label="Selisih" ket={h === null ? 'Ada mulai catatan berikutnya' : undefined} ringan warna={h ? warnaSelisih(h.selisih) : 'text-gray-400'} buka={buka.selisih} onKetuk={() => ketuk('selisih')}
             nilai={h ? (h.selisih === 0 ? 'Cocok' : teksSelisih(h.selisih)) : h === null ? '–' : '…'} isi={h ? hitungan : []} />
         </div>
@@ -184,7 +187,7 @@ export default function KasTerkiniPage() {
   const otomatis = usePemasukanOtomatis(owner, tandaiGagal) // gaji, bunga SeaBank, kursus
   const riwayat = useMemo(() => tersimpan && tersimpan.map((r) => {
     const uangToko = toko?.pada(r) || 0
-    return { ...r, titipan: [...(uangToko ? [{ nama: NAMA_TOKO, nominal: uangToko }] : []), ...titipanPada(orangTitip || [], r.dicatatPada)] }
+    return { ...r, kur: toko?.kurPada(r.tanggal), titipan: [...(uangToko ? [{ nama: NAMA_TOKO, nominal: uangToko }] : []), ...titipanPada(orangTitip || [], r.dicatatPada)] }
   }), [tersimpan, orangTitip, toko])
   const [sibuk, setSibuk] = useState(false)
   const [lihat, setLihat] = useState(null)
@@ -254,7 +257,8 @@ export default function KasTerkiniPage() {
     return { n, limit, terpakai, diketik, sebelumnya, jatuhTempo: isiKredit(n, 'jatuhTempo'), sisa: limit !== '' && terpakai !== '' ? angka(limit) - angka(terpakai) : null }
   })
   const totalTerpakai = barisKredit.reduce((s, b) => s + angka(b.terpakai), 0)
-  const subtotal = { tunai: totalTunai, rekening: totalRekening, deposito: totalDeposito, hutang: totalTerpakai }[bagian]
+  const kur = toko?.kurPada(ubah?.tanggal || tanggalWIB())
+  const subtotal = { tunai: totalTunai, rekening: totalRekening, deposito: totalDeposito, hutang: totalTerpakai + (kur?.sisa || 0) }[bagian]
   const draf = [isiDiubah, saldoDiubah, kreditDiubah, depoDiubah].some((x) => x !== null)
   const adaIsi = (l) => l.some((v) => (v ?? '') !== '')
   // Setelah Bersihkan, limit & nama deposito yang tersisa tidak dihitung sebagai isian.
@@ -451,6 +455,12 @@ export default function KasTerkiniPage() {
                   </div>
                 )
               })}
+              {kur?.sisa > 0 && (
+                <div role="group" aria-label={KUR} className="px-3 py-2 rounded-xl bg-blue-50">
+                  <p className="flex items-center justify-between gap-3 text-sm text-gray-900"><span>{KUR}</span><span className="text-[15px] tabular-nums">{ribuan(kur.sisa)}</span></p>
+                  <p className="mt-0.5 py-0.5 text-xs text-gray-400">Otomatis dari angsuran di Operasional</p>
+                </div>
+              )}
             </div>
           )}
         </Lembar>

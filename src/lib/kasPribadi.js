@@ -38,16 +38,21 @@ export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s
 // titipan yang bertambah / diambil bukan selisih.
 export const jumlahTitipan = (r) => (r.titipan || []).reduce((s, x) => s + angka(x.nominal), 0)
 
+// r.kur { sisa }: sisa pokok KUR, diisi halaman Kas Terkini (lib/kur.js). Mengurangi
+// kekayaan, tapi tidak uang liquid (dicicil bulanan, bukan ditagih sekaligus) dan
+// tidak ikut selisih (angsurannya dibayar dari uang toko).
+//
 // Uang liquid = cash + rekening (tanpa deposito). Aman dipakai = liquid − hutang − titipan.
 export const hitungLiquid = (r) => {
   const cash = jumlahCash(r)
   const rekening = r.totalRekening ?? Object.values(r.rekening || {}).reduce((s, n) => s + angka(n), 0)
   const hutang = angka(r.totalTerpakai)
+  const kur = angka(r.kur?.sisa)
   const titipan = jumlahTitipan(r)
   // Titipan minus (toko memakai uang owner) = piutang: menambah kekayaan, tapi
   // uangnya tidak di tangan, jadi tidak menambah uang liquid.
   const dipegang = (r.titipan || []).reduce((s, x) => s + Math.max(0, angka(x.nominal)), 0)
-  return { cash, rekening, liquid: cash + rekening, hutang, titipan, dipegang, aman: cash + rekening - hutang - dipegang }
+  return { cash, rekening, liquid: cash + rekening, hutang, kur, totalHutang: hutang + kur, titipan, dipegang, aman: cash + rekening - hutang - dipegang }
 }
 
 // -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, ubahTitipan, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }

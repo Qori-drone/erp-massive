@@ -21,3 +21,11 @@ export const jadwalKur = (tanggal) => {
     if (i === ke) return { ke, bunga: ANGSURAN_KUR - pokok, pokok, sisa }
   }
 }
+
+// Sisa pokok menurut angsuran yang dicatat di Operasional mulai Jan 2027.
+// bayar: [{ tanggal, n }] = catatan kategori KUR (bagian pokoknya saja).
+const DES_2026 = jadwalKur('2026-12-25')
+export const sisaKur = (bayar, tanggal) => {
+  const l = bayar.filter((x) => x.tanggal <= tanggal)
+  return { sisa: Math.max(0, DES_2026.sisa - l.reduce((s, x) => s + x.n, 0)), kali: Math.max(0, LAMA - DES_2026.ke - l.length) }
+}

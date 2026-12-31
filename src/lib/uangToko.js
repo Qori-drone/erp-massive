@@ -20,6 +20,7 @@ import { db } from '@/lib/firebase'
 import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, where } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { waktuCatatan } from '@/lib/kasPribadi'
+import { KATEGORI_KUR, sisaKur } from '@/lib/kur'
 
 export const TOKO = 'QT'
 export const NAMA_TOKO = 'Toko Q-TECH'
@@ -69,8 +70,11 @@ export const hitungUangToko = (data, bulanIni) => {
   const bulanDari = (x) => (x.bulan === BLM ? bulanIni : x.bulan || x.tanggal.slice(0, 7))
   const semua = [...rekap, ...bertanggal]
   const tokoRekap = bersih(rekap)
+  const bayarKur = bertanggal.filter((x) => x.k === 'operasional' && x.nama === KATEGORI_KUR)
   return {
     tokoRekap,
+    // Sisa hutang KUR pada tanggal itu (angsurannya dibayar dari uang toko).
+    kurPada: (tanggal) => sisaKur(bayarKur, tanggal),
     saldo: bersih(semua),
     // Saldo toko saat kas r dicatat.
     pada: (r) => {
