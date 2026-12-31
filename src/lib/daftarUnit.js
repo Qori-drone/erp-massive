@@ -68,7 +68,8 @@ const KOMPUTER = susun({ 'PC Rakitan': '', 'All in One': '', 'Mini PC': '', Moni
 const LAIN = susun({ 'Charger Laptop': '', 'Charger HP': '', Smartwatch: '', Speaker: '', Keyboard: '', Mouse: '', Flashdisk: '', 'Hardisk Eksternal': '', 'Konsol Game': '', Remot: '', Printer: '', Kipas: '' })
 
 export const JENIS_UNIT = ['HP Android', 'HP iPhone', 'Tablet', 'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain']
-export const TIPE_PEKERJAAN = ['Interface', 'Mesin', 'Software', 'Lain-lain']
+// Tanpa Software: yang dibutuhkan bukan barang, tapi sewa server (lib/server.js).
+export const TIPE_PEKERJAAN = ['Interface', 'Mesin', 'Lain-lain']
 const UNIT = { 'HP Android': HP, 'HP iPhone': susun({ iPhone: '5,5s,6,6s,6 Plus,6s Plus,7,7 Plus,8,8 Plus,SE,SE 2020,SE 2022,X,XR,XS,XS Max,11,11 Pro,11 Pro Max,12,12 Mini,12 Pro,12 Pro Max,13,13 Mini,13 Pro,13 Pro Max,14,14 Plus,14 Pro,14 Pro Max,15,15 Plus,15 Pro,15 Pro Max,16,16e,16 Plus,16 Pro,16 Pro Max,17,17 Pro,17 Pro Max' }), Tablet: TABLET, Laptop: LAPTOP, Macbook: susun({ MacBook: 'Air A1466,Air A1932,Air A2179,Air A2337,Air A2681,Pro A1278,Pro A1502,Pro A1706,Pro A1708,Pro A1989,Pro A2159,Pro A2289,Pro A2338,Pro A2442' }), Komputer: KOMPUTER, 'Lain-lain': LAIN }
 // Laptop Biasa & Flagship memakai daftar merk yang sama.
 const kelompok = (jenis) => (jenis?.startsWith('Laptop') ? 'Laptop' : UNIT[jenis] ? jenis : 'Lain-lain')

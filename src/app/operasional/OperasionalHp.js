@@ -79,8 +79,11 @@ function Lembar({ judul, onTutup, onKembali, children }) {
 }
 
 // Asal uangnya ditampilkan mulai Jan 2027 (sejak dipakai menghitung kas).
-const labelBayar = (b) => (b.nonTunai && b.returDari ? 'tidak mengurangi kas' : b.saldo ? `saldo ${b.saldoToko}` : b.tukar ? 'tukar barang' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
+const labelBayar = (b) => (b.nonTunai && b.returDari ? 'tidak mengurangi kas' : b.returDari && b.tukar ? 'ditukar' + (b.saldo ? `, sisa nyaldo ${b.saldoToko}` : '') : b.saldo ? `saldo ${b.saldoToko}` : b.tukar ? 'hasil tukar' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
 
+// Belanja stok: nama barangnya; retur / hangus: keterangannya.
+const judulBiaya = (b) => (b.returDari && b.keterangan) || b.stokNama || b.sub || b.kategori
+const keteranganBiaya = (b) => (b.returDari || b.stokNama ? '' : b.keterangan)
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
   const [f, setF] = useState(awal)
@@ -362,8 +365,9 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(b).some(([a]) => a === grupAktif))
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
-  const ket = (b) => (tokoSendiri ? [serverHangus(b) && 'hangus rugi', b.sub && b.kategori, !b.returDari && b.keterangan].filter(Boolean).join(' · ') : [serverHangus(b) && 'hangus rugi', b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', !b.returDari && b.keterangan].filter(Boolean).join(' · '))
+    // Dalam satu hari: urut waktu pencatatannya, dari yang pertama.
+    .map(([tgl, baris]) => ({ tgl, baris: [...baris].sort((a, b) => (a.dicatat || '').localeCompare(b.dicatat || '')), total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
+  const ket = (b) => (tokoSendiri ? [serverHangus(b) && 'hangus rugi', (b.sub || b.stokNama) && b.kategori, keteranganBiaya(b)].filter(Boolean).join(' · ') : [serverHangus(b) && 'hangus rugi', b.stokNama ? '' : b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', keteranganBiaya(b)].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 
@@ -459,7 +463,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                           <button type="button" onClick={() => (b.returDari || b.tukarDari ? alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
-                              <span className="block text-[13px] text-gray-600 truncate">{(b.returDari && b.keterangan) || b.sub || b.kategori}</span>
+                              <span className="block text-[13px] text-gray-600 truncate">{judulBiaya(b)}</span>
                               {ket(b) && (
                                 <span className="block text-xs text-gray-400 truncate">
                                   {ket(b)}

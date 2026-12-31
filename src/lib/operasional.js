@@ -50,7 +50,9 @@ export const saldoPerToko = (d) => Object.values(d?.catatan || {}).reduce((m, x)
 // lama = catatan sebelum diubah (null = baru), data = field yang ditulis (null = hapus).
 // ikut = { ref, ubah(isi, idCatatan, semuaId) } dokumen lain yang berubah bersamaan (lib/retur.js).
 export async function simpanBanyakBiaya(daftar, ikut) {
-  const isian = daftar.map(({ lama, data }) => ({
+  // dicatat = waktu pencatatan, dipakai mengurutkan catatan di hari yang sama.
+  const kini = Date.now()
+  const isian = daftar.map(({ lama, data: isi }, i) => ({ lama, data: isi && !lama ? { ...isi, dicatat: new Date(kini + i).toISOString() } : isi })).map(({ lama, data }) => ({
     lama, data, ref: lama ? doc(db, 'biayaOperasional', lama.id) : doc(collection(db, 'biayaOperasional')), baru: data && { ...lama, ...data },
   }))
   await runTransaction(db, async (tx) => {
@@ -82,7 +84,7 @@ export async function simpanBanyakBiaya(daftar, ikut) {
         }
       }
       if (lama?.saldo) delete saldo[lama.kodeToko].catatan[ref.id]
-      if (baru?.saldo) saldo[baru.kodeToko].catatan[ref.id] = { toko: baru.saldoToko, nominal: -baru.saldo, tanggal: baru.tanggal, ket: baru.keterangan || '' }
+      if (baru?.saldo) saldo[baru.kodeToko].catatan[ref.id] = { toko: baru.saldoToko, nominal: -baru.saldo, tanggal: baru.tanggal, ket: baru.keterangan || '', dicatat: baru.dicatat || '' }
     }
     Object.values(saldo).forEach((d) => Object.entries(saldoPerToko(d)).forEach(([toko, n]) => {
       if (n < 0) throw new Error(`Saldo di ${toko} tidak cukup (kurang Rp ${(-n).toLocaleString('id-ID')}).`)

@@ -326,7 +326,7 @@ function LembarRetur({ b, r, bisaUbah, onTutup }) {
 
 // Riwayat saldo di satu toko sparepart.
 function LembarSaldo({ kode, nama, d, onTutup }) {
-  const isi = Object.entries(d?.catatan || {}).filter(([, x]) => x.toko === nama).sort((x, y) => (y[1].tanggal || '').localeCompare(x[1].tanggal || ''))
+  const isi = Object.entries(d?.catatan || {}).filter(([, x]) => x.toko === nama).sort((x, y) => (y[1].tanggal || '').localeCompare(x[1].tanggal || '') || (y[1].dicatat || '').localeCompare(x[1].dicatat || ''))
   return (
     <Lembar judul={`Saldo ${nama}`} onTutup={onTutup}>
       <p className="-mt-2 mb-2 text-[13px] text-gray-500">Toko {kode} · {formatRp(saldoPerToko(d)[nama])}</p>

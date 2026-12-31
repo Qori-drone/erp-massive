@@ -68,7 +68,7 @@ export async function tukarLain(b, r, { barang, harga, via, saldoToko, tanggal }
   await simpanBanyakBiaya([
     { lama: null, data: catatan(b, {
       jumlah: hilang ? -harga : -r.nilai, tukar: -nilaiTukar, ...(kurang < 0 && !hilang ? isiVia(via, kurang, saldoToko) : polos),
-      ...(hilang ? { rugi: -kurang } : {}), keterangan: `Tukar ${namaStok(b)}`, tanggal,
+      ...(hilang ? { rugi: -kurang } : {}), keterangan: `Retur ${namaStok(b)}`, tanggal,
     }) },
     { lama: null, data: {
       ...KATEGORI_STOK, kodeToko: b.kodeToko, akun: AKUN_STOK, jumlah: harga, tukar: nilaiTukar, ...(kurang > 0 ? isiVia(via, kurang, saldoToko) : polos),
