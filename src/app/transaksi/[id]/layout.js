@@ -1060,14 +1060,14 @@ function TransaksiLayoutInner() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Modal TF (Rp)</label>
+                <label className="text-xs text-gray-500 mb-1 block">Biaya mitra / jasa TF (Rp)</label>
                 <input type="text" inputMode="numeric" placeholder="0"
                   value={formatAngka(form.modalTF)}
                   onChange={(e) => setForm((f) => ({ ...f, modalTF: parseAngka(e.target.value) }))}
                   className="border rounded px-3 py-2 w-full text-sm" />
               </div>
               <div>
-                <label className="text-xs text-gray-500 mb-1 block">Modal Cash (Rp)</label>
+                <label className="text-xs text-gray-500 mb-1 block">Biaya mitra / jasa cash (Rp)</label>
                 <input type="text" inputMode="numeric" placeholder="0"
                   value={formatAngka(form.modalCash)}
                   onChange={(e) => setForm((f) => ({ ...f, modalCash: parseAngka(e.target.value) }))}

@@ -49,7 +49,7 @@ export const hitungArusKas = ({ kodeToko, bulan, bulanAwal, bulanIni, omsetCash,
     ],
     belanja: [
       baris('Titipan dari pusat', 1, dariCatatan('MBS', b)),
-      baris('Sparepart cash', -1, perTanggal(modalCash, kodeToko, b, bulanIni)),
+      baris(b >= '2027-01' ? 'Biaya mitra cash' : 'Sparepart cash', -1, perTanggal(modalCash, kodeToko, b, bulanIni)),
       ...(b >= '2027-01' ? [baris('Operasional & stok cash', -1, operasionalCash(b))] : []),
       baris('Tutup buku', -1, dariCatatan('Tutup Buku MBS', b)),
     ],

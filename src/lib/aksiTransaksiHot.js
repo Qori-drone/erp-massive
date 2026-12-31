@@ -15,6 +15,7 @@ import { tanggalWIB } from '@/lib/tanggal'
 import { tandaiDiambil } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import { kembalikanStok, pindahkanStok } from '@/lib/stok'
+import { samakanJatah } from '@/lib/server'
 import { nomorWA } from '@/lib/nomorWA'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
@@ -68,10 +69,13 @@ export const cocokkanTeknisi = (namaTersimpan, daftarKaryawan) => {
 export const formPekerjaanKosong = {
   teknisi: '', kategori: '', subKategori: '',
   rincian: '', garansi: '', tanggalSelesai: '',
-  modalTF: '', tanggalTF: '', modalCash: '', biayaDeal: '', stok: [],
+  modalTF: '', tanggalTF: '', modalCash: '', biayaDeal: '', stok: [], cacat: [], server: [],
 }
 
 // form.stok = [{ id, qty }]: sparepart yang diambil dari stok (lib/stok.js).
+// form.cacat = [{ id, qty }]: yang batal dipakai karena cacat, masuk daftar retur.
+// form.server = [id]: sewa server yang dipakai, biayanya dibagi rata (lib/server.js).
+// modalTF & modalCash = biaya mitra / jasa (di transaksi lama: belanja sparepart).
 // Return false kalau isian wajib (teknisi, kategori) belum lengkap.
 export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
   if (!form.teknisi || !form.kategori) return false
@@ -104,13 +108,16 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
     }
   }
   const stokLama = pekerjaanLama?.stokDipakai || []
-  const pilihanStok = (form.stok || []).filter((x) => x.qty > 0)
-  if (stokLama.length || pilihanStok.length) {
+  const pilihanStok = [...(form.stok || []).filter((x) => x.qty > 0), ...(form.server || []).map((id) => ({ id, qty: 1 }))]
+  let jatahLain = []
+  const cacat = (form.cacat || []).filter((x) => x.qty > 0)
+  if (stokLama.length || pilihanStok.length || cacat.length) {
     // Pekerjaan & sisa stok disimpan sekaligus: dua orang tidak bisa mengambil
     // barang terakhir yang sama.
     const ref = pekerjaanLama ? doc(db, 'transaksi', id, 'pekerjaan', pekerjaanLama.id) : doc(collection(db, 'transaksi', id, 'pekerjaan'))
     await runTransaction(db, async (tx) => {
-      const stok = await pindahkanStok(tx, { idPekerjaan: ref.id, trx, lama: stokLama, pilihan: pilihanStok, tanggal: tanggalWIB() })
+      const { lain, ...stok } = await pindahkanStok(tx, { idPekerjaan: ref.id, trx, lama: stokLama, pilihan: pilihanStok, cacat, tanggal: tanggalWIB() })
+      jatahLain = lain
       const isi = { ...data, ...stok, margin: data.margin - stok.modalStok }
       if (pekerjaanLama) tx.update(ref, isi)
       else tx.set(ref, isi)
@@ -125,6 +132,7 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
     catatSelisihBucket(trx.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
   }
   catatRekap({ id, trx })
+  await samakanJatah(jatahLain).catch(() => alert('Pekerjaan ini tersimpan, tapi pembagian biaya server di pekerjaan lain belum ikut berubah karena koneksi. Buka lalu simpan lagi pekerjaan ini.'))
   return true
 }
 

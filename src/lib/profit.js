@@ -9,21 +9,26 @@
 //   luar karyawan (Keluarga Qori) — sama seperti "Gaji Semua Tim" di sheet.
 //
 // Fungsi murni (tanpa Firestore) supaya bisa diuji.
-import { ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_STOK, ringkasAkun } from '@/lib/akunOperasional'
 
 const jumlah = (l) => l.reduce((s, [, n]) => s + n, 0)
 const angka = (x) => Number(x) || 0
 // Di biaya operasional akun ini isinya konsumsi & acara, bukan gaji.
 const namaAkun = (a) => (a === 'Gaji & kesejahteraan' ? 'Konsumsi & kesejahteraan' : a)
 
-export const hitungProfit = ({ rekapMargin, biaya, barisGaji, ambil }) => {
+export const hitungProfit = ({ rekapMargin, rekapModalStok = [], biaya, barisGaji, ambil }) => {
   const margin = rekapMargin.reduce((s, d) => s + angka(d?.total), 0)
   const { beban, bukan } = ringkasAkun(biaya)
+  // Sparepart yang terpakai sudah mengurangi margin, jadi di "uang keluar lain"
+  // hanya tambahan stoknya (dibeli − terpakai); minus = stok lama yang terpakai.
+  const terpakai = rekapModalStok.reduce((s, d) => s + angka(d?.total), 0)
+  const stok = (bukan.find(([a]) => a === AKUN_STOK)?.[1] || 0) - terpakai
+  const lain = [...bukan.filter(([a]) => a !== AKUN_STOK), ...(stok ? [['Tambahan stok sparepart', stok]] : [])]
   const idKaryawan = new Set(barisGaji.map((k) => k.id))
   const luar = {}
   ambil.filter((a) => !idKaryawan.has(a.idKaryawan)).forEach((a) => { luar[a.nama] = (luar[a.nama] || 0) + angka(a.nominal) })
   const gaji = [...barisGaji.map((k) => [k.nama, k.total]), ...Object.entries(luar)].filter(([, n]) => n)
-  return rapikan({ margin, operasional: beban.map(([a, n]) => [namaAkun(a), n]), gaji, lain: bukan })
+  return rapikan({ margin, operasional: beban.map(([a, n]) => [namaAkun(a), n]), gaji, lain })
 }
 
 const rapikan = ({ margin, operasional, gaji, lain }) => {

@@ -1,5 +1,5 @@
 // Kategori biaya operasional (disusun ulang 31 Des 2026, permintaan owner):
-// 8 kelompok, 39 kategori, dan `sub` = barang / jenis yang dibeli berulang supaya
+// 8 kelompok, 40 kategori, dan `sub` = barang / jenis yang dibeli berulang supaya
 // tinggal diketuk. Yang dipakai aplikasi adalah koleksi `kategoriOperasional`
 // { grup, nama, frekuensi, sub: [], urut, aktif }; daftar ini isi awalnya.
 // Sub baru bisa ditambah langsung dari formulir biaya atau Kelola Kategori.
@@ -14,6 +14,7 @@ const DAFTAR = {
     ['Alat Service', H, ['Mata Solder', 'Mata Pisau', 'Baterai Multitester', 'Tang', 'Capit Buaya', 'Kabel Power', 'Alat Tes']],
     ['Bahan Service Lain', H, ['Plastik Seal']],
     ['Ongkir & Retur', H, ['Ongkir Barang Batal', 'Ongkir Retur', 'Ongkir Pelanggan']],
+    ['Sewa Server', H, ['UnlockTool']], // per jam, dibagi ke pekerjaan (lib/server.js)
     ['Stok Sparepart', H, ['Keytune / Switch', 'Konektor Cas', 'Speaker', 'Buzzer', 'Tombol', 'Komponen Mesin']],
   ],
   'Dapur & Tim': [

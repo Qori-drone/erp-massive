@@ -97,7 +97,8 @@ function OperasionalOwner() {
     const unsubBiaya = onSnapshot(
       query(collection(db, 'biayaOperasional'), orderBy('tanggal', 'desc')),
       (snap) => {
-        setDaftarBiaya(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+        // Stok lama yang didata ulang bukan pengeluaran: hanya tampil di halaman Stok.
+        setDaftarBiaya(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokAwal))
         setBiayaTermuat(true)
       }
     )
@@ -152,6 +153,7 @@ const importDefault = async () => {
 
   const tambahBiaya = async () => {
     if (!form.jumlah || !form.kategori) return
+    if (['Stok Sparepart', 'Sewa Server'].includes(form.kategori)) { alert('Stok sparepart dicatat di halaman Stok. Sewa server dicatat lewat akun toko atau tampilan HP, karena perlu lama sewanya.'); return }
     await simpanBiaya(null, {
       kodeToko: form.kodeToko,
       frekuensi: form.frekuensi,
@@ -168,6 +170,7 @@ const importDefault = async () => {
   }
 
   const hapusBiaya = async (id) => {
+    if (daftarBiaya.find((b) => b.id === id)?.returDari) { alert('Ini uang retur barang. Mengubahnya lewat halaman Stok.'); return }
     if (adaPemakaian(daftarBiaya.find((b) => b.id === id) || {})) { alert('Stok ini sudah dipakai di transaksi. Hapus dulu dari pekerjaannya.'); return }
     await simpanBiaya(daftarBiaya.find((b) => b.id === id), null)
   }

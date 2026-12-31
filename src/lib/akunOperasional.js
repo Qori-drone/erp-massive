@@ -29,6 +29,7 @@ const AKUN_PER_GRUP = {
 const AKUN_PER_KATEGORI = {
   'Alat Service': 'Perlengkapan toko',
   'Stok Sparepart': AKUN_STOK,
+  'Sewa Server': AKUN_STOK, // jadi modal pekerjaan, lihat lib/server.js
   'Perbaikan Ruko': 'Perbaikan & pemeliharaan',
   'Iuran & Sampah': 'Umum & iuran',
   'Sewa Ruko': 'Sewa dibayar di muka',
@@ -46,13 +47,21 @@ export const akunBawaan = (k) => {
 export const akunBiaya = (b) => b.akun || akunBawaan(b)
 export const bukanBeban = (akun) => AKUN_BUKAN_BEBAN.includes(akun)
 
+// Stok yang jadi rugi: keluar di luar transaksi (rusak, hilang, latihan), retur
+// yang gagal, dan selisih uang retur yang kembali kurang dari harga belinya.
+export const rugiStok = (b) => (b.stokQty ? Math.round((b.jumlah || 0) * (b.stokKeluar || 0) / b.stokQty) : 0)
+  + Object.values(b.stokRetur || {}).reduce((s, r) => s + (r.status === 'rugi' ? r.nilai || 0 : r.status === 'uang' ? (r.nilai || 0) - (r.kembali || 0) : 0), 0)
+
+// Stok lama yang didata ulang (stokAwal) tidak punya uang keluar: hanya ruginya.
 // Satu catatan -> [[akun, nominal]]. Hampir selalu satu; belanja stok yang
 // sebagian barangnya keluar di luar transaksi (rusak, hilang, latihan) terbagi:
 // bagian itu jadi beban, sisanya tetap persediaan.
 export const bagianAkun = (b) => {
   const a = akunBiaya(b)
   const jumlah = b.jumlah || 0
-  const keluar = a === AKUN_STOK && b.stokQty ? Math.round(jumlah * (b.stokKeluar || 0) / b.stokQty) : 0
+  const keluar = a === AKUN_STOK ? rugiStok(b) : 0
+  if (b.sewaSampai && !Object.keys(b.stokPakai || {}).length) return [['Biaya langsung servis', jumlah]]
+  if (b.stokAwal) return keluar > 0 ? [['Biaya langsung servis', keluar]] : []
   return keluar > 0 ? [['Biaya langsung servis', keluar], [a, jumlah - keluar]].filter(([, n]) => n) : [[a, jumlah]]
 }
 

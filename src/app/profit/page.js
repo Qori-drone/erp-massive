@@ -15,13 +15,14 @@ const bulanSetahun = (tahun) => Array.from({ length: 12 }, (_, i) => `${tahun}-$
 const isiDok = async (jalur) => { const s = await getDoc(doc(db, ...jalur.split('/'))); return s.exists() ? s.data() : null }
 const isiKueri = async (q) => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }))
 const muatBulan = async (bulan, karyawan) => {
-  const [presensi, gaji, gajiLalu, rekap, ambil, biaya] = await Promise.all([
+  const [presensi, gaji, gajiLalu, rekap, rekapModalStok, ambil, biaya] = await Promise.all([
     isiDok(`presensiBulan/${bulan}`), isiDok(`gajiBulan/${bulan}`), isiDok(`gajiBulan/${geserBulan(bulan, -1)}`),
     Promise.all(TOKO_REKAP.map((t) => isiDok(`rekapMargin/${t}_${bulan}`))),
+    Promise.all(TOKO_REKAP.map((t) => isiDok(`rekapModalStok/${t}_${bulan}`))),
     isiKueri(query(collection(db, 'ambilGaji'), where('bulan', '==', bulan))),
     isiKueri(query(collection(db, 'biayaOperasional'), where('tanggal', '>=', `${bulan}-01`), where('tanggal', '<=', `${bulan}-31`))),
   ])
-  return hitungProfit({ rekapMargin: rekap, biaya, ambil, barisGaji: susunBarisGaji({ karyawan, bulan, presensi, gaji, gajiLalu, rekap, ambil }) })
+  return hitungProfit({ rekapMargin: rekap, rekapModalStok, biaya, ambil, barisGaji: susunBarisGaji({ karyawan, bulan, presensi, gaji, gajiLalu, rekap, ambil }) })
 }
 
 export default function ProfitPage() {
@@ -76,7 +77,7 @@ export default function ProfitPage() {
           </>
         )}
       </div>
-      {h && h.totalLain > 0 && (
+      {h && h.totalLain !== 0 && (
         <div className="mt-3 bg-white rounded-xl overflow-hidden">
           <div className="-mt-px"><BarisRinci label="Uang keluar lain" nilai={rupiah(-h.totalLain)} rincian={h.lain} buka={buka === 'lain'} onBuka={() => alih('lain')} /></div>
           <div className="border-t border-gray-100 pl-3.5 pr-9 py-3 flex justify-between gap-3 text-sm"><span className="text-gray-600">Sisa setelah itu</span><span data-sisa className={`font-semibold tabular-nums ${h.sisa < 0 ? 'text-red-600' : 'text-gray-900'}`}>{rupiah(h.sisa)}</span></div>

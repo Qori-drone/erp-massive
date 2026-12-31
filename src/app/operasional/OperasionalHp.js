@@ -16,10 +16,11 @@ import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
 import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
-import { AKUN_STOK, adaPemakaian, totalPakai } from '@/lib/stok'
+import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
+import { KATEGORI_SERVER, bagiUlangServer, sewaSampai } from '@/lib/server'
 import { ANGSURAN_KUR, KATEGORI_BUNGA_KUR, KATEGORI_KUR, jadwalKur } from '@/lib/kur'
-import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
+import { bulanWIB, jamWIB, tanggalWIB } from '@/lib/tanggal'
 
 const BULAN_AWAL = '2025-01'
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -87,7 +88,9 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
   const akunIni = f.akun || (f.kategori ? akunBawaan(f) : '')
-  const stok = akunIni === AKUN_STOK
+  const sewa = f.kategori === KATEGORI_SERVER // sewa server per jam (lib/server.js)
+  const stok = akunIni === AKUN_STOK && !sewa
+  const mulai = f.sewaMulai || jamWIB().replace('.', ':')
   // Dibayar toko (kas Operasional dan Stok) atau pusat. Belum dipilih = ikut tebakan
   // menurut kategorinya; catatan lama yang terbagi dua dibiarkan kalau tidak diubah.
   const terbagi = !!awal.id && angka(awal.cash) > 0 && angka(awal.tfPusat) > 0 && angka(f.jumlah) === awal.jumlah && !f.dibayar
@@ -95,12 +98,12 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   // Angsuran KUR baru: otomatis dipisah jadi pokok & bunga (lib/kur.js).
   const kur = !awal.id && f.kategori === KATEGORI_KUR && angka(f.jumlah) === ANGSURAN_KUR ? jadwalKur(f.tanggal) : null
   const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
-    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0))
+    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0)) && (!sewa || (f.sub && angka(f.sewaJam) > 0))
 
   const simpan = async () => {
     if (!bisa) return
-    const terpakai = totalPakai(awal).qty + angka(awal.stokKeluar)
-    if (adaPemakaian(awal) && (!stok || f.kodeToko !== awal.kodeToko)) { alert('Stok ini sudah dipakai di transaksi, jadi akun dan tokonya tidak bisa diganti.'); return }
+    const terpakai = totalPakai(awal).qty + totalRetur(awal).qty + angka(awal.stokKeluar)
+    if (adaPemakaian(awal) && ((!stok && !sewa) || f.kodeToko !== awal.kodeToko)) { alert('Stok ini sudah dipakai di transaksi, jadi akun dan tokonya tidak bisa diganti.'); return }
     if (stok && angka(f.stokQty) < terpakai) { alert(`Sudah terpakai ${terpakai}, jumlah barang tidak bisa kurang dari itu.`); return }
     setSibuk(true)
     const data = {
@@ -108,6 +111,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
       ...(terbagi || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
+      ...(sewa ? { akun: AKUN_STOK, stokNama: f.sub, sewaMulai: mulai, sewaJam: angka(f.sewaJam), sewaSampai: sewaSampai(f.tanggal, mulai, angka(f.sewaJam)) } : {}),
       ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty) } : {}),
     }
     try {
@@ -116,6 +120,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
         await simpanBiaya(null, bagian(kur.pokok))
         await simpanBiaya(null, { ...bagian(kur.bunga), kategori: KATEGORI_BUNGA_KUR, sub: '', akun: 'Beban keuangan' })
       } else await simpanBiaya(awal.id ? awal : null, awal.perluCek ? { ...data, perluCek: deleteField() } : data)
+      if (sewa && awal.id && awal.jumlah !== data.jumlah && adaPemakaian(awal)) await bagiUlangServer(awal.id)
       onTersimpan(data)
     } catch (e) {
       setSibuk(false)
@@ -143,7 +148,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       sub: sub ?? (ganti ? '' : f.sub || ''),
       ...(ganti ? { kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k) } : {}),
       ...(ganti && k.nama === KATEGORI_KUR && !awal.id && !angka(f.jumlah) ? { jumlah: ANGSURAN_KUR } : {}),
-      ...(sub && !awal.id && akunBawaan(k) === AKUN_STOK && (!f.stokNama || f.stokNama === f.sub) ? { stokNama: sub } : {}),
+      ...(sub && !awal.id && akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER && (!f.stokNama || f.stokNama === f.sub) ? { stokNama: sub } : {}),
     })
     setCari('')
     setLangkah(sub === undefined && k.sub?.length ? 'sub' : '')
@@ -243,11 +248,11 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
           {katIni && (
             <button type="button" onClick={() => setLangkah('sub')} aria-label="Sub kategori" className="w-full h-12 flex items-center gap-3 text-left">
               <span className="shrink-0 w-24 text-sm text-gray-500">Sub kategori</span>
-              <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.sub ? 'text-gray-900' : 'text-gray-400'}`}>{f.sub || 'Opsional'}</span>
+              <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.sub ? 'text-gray-900' : 'text-gray-400'}`}>{f.sub || (sewa ? 'Pilih' : 'Opsional')}</span>
               <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
             </button>
           )}
-          {f.kategori && !tokoSendiri && (
+          {f.kategori && !tokoSendiri && !sewa && (
             <label className="h-12 flex items-center gap-3">
               <span className="shrink-0 w-24 text-sm text-gray-500">Akun</span>
               <span className="relative flex-1 min-w-0 flex items-center justify-end gap-3">
@@ -260,6 +265,14 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
               </span>
             </label>
           )}
+          {sewa && [['sewaJam', 'Lama (jam)', '6'], ['sewaMulai', 'Mulai jam', '']].map(([k, label, contoh]) => (
+            <label key={k} className="h-12 flex items-center gap-3">
+              <span className="shrink-0 w-24 text-sm text-gray-500">{label}</span>
+              <input type={k === 'sewaMulai' ? 'time' : 'text'} aria-label={label} placeholder={contoh} value={k === 'sewaMulai' ? mulai : f[k] || ''} inputMode={k === 'sewaJam' ? 'numeric' : undefined}
+                onChange={(e) => ubah({ [k]: k === 'sewaJam' ? angka(e.target.value) : e.target.value })}
+                className="ml-auto min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
+            </label>
+          ))}
           {stok && [['stokNama', 'Nama barang', 'LCD Redmi 9A'], ['stokQty', 'Jumlah barang', '0']].map(([k, label, contoh]) => (
             <label key={k} className="h-12 flex items-center gap-3">
               <span className="shrink-0 w-24 text-sm text-gray-500">{label}</span>
@@ -420,7 +433,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                     <ul className="bg-gray-50 py-1">
                       {k.baris.map((b) => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => setLembar({ ...b, keterangan: b.keterangan || '' })}
+                          <button type="button" onClick={() => (b.returDari ? alert('Ini uang retur barang. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
                               <span className="block text-[13px] text-gray-600 truncate">{b.sub || b.kategori}</span>
