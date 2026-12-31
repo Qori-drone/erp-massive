@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
+import PilihBarang from '@/components/PilihBarang'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
 import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
@@ -84,6 +85,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const [f, setF] = useState(awal)
   const [langkah, setLangkah] = useState('') // '' formulir | 'kategori' | 'sub'
   const [cari, setCari] = useState('')
+  const [pilihNama, setPilihNama] = useState(null) // jenis barang awal, null = tertutup
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
@@ -148,10 +150,12 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       sub: sub ?? (ganti ? '' : f.sub || ''),
       ...(ganti ? { kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k) } : {}),
       ...(ganti && k.nama === KATEGORI_KUR && !awal.id && !angka(f.jumlah) ? { jumlah: ANGSURAN_KUR } : {}),
-      ...(sub && !awal.id && akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER && (!f.stokNama || f.stokNama === f.sub) ? { stokNama: sub } : {}),
     })
     setCari('')
-    setLangkah(sub === undefined && k.sub?.length ? 'sub' : '')
+    // Belanja stok: langsung memilih barangnya (jenis, merek, tipe), tidak mengetik.
+    const barang = akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER
+    if (barang) setPilihNama(sub || '')
+    setLangkah(sub === undefined && k.sub?.length && !barang ? 'sub' : '')
   }
   // Sub yang belum ada ikut disimpan di kategorinya, jadi lain kali tinggal diketuk.
   const tambahSub = async () => {
@@ -216,6 +220,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   }
 
   return (
+    <>
     <Lembar judul={awal.id ? 'Ubah Biaya' : 'Biaya Baru'} onTutup={() => !sibuk && onTutup()}>
       <div className="overflow-y-auto">
         {!tokoSendiri && <div role="radiogroup" aria-label="Toko" className="mb-3 flex gap-1.5">
@@ -245,7 +250,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
             <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.kategori ? 'text-gray-900' : 'text-blue-600'}`}>{f.kategori || 'Pilih'}</span>
             <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
           </button>
-          {katIni && (
+          {katIni && !stok && (
             <button type="button" onClick={() => setLangkah('sub')} aria-label="Sub kategori" className="w-full h-12 flex items-center gap-3 text-left">
               <span className="shrink-0 w-24 text-sm text-gray-500">Sub kategori</span>
               <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.sub ? 'text-gray-900' : 'text-gray-400'}`}>{f.sub || (sewa ? 'Pilih' : 'Opsional')}</span>
@@ -273,14 +278,18 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
                 className="ml-auto min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
             </label>
           ))}
-          {stok && [['stokNama', 'Nama barang', 'LCD Redmi 9A'], ['stokQty', 'Jumlah barang', '0']].map(([k, label, contoh]) => (
-            <label key={k} className="h-12 flex items-center gap-3">
-              <span className="shrink-0 w-24 text-sm text-gray-500">{label}</span>
-              <input type="text" aria-label={label} placeholder={contoh} value={f[k] || ''} inputMode={k === 'stokQty' ? 'numeric' : undefined}
-                onChange={(e) => ubah({ [k]: k === 'stokQty' ? angka(e.target.value) : e.target.value })}
+          {stok && <>
+            <button type="button" aria-label="Nama barang" onClick={() => setPilihNama('')} className="w-full min-h-12 py-2 flex items-center gap-3 text-left">
+              <span className="shrink-0 w-24 text-sm text-gray-500">Nama barang</span>
+              <span className={`flex-1 min-w-0 break-words text-right text-sm ${f.stokNama ? 'text-gray-900' : 'text-blue-600'}`}>{f.stokNama || 'Pilih'}</span>
+              <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
+            </button>
+            <label className="h-12 flex items-center gap-3">
+              <span className="shrink-0 w-24 text-sm text-gray-500">Jumlah barang</span>
+              <input type="text" aria-label="Jumlah barang" placeholder="0" value={f.stokQty || ''} inputMode="numeric" onChange={(e) => ubah({ stokQty: angka(e.target.value) })}
                 className="flex-1 min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
             </label>
-          ))}
+          </>}
           <label className="h-12 flex items-center gap-3">
             <span className="shrink-0 w-24 text-sm text-gray-500">Tanggal</span>
             <input type="date" aria-label="Tanggal" value={f.tanggal} min={`${tokoSendiri ? MULAI_OPERASIONAL : BULAN_AWAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })}
@@ -305,6 +314,8 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
         </div>
       </div>
     </Lembar>
+    {pilihNama !== null && <PilihBarang jenisAwal={pilihNama} onPilih={(x) => ubah({ stokNama: x.nama, sub: x.jenis })} onTutup={() => setPilihNama(null)} />}
+    </>
   )
 }
 

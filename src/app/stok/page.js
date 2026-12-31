@@ -8,6 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
+import PilihBarang from '@/components/PilihBarang'
 import { collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
 import { DIBAYAR, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { tanggalWIB } from '@/lib/tanggal'
@@ -51,6 +52,7 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   const lama = !b && f.dibayar === 'lama' // stok lama didata ulang: tanpa uang keluar
   const [tersimpan, setTersimpan] = useState('')
+  const [pilihNama, setPilihNama] = useState(false)
   const terpakai = b ? totalPakai(b).qty + totalRetur(b).qty : 0
   const totalHarga = lama ? angka(f.total) * qtyDari(f) : angka(f.total)
   const qty = angka(f.qty)
@@ -62,15 +64,15 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
     if (!bisa) return
     setSibuk(true)
     try {
-      if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), stokQty: qty, stokKeluar: keluar, stokCek: deleteField(), stokAda: hitungStokAda({ ...b, stokQty: qty, stokKeluar: keluar }) })
+      if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), ...(f.sub ? { sub: f.sub } : {}), stokQty: qty, stokKeluar: keluar, stokCek: deleteField(), stokAda: hitungStokAda({ ...b, stokQty: qty, stokKeluar: keluar }) })
       else {
         await simpanBiaya(null, {
           ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: totalHarga, keterangan: f.nama.trim(), tanggal: f.tanggal,
-          stokNama: f.nama.trim(), stokQty: qty, ...isiDibayar(f.dibayar, totalHarga), ...(lama ? { stokAwal: true, nonTunai: true } : {}),
+          stokNama: f.nama.trim(), sub: f.sub || '', stokQty: qty, ...isiDibayar(f.dibayar, totalHarga), ...(lama ? { stokAwal: true, nonTunai: true } : {}),
         })
       }
       // Mendata stok lama biasanya banyak sekaligus: lanjut ke barang berikutnya.
-      if (lama) { setTersimpan(f.nama.trim()); ubah({ nama: '', qty: '', total: '' }); setSibuk(false); return }
+      if (lama) { setTersimpan(f.nama.trim()); ubah({ nama: '', sub: '', qty: '', total: '' }); setSibuk(false); return }
       onTutup()
     } catch (e) {
       setSibuk(false)
@@ -86,6 +88,7 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
   )
 
   return (
+    <>
     <Lembar judul={b ? namaStok(b) : 'Belanja Stok'} onTutup={() => !sibuk && onTutup()}>
       {b && <p className="-mt-2 mb-3 text-[13px] text-gray-500">{b.stokAwal ? 'Didata' : 'Dibeli'} {tgl(b.tanggal)} · {formatRp(b.jumlah)} · Toko {b.kodeToko}</p>}
       {bisaUbah && (
@@ -99,7 +102,12 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
               ))}
             </div>
           )}
-          <Isian label="Nama barang"><input aria-label="Nama barang" value={f.nama} placeholder="LCD Redmi 9A" onChange={(e) => ubah({ nama: e.target.value })} className={kelasInput} /></Isian>
+          <div>
+            <span className="block mb-1 text-[13px] text-gray-500">Nama barang</span>
+            <button type="button" aria-label="Nama barang" onClick={() => setPilihNama(true)} className={`${kelasInput} h-auto! min-h-11 py-2 flex items-center gap-2 text-left`}>
+              <span className={`flex-1 min-w-0 break-words ${f.nama ? '' : 'text-gray-400'}`}>{f.nama || 'Pilih barang'}</span><span aria-hidden="true" className="text-gray-400">›</span>
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             {isiAngka('qty', b ? 'Jumlah dibeli' : 'Jumlah barang')}
             {b ? isiAngka('sisa', 'Sisa sekarang') : isiAngka('total', lama ? 'Harga per barang (Rp)' : 'Total harga (Rp)')}
@@ -139,6 +147,8 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
         </div>
       )}
     </Lembar>
+    {pilihNama && <PilihBarang onPilih={(x) => ubah({ nama: x.nama, sub: x.jenis })} onTutup={() => setPilihNama(false)} />}
+    </>
   )
 }
 
