@@ -16,7 +16,7 @@ import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import PilihUnit from '@/components/PilihUnit'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
-import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun, serverHangus } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { KATEGORI_SERVER, bagiUlangServer, sewaSampai } from '@/lib/server'
@@ -78,7 +78,7 @@ function Lembar({ judul, onTutup, onKembali, children }) {
 }
 
 // Asal uangnya ditampilkan mulai Jan 2027 (sejak dipakai menghitung kas).
-const labelBayar = (b) => (b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
+const labelBayar = (b) => (b.nonTunai && b.returDari ? 'tidak mengurangi kas' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
 
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
@@ -353,7 +353,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
-  const ket = (b) => (tokoSendiri ? [b.sub && b.kategori, b.keterangan].filter(Boolean).join(' · ') : [b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', b.keterangan].filter(Boolean).join(' · '))
+  const ket = (b) => (tokoSendiri ? [serverHangus(b) && 'hangus rugi', b.sub && b.kategori, !b.returDari && b.keterangan].filter(Boolean).join(' · ') : [serverHangus(b) && 'hangus rugi', b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', !b.returDari && b.keterangan].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 
@@ -446,17 +446,17 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                     <ul className="bg-gray-50 py-1">
                       {k.baris.map((b) => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => (b.returDari ? alert('Ini uang retur barang. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
+                          <button type="button" onClick={() => (b.returDari ? alert('Catatan refund / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
-                              <span className="block text-[13px] text-gray-600 truncate">{b.sub || b.kategori}</span>
+                              <span className="block text-[13px] text-gray-600 truncate">{(b.returDari && b.keterangan) || b.sub || b.kategori}</span>
                               {ket(b) && (
                                 <span className="block text-xs text-gray-400 truncate">
                                   {ket(b)}
                                 </span>
                               )}
                             </span>
-                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(b.jumlah)}</span>
+                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(b.jumlah || b.rugi || 0)}</span>
                           </button>
                         </li>
                       ))}

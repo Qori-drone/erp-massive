@@ -1,14 +1,16 @@
-// Retur barang cacat (permintaan owner, 31 Des 2026). Toko cukup menandai barang
-// cacat (di pekerjaan atau di halaman Stok); hasil returnya dicatat owner:
-//   uang  — uang kembali: satu catatan operasional bernominal minus (`returDari`),
-//           jadi kas O&S / uang pusat bertambah pada tanggal itu. Kalau kembalinya
-//           kurang dari harga beli, selisihnya jadi rugi.
-//   ganti — diganti barang baru: kembali jadi stok.
-//   rugi  — tidak bisa diretur: jadi beban.
+// Barang yang tidak jadi dipakai (permintaan owner, 1 Jan 2027), hanya dua hasil:
+//   uang  — refund: satu catatan operasional bernominal minus (`returDari`), jadi
+//           kas O&S / uang pusat bertambah pada tanggal itu. Kalau kembalinya
+//           kurang dari harga beli, selisihnya jadi `rugi`.
+//   rugi  — hangus rugi: satu catatan tanpa uang keluar (jumlah 0, nonTunai) dengan
+//           `rugi` = nilai barangnya, jadi beban di bulan barang itu hangus.
+// Tukar barang yang sama tidak dicatat; kalau terlanjur ditandai, "Batal refund"
+// mengembalikannya ke stok (status 'ganti').
 import { db } from '@/lib/firebase'
 import { doc, getDoc, runTransaction } from 'firebase/firestore'
 import { isiDibayar, simpanBiaya } from '@/lib/operasional'
-import { AKUN_STOK, KATEGORI_STOK, hitungStokAda, namaStok } from '@/lib/stok'
+import { AKUN_STOK, KATEGORI_STOK, hitungStokAda, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
+import { tanggalWIB } from '@/lib/tanggal'
 
 const refStok = (id) => doc(db, 'biayaOperasional', id)
 // Field retur `rid` yang baru, setelah dipastikan statusnya masih `dari`.
@@ -24,18 +26,39 @@ const ubahSaja = (b, rid, dari, x) => runTransaction(db, async (tx) => {
   tx.update(refStok(b.id), ganti(snap.data(), rid, dari, x))
 })
 
-export async function selesaikanRetur(b, r, { hasil, nominal, dari, tanggal }) {
-  if (hasil !== 'uang') return ubahSaja(b, r.rid, 'menunggu', { status: hasil, selesai: tanggal })
-  if (!(nominal > 0) || nominal > r.nilai) throw new Error('Uang kembali harus lebih dari 0 dan tidak melebihi harga belinya.')
-  await simpanBiaya(null, {
-    ...KATEGORI_STOK, sub: '', kodeToko: b.kodeToko, akun: AKUN_STOK, jumlah: -nominal, ...isiDibayar(dari, -nominal),
-    keterangan: `Uang retur ${namaStok(b)}`, tanggal, returDari: b.id,
-  }, { ref: refStok(b.id), ubah: (isi, idBiaya) => ganti(isi, r.rid, 'menunggu', { status: 'uang', kembali: nominal, biaya: idBiaya, selesai: tanggal }) })
+const catatan = (b, isi) => ({
+  ...KATEGORI_STOK, sub: '', kodeToko: b.kodeToko, akun: AKUN_STOK, returDari: b.id, ...isi,
+})
+
+export const batalRefund = (b, r) => ubahSaja(b, r.rid, 'menunggu', { status: 'ganti', selesai: tanggalWIB() })
+
+export async function catatRefund(b, r, { nominal, dari, tanggal }) {
+  if (!(nominal > 0) || nominal > r.nilai) throw new Error('Refund harus lebih dari 0 dan tidak melebihi harga belinya.')
+  await simpanBiaya(null, catatan(b, {
+    jumlah: -nominal, ...isiDibayar(dari, -nominal), keterangan: `Refund ${namaStok(b)}`, tanggal, ...(nominal < r.nilai ? { rugi: r.nilai - nominal } : {}),
+  }), { ref: refStok(b.id), ubah: (isi, idBiaya) => ganti(isi, r.rid, 'menunggu', { status: 'uang', kembali: nominal, biaya: idBiaya, selesai: tanggal }) })
 }
 
-// Salah pilih hasil: kembali ke "menunggu", uang returnya ikut dibatalkan.
+const catatHangus = (b, nilai, ubah) => simpanBiaya(null, catatan(b, {
+  jumlah: 0, cash: 0, tfPusat: 0, nonTunai: true, rugi: nilai, keterangan: `Hangus ${namaStok(b)}`, tanggal: tanggalWIB(),
+}), { ref: refStok(b.id), ubah })
+
+// Barang yang sedang menunggu refund ternyata tidak bisa di-refund.
+export const hangusRefund = (b, r) => catatHangus(b, r.nilai, (isi, idBiaya) => ganti(isi, r.rid, 'menunggu', { status: 'rugi', biaya: idBiaya, selesai: tanggalWIB() }))
+
+// Barang di rak langsung dinyatakan hangus.
+export const hangusStok = (b, qty) => {
+  const nilai = nilaiAmbil(b, qty)
+  return catatHangus(b, nilai, (isi, idBiaya) => {
+    if (qty < 1 || qty > sisaStok(isi) || nilaiAmbil(isi, qty) !== nilai) throw new Error('Stoknya baru saja berubah. Coba lagi.')
+    const baru = { qty, nilai, tanggal: tanggalWIB(), selesai: tanggalWIB(), status: 'rugi', biaya: idBiaya }
+    return { [`stokRetur.${idBiaya}`]: baru, stokAda: hitungStokAda({ ...isi, stokRetur: { ...isi.stokRetur, [idBiaya]: baru } }) }
+  })
+}
+
+// Salah pilih hasil: kembali ke "menunggu", catatan refund / hangusnya ikut dihapus.
 export async function bukaLagiRetur(b, r) {
-  const catatan = r.biaya ? await getDoc(refStok(r.biaya)) : null
-  if (!catatan?.exists()) return ubahSaja(b, r.rid, r.status, { status: 'menunggu' })
-  await simpanBiaya({ id: r.biaya, ...catatan.data() }, null, { ref: refStok(b.id), ubah: (isi) => ganti(isi, r.rid, r.status, { status: 'menunggu' }) })
+  const lama = r.biaya ? await getDoc(refStok(r.biaya)) : null
+  if (!lama?.exists()) return ubahSaja(b, r.rid, r.status, { status: 'menunggu' })
+  await simpanBiaya({ id: r.biaya, ...lama.data() }, null, { ref: refStok(b.id), ubah: (isi) => ganti(isi, r.rid, r.status, { status: 'menunggu' }) })
 }

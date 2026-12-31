@@ -3,7 +3,7 @@
 // Stok sparepart: semua belanja operasional dengan akun 'Persediaan sparepart'
 // (lihat lib/stok.js). Sisa berkurang otomatis saat dipilih di pekerjaan
 // transaksi. Owner bisa menambah belanja, mendata stok lama & mencocokkan sisa;
-// akun toko melihat dan menandai barang cacat. Hasil retur dicatat owner.
+// akun toko melihat dan menandai barang cacat. Refund & hangus dicatat owner.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
@@ -12,8 +12,9 @@ import PilihUnit from '@/components/PilihUnit'
 import { collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
 import { DIBAYAR, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { tanggalWIB } from '@/lib/tanggal'
-import { AKUN_STOK, KATEGORI_STOK, hargaStok, hitungStokAda, kueriStok, kueriStokAda, namaStok, nilaiKeluar, nilaiSisa, returMenunggu, sisaStok, tandaiCacat, totalPakai, totalRetur } from '@/lib/stok'
-import { bukaLagiRetur, selesaikanRetur } from '@/lib/retur'
+import { AKUN_STOK, KATEGORI_STOK, hargaStok, hitungStokAda, kueriStok, kueriStokAda, namaStok, nilaiAmbil, nilaiKeluar, nilaiSisa, returMenunggu, sisaStok, tandaiCacat, totalPakai, totalRetur } from '@/lib/stok'
+import { batalRefund, bukaLagiRetur, catatRefund, hangusRefund, hangusStok } from '@/lib/retur'
+import { serverHangus } from '@/lib/akunOperasional'
 import { jamSampai, kueriServer } from '@/lib/server'
 
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -57,7 +58,7 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
   const totalHarga = lama ? angka(f.total) * qtyDari(f) : angka(f.total)
   const qty = angka(f.qty)
   const keluar = b ? qty - terpakai - (f.sisa === '' ? qty - terpakai : angka(f.sisa)) : 0
-  const salah = !b || !qty ? '' : qty < terpakai ? `Sudah dipakai / diretur ${terpakai}.` : keluar < 0 ? `Sisa paling banyak ${qty - terpakai}.` : ''
+  const salah = !b || !qty ? '' : qty < terpakai ? `Sudah dipakai / refund ${terpakai}.` : keluar < 0 ? `Sisa paling banyak ${qty - terpakai}.` : ''
   const bisa = f.nama.trim() && qty > 0 && !salah && !sibuk && (b || (angka(f.total) > 0 && f.tanggal && f.toko))
 
   const simpan = async () => {
@@ -152,10 +153,10 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
   )
 }
 
-const NAMA_HASIL = { menunggu: 'Menunggu', uang: 'Uang kembali', ganti: 'Diganti barang', rugi: 'Jadi rugi' }
+const NAMA_HASIL = { menunggu: 'Menunggu refund', uang: 'Refund', ganti: 'Batal refund', rugi: 'Hangus rugi' }
 const kelasPil = (aktif) => `flex-1 h-9 rounded-full text-[13px] ${aktif ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`
 
-// Menandai barang di rak yang ternyata cacat + riwayat returnya.
+// Barang di rak yang di-refund atau hangus + riwayatnya. Hangus hanya oleh owner.
 function BagianCacat({ b, bisaUbah }) {
   const [qty, setQty] = useState(1)
   const [sibuk, setSibuk] = useState(false)
@@ -170,22 +171,28 @@ function BagianCacat({ b, bisaUbah }) {
   if (!sisa && !riwayat.length) return null
   return (
     <div className="mt-4">
-      <div className="flex items-center gap-1">
-        <p className="flex-1 text-[13px] text-gray-500">Retur ke penjual</p>
+      <div className="h-9 flex items-center gap-1">
+        <p className="flex-1 text-[13px] text-gray-500">Tidak jadi dipakai</p>
         {sisa > 1 && <>
-          <button type="button" aria-label="Kurangi jumlah retur" disabled={n <= 1} onClick={() => setQty(n - 1)} className="w-9 h-9 rounded-full text-lg text-gray-500 disabled:opacity-30">−</button>
+          <button type="button" aria-label="Kurangi jumlah" disabled={n <= 1} onClick={() => setQty(n - 1)} className="w-9 h-9 rounded-full text-lg text-gray-500 disabled:opacity-30">−</button>
           <span className="w-5 text-center text-sm font-semibold tabular-nums text-gray-900">{n}</span>
-          <button type="button" aria-label="Tambah jumlah retur" disabled={n >= sisa} onClick={() => setQty(n + 1)} className="w-9 h-9 rounded-full text-lg text-blue-600 disabled:opacity-30">+</button>
+          <button type="button" aria-label="Tambah jumlah" disabled={n >= sisa} onClick={() => setQty(n + 1)} className="w-9 h-9 rounded-full text-lg text-blue-600 disabled:opacity-30">+</button>
         </>}
-        {sisa > 0 && <button type="button" disabled={sibuk} onClick={() => confirm(`${n} ${namaStok(b)} masuk daftar Perlu diretur?`) && jalankan(() => tandaiCacat(b.id, n))}
-          className="h-9 px-3 rounded-lg bg-red-50 text-[13px] font-medium text-red-600 disabled:opacity-40">Retur</button>}
       </div>
+      {sisa > 0 && (
+        <div className="mt-1 flex gap-2">
+          <button type="button" disabled={sibuk} onClick={() => confirm(`${n} ${namaStok(b)} menunggu refund?`) && jalankan(() => tandaiCacat(b.id, n))}
+            className="flex-1 h-10 rounded-xl bg-gray-100 text-sm font-medium text-gray-700 disabled:opacity-40">Refund</button>
+          {bisaUbah && <button type="button" disabled={sibuk} onClick={() => confirm(`${n} ${namaStok(b)} hangus? Toko rugi ${formatRp(nilaiAmbil(b, n))}.`) && jalankan(() => hangusStok(b, n))}
+            className="flex-1 h-10 rounded-xl bg-red-50 text-sm font-medium text-red-600 disabled:opacity-40">Hangus rugi</button>}
+        </div>
+      )}
       {riwayat.length > 0 && (
         <ul className="mt-1 divide-y divide-gray-100">
           {riwayat.map((r) => (
             <li key={r.rid} className="py-2 flex items-center justify-between gap-3 text-sm">
               <span className="min-w-0"><span className="block truncate text-gray-900">×{r.qty} {NAMA_HASIL[r.status]}{r.status === 'uang' && ` ${formatRp(r.kembali)}`}</span><span className="block truncate text-xs text-gray-400">{[tgl(r.tanggal), r.nama, r.merk].filter(Boolean).join(' · ')}</span></span>
-              {bisaUbah && r.status !== 'menunggu' && <button type="button" disabled={sibuk} onClick={() => confirm('Buka lagi retur ini? Hasil yang tercatat dibatalkan.') && jalankan(() => bukaLagiRetur(b, r))} className="shrink-0 text-[13px] text-blue-600 disabled:opacity-40">Buka lagi</button>}
+              {bisaUbah && r.status !== 'menunggu' && <button type="button" disabled={sibuk} onClick={() => confirm('Buka lagi? Hasil yang tercatat dibatalkan.') && jalankan(() => bukaLagiRetur(b, r))} className="shrink-0 text-[13px] text-blue-600 disabled:opacity-40">Buka lagi</button>}
             </li>
           ))}
         </ul>
@@ -194,40 +201,35 @@ function BagianCacat({ b, bisaUbah }) {
   )
 }
 
-// Owner mencatat hasil retur satu barang cacat.
-function LembarRetur({ b, r, bisaUbah, onTutup }) {
-  const [hasil, setHasil] = useState('uang')
+// Barang yang menunggu refund: owner mencatat uangnya, atau menyatakan hangus.
+function LembarRefund({ b, r, bisaUbah, onTutup }) {
   const [nominal, setNominal] = useState(r.nilai)
   // Uangnya kembali ke yang membayar; stok lama dulu dibayar pusat.
   const [dari, setDari] = useState(b.stokAwal || b.tfPusat > 0 ? 'pusat' : 'toko')
   const [tanggal, setTanggal] = useState(tanggalWIB)
   const [sibuk, setSibuk] = useState(false)
-  const salah = hasil === 'uang' && nominal > r.nilai ? `Paling banyak ${formatRp(r.nilai)}.` : ''
-  const bisa = !sibuk && !salah && (hasil !== 'uang' || (nominal > 0 && tanggal))
-  const simpan = async () => {
+  const salah = nominal > r.nilai ? `Paling banyak ${formatRp(r.nilai)}.` : ''
+  const jalankan = async (aksi) => {
     setSibuk(true)
-    try { await selesaikanRetur(b, r, { hasil, nominal, dari, tanggal }); onTutup() } catch (e) { setSibuk(false); alert('Gagal menyimpan: ' + e.message) }
+    try { await aksi(); onTutup() } catch (e) { setSibuk(false); alert('Gagal menyimpan: ' + e.message) }
   }
   return (
-    <Lembar judul={`Retur ${namaStok(b)}`} onTutup={() => !sibuk && onTutup()}>
+    <Lembar judul={`Refund ${namaStok(b)}`} onTutup={() => !sibuk && onTutup()}>
       <p className="-mt-2 mb-3 text-[13px] text-gray-500">×{r.qty} · {formatRp(r.nilai)} · sejak {tgl(r.tanggal)}{r.nama && ` · ${r.nama} ${r.merk || ''}`}</p>
-      {!bisaUbah ? <p className="py-4 text-center text-sm text-gray-500">Menunggu diretur.</p> : (
+      {!bisaUbah ? <p className="py-4 text-center text-sm text-gray-500">Menunggu refund.</p> : (
         <div className="flex flex-col gap-3">
-          <div role="radiogroup" aria-label="Hasil retur" className="flex gap-1.5">
-            {['uang', 'ganti', 'rugi'].map((k) => <button key={k} type="button" role="radio" aria-checked={hasil === k} onClick={() => setHasil(k)} className={kelasPil(hasil === k)}>{NAMA_HASIL[k]}</button>)}
+          <Isian label="Uang kembali (Rp)"><input aria-label="Uang kembali (Rp)" inputMode="numeric" value={nominal ? nominal.toLocaleString('id-ID') : ''} placeholder="0" onChange={(e) => setNominal(angka(e.target.value))} className={kelasInput} /></Isian>
+          <div role="radiogroup" aria-label="Masuk ke" className="flex flex-wrap gap-1.5">
+            <span className="w-full text-[13px] text-gray-500">Masuk ke</span>
+            {Object.entries(DIBAYAR).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={dari === k} onClick={() => setDari(k)} className={kelasPil(dari === k)}>{label}</button>)}
           </div>
-          <div className="min-h-[16.5rem] flex flex-col gap-3">
-            {hasil === 'uang' ? <>
-              <Isian label="Uang kembali (Rp)"><input aria-label="Uang kembali (Rp)" inputMode="numeric" value={nominal ? nominal.toLocaleString('id-ID') : ''} placeholder="0" onChange={(e) => setNominal(angka(e.target.value))} className={kelasInput} /></Isian>
-              <div role="radiogroup" aria-label="Masuk ke" className="flex flex-wrap gap-1.5">
-                <span className="w-full text-[13px] text-gray-500">Masuk ke</span>
-                {Object.entries(DIBAYAR).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={dari === k} onClick={() => setDari(k)} className={kelasPil(dari === k)}>{label}</button>)}
-              </div>
-              <Isian label="Tanggal"><input type="date" aria-label="Tanggal" value={tanggal} max={tanggalWIB()} onChange={(e) => setTanggal(e.target.value)} className={kelasInput} /></Isian>
-              {salah ? <p className="text-[13px] text-red-600">{salah}</p> : nominal < r.nilai && <p className="text-[13px] text-gray-500">Selisih {formatRp(r.nilai - nominal)} jadi rugi.</p>}
-            </> : <p className="text-[13px] text-gray-500">{hasil === 'ganti' ? `${r.qty} barang pengganti masuk lagi ke stok.` : `${formatRp(r.nilai)} dihitung sebagai beban.`}</p>}
+          <Isian label="Tanggal"><input type="date" aria-label="Tanggal" value={tanggal} max={tanggalWIB()} onChange={(e) => setTanggal(e.target.value)} className={kelasInput} /></Isian>
+          <p className={`h-5 text-[13px] ${salah ? 'text-red-600' : 'text-gray-500'}`}>{salah || (nominal > 0 && nominal < r.nilai && `Selisih ${formatRp(r.nilai - nominal)} jadi rugi.`)}</p>
+          <button type="button" disabled={sibuk || !!salah || !(nominal > 0) || !tanggal} onClick={() => jalankan(() => catatRefund(b, r, { nominal, dari, tanggal }))} className="h-12 rounded-xl bg-blue-600 text-white font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan refund'}</button>
+          <div className="flex gap-2">
+            <button type="button" disabled={sibuk} onClick={() => confirm('Batal refund? Barangnya kembali ke stok.') && jalankan(() => batalRefund(b, r))} className="flex-1 h-10 rounded-xl bg-gray-100 text-sm font-medium text-gray-700 disabled:opacity-40">Batal refund</button>
+            <button type="button" disabled={sibuk} onClick={() => confirm(`Tidak bisa refund? Toko rugi ${formatRp(r.nilai)}.`) && jalankan(() => hangusRefund(b, r))} className="flex-1 h-10 rounded-xl bg-red-50 text-sm font-medium text-red-600 disabled:opacity-40">Hangus rugi</button>
           </div>
-          <button type="button" disabled={!bisa} onClick={simpan} className="h-12 rounded-xl bg-blue-600 text-white font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
         </div>
       )}
     </Lembar>
@@ -268,16 +270,21 @@ export default function Stok() {
 
   const alihHabis = () => {
     setBukaHabis(!bukaHabis)
-    if (!bukaHabis) getDocs(kueriStok(tokoSendiri)).then((s) => setStokHabis(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokArsip && !b.returDari && !b.sewaSampai))).catch(() => setGagal(true))
+    if (!bukaHabis) getDocs(kueriStok(tokoSendiri)).then((s) => setStokHabis(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokArsip && !b.returDari && (!b.sewaSampai || serverHangus(b))))).catch(() => setGagal(true))
   }
   // Yang dibaca langsung (stokAda) lebih baru daripada salinan daftar habis.
   const stok = stokAda && [...stokAda, ...(stokHabis || []).filter((b) => !stokAda.some((x) => x.id === b.id))]
 
   const q = cari.trim().toLowerCase()
-  const punya = (stok || []).filter((b) => !toko || b.kodeToko === toko)
+  const punya = (stok || []).filter((b) => !b.sewaSampai && (!toko || b.kodeToko === toko))
   const isi = punya.filter((b) => !q || namaStok(b).toLowerCase().includes(q)).sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
   const habis = isi.filter((b) => b.stokQty && sisaStok(b) === 0 && !returMenunggu(b).length)
   const retur = isi.flatMap((b) => returMenunggu(b).map((r) => ({ b, r })))
+  // Hangus: barang yang dinyatakan hangus & sewa server yang habis tanpa dipakai.
+  const hangus = !bukaHabis ? [] : [
+    ...isi.flatMap((b) => Object.entries(b.stokRetur || {}).filter(([, r]) => r.status === 'rugi').map(([rid, r]) => ({ kunci: rid, b, nilai: r.nilai, tanggal: r.selesai || r.tanggal, qty: r.qty }))),
+    ...(stokHabis || []).filter((b) => serverHangus(b) && (!toko || b.kodeToko === toko) && (!q || namaStok(b).toLowerCase().includes(q))).map((b) => ({ kunci: b.id, b, nilai: b.jumlah, tanggal: b.tanggal, server: true })),
+  ].sort((x, y) => (y.tanggal || '').localeCompare(x.tanggal || ''))
   const ada = isi.filter((b) => !b.stokQty || sisaStok(b) > 0)
   const pilihRetur = lembar?.rid && retur.find((x) => x.b.id === lembar.id && x.r.rid === lembar.rid)
   const barang = lembar && lembar !== 'baru' && !lembar.rid ? (stok || []).find((b) => b.id === lembar) : null
@@ -342,8 +349,8 @@ export default function Stok() {
                 </ul>
               </>}
               {retur.length > 0 && <>
-                <p className="mt-3 mb-1 px-1 text-xs font-medium text-red-600">Perlu diretur · {retur.length}</p>
-                <ul aria-label="Perlu diretur" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
+                <p className="mt-3 mb-1 px-1 text-xs font-medium text-red-600">Menunggu refund · {retur.length}</p>
+                <ul aria-label="Menunggu refund" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
                   {retur.map(({ b, r }) => (
                     <li key={r.rid}><button type="button" onClick={() => setLembar({ id: b.id, rid: r.rid })} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
                       <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(b)}</span><span className="block truncate text-xs text-gray-400">{[`sejak ${tgl(r.tanggal)}`, r.nama, !toko && b.kodeToko].filter(Boolean).join(' · ')}</span></span>
@@ -356,14 +363,25 @@ export default function Stok() {
               {ada.length > 0 && <ul aria-label="Stok tersedia" className="mt-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{ada.map(baris)}</ul>}
               {(
                 <>
-                  <button type="button" aria-expanded={bukaHabis} onClick={alihHabis} className="mt-3 mb-1 px-1 py-1 text-xs font-medium text-gray-500">Yang sudah habis {bukaHabis ? '▴' : '▾'}</button>
-                  {bukaHabis && habis.length === 0 && <p className="px-1 text-xs text-gray-400">{stokHabis ? 'Belum ada.' : 'Memuat…'}</p>}
+                  <button type="button" aria-expanded={bukaHabis} onClick={alihHabis} className="mt-3 mb-1 px-1 py-1 text-xs font-medium text-gray-500">Habis & hangus {bukaHabis ? '▴' : '▾'}</button>
+                  {bukaHabis && habis.length + hangus.length === 0 && <p className="px-1 text-xs text-gray-400">{stokHabis ? 'Belum ada.' : 'Memuat…'}</p>}
                   {bukaHabis && habis.length > 0 && <ul aria-label="Stok habis" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">{habis.map(baris)}</ul>}
+                  {hangus.length > 0 && <>
+                    <p className="mt-3 mb-1 px-1 flex justify-between text-xs font-medium text-red-600"><span>Hangus rugi</span><span className="tabular-nums">{formatRp(hangus.reduce((s, x) => s + x.nilai, 0))}</span></p>
+                    <ul aria-label="Hangus rugi" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
+                      {hangus.map((x) => (
+                        <li key={x.kunci}><button type="button" disabled={x.server} onClick={() => setLembar(x.b.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left">
+                          <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(x.b)}{x.qty > 1 && ` ×${x.qty}`}</span><span className="block truncate text-xs text-gray-400">{[tgl(x.tanggal), x.server && 'sewa server tidak terpakai', !toko && x.b.kodeToko].filter(Boolean).join(' · ')}</span></span>
+                          <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{formatRp(x.nilai)}</span>
+                        </button></li>
+                      ))}
+                    </ul>
+                  </>}
                 </>
               )}
             </>
           )}
-      {pilihRetur && <LembarRetur key={lembar.rid} b={pilihRetur.b} r={pilihRetur.r} bisaUbah={owner} onTutup={() => setLembar(null)} />}
+      {pilihRetur && <LembarRefund key={lembar.rid} b={pilihRetur.b} r={pilihRetur.r} bisaUbah={owner} onTutup={() => setLembar(null)} />}
       {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={toko} daftarToko={daftarToko} bisaUbah={owner} onTutup={() => setLembar(null)} />}
     </div>
   )

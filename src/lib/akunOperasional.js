@@ -13,6 +13,7 @@ export const AKUN_BEBAN = [
   'Pemasaran', 'Perlengkapan toko', 'Perbaikan & pemeliharaan', 'Pelatihan', 'Umum & iuran',
   'Penyusutan', 'Beban keuangan',
 ]
+export const AKUN_HANGUS = 'Hangus rugi' // otomatis, tidak dipilih sendiri
 export const AKUN_STOK = 'Persediaan sparepart' // lihat lib/stok.js
 export const AKUN_BUKAN_BEBAN = [AKUN_STOK, 'Angsuran pinjaman', 'Sewa dibayar di muka', 'Aset tetap', 'Prive (pribadi)']
 
@@ -47,10 +48,12 @@ export const akunBawaan = (k) => {
 export const akunBiaya = (b) => b.akun || akunBawaan(b)
 export const bukanBeban = (akun) => AKUN_BUKAN_BEBAN.includes(akun)
 
-// Stok yang jadi rugi: keluar di luar transaksi (rusak, hilang, latihan), retur
-// yang gagal, dan selisih uang retur yang kembali kurang dari harga belinya.
+// Stok yang keluar di luar transaksi (rusak, hilang, latihan). Barang hangus &
+// refund yang kurang dari harga beli punya catatan sendiri dengan `rugi`
+// (lib/retur.js), supaya masuk di bulan kejadiannya, bukan bulan belanjanya.
 export const rugiStok = (b) => (b.stokQty ? Math.round((b.jumlah || 0) * (b.stokKeluar || 0) / b.stokQty) : 0)
-  + Object.values(b.stokRetur || {}).reduce((s, r) => s + (r.status === 'rugi' ? r.nilai || 0 : r.status === 'uang' ? (r.nilai || 0) - (r.kembali || 0) : 0), 0)
+// Sewa server yang waktunya habis tanpa dipakai satu pekerjaan pun.
+export const serverHangus = (b) => !!b.sewaSampai && !Object.keys(b.stokPakai || {}).length && Date.parse(b.sewaSampai) <= Date.now()
 
 // Stok lama yang didata ulang (stokAwal) tidak punya uang keluar: hanya ruginya.
 // Satu catatan -> [[akun, nominal]]. Hampir selalu satu; belanja stok yang
@@ -60,9 +63,10 @@ export const bagianAkun = (b) => {
   const a = akunBiaya(b)
   const jumlah = b.jumlah || 0
   const keluar = a === AKUN_STOK ? rugiStok(b) : 0
-  if (b.sewaSampai && !Object.keys(b.stokPakai || {}).length) return [['Biaya langsung servis', jumlah]]
-  if (b.stokAwal) return keluar > 0 ? [['Biaya langsung servis', keluar]] : []
-  return keluar > 0 ? [['Biaya langsung servis', keluar], [a, jumlah - keluar]].filter(([, n]) => n) : [[a, jumlah]]
+  if (b.rugi) return [[AKUN_HANGUS, b.rugi], [a, jumlah - b.rugi]].filter(([, n]) => n)
+  if (serverHangus(b)) return [[AKUN_HANGUS, jumlah]]
+  if (b.stokAwal) return keluar > 0 ? [[AKUN_HANGUS, keluar]] : []
+  return keluar > 0 ? [[AKUN_HANGUS, keluar], [a, jumlah - keluar]].filter(([, n]) => n) : [[a, jumlah]]
 }
 
 // Daftar biaya -> { beban: [[akun, total]], bukan: [[akun, total]], totalBeban, totalBukan }

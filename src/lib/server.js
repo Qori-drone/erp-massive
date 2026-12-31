@@ -5,7 +5,8 @@
 // masih jamnya, pekerjaan boleh memilihnya; biayanya DIBAGI RATA ke semua
 // pekerjaan yang memakai (stokPakai, sama seperti stok), jadi modal pekerjaan
 // lain ikut mengecil setiap ada yang bergabung — termasuk yang sudah diambil.
-// Belum ada yang memakai = dihitung beban (lib/akunOperasional.js).
+// Waktunya habis tanpa ada yang memakai = hangus rugi otomatis (serverHangus di
+// lib/akunOperasional.js).
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import { catatDeltaMargin } from '@/lib/keuanganHarian'

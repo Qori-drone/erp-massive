@@ -12,12 +12,12 @@
 //   stokPakai — { [idPekerjaan]: { trx, nama, merk, qty, nilai, tanggal } }
 //   stokCek   — true: sisanya belum pernah dicocokkan dengan barang aslinya
 //   stokRetur — { [id]: { qty, nilai, tanggal, trx?, nama?, merk?, status, kembali?,
-//               biaya? } } barang cacat. status: menunggu | uang (uang kembali) |
-//               ganti (diganti, kembali jadi stok) | rugi. Lihat lib/retur.js
+//               biaya? } } barang cacat. status: menunggu | uang (refund) |
+//               ganti (kembali jadi stok) | rugi (hangus). Lihat lib/retur.js
 //   stokAda   — lihat hitungStokAda di bawah
 //   stokAwal  — true: stok lama yang didata ulang, tidak ada uang keluar (nonTunai)
 //   stokArsip — true: catatan lama yang tidak dipakai lagi sebagai stok
-// Catatan dengan `returDari` (id barang) = uang retur yang kembali, nominal minus.
+// Catatan dengan `returDari` (id barang) = refund (nominal minus) atau hangus (rugi).
 // Sisa selalu dihitung dari situ, tidak disimpan, supaya tidak bisa selisih.
 //
 // Satu pintu (31 Des 2026): sparepart hanya masuk lewat belanja stok (O&S atau

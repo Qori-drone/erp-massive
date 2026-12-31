@@ -170,7 +170,7 @@ const importDefault = async () => {
   }
 
   const hapusBiaya = async (id) => {
-    if (daftarBiaya.find((b) => b.id === id)?.returDari) { alert('Ini uang retur barang. Mengubahnya lewat halaman Stok.'); return }
+    if (daftarBiaya.find((b) => b.id === id)?.returDari) { alert('Catatan refund / hangus. Mengubahnya lewat halaman Stok.'); return }
     if (adaPemakaian(daftarBiaya.find((b) => b.id === id) || {})) { alert('Stok ini sudah dipakai di transaksi. Hapus dulu dari pekerjaannya.'); return }
     await simpanBiaya(daftarBiaya.find((b) => b.id === id), null)
   }

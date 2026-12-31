@@ -457,7 +457,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
   const sudahCocok = f.stok.length > 0 && cariSaran((daftarStok || []).filter((b) => f.stok.some((x) => x.id === b.id))).saran.length > 0
   const pakaiBarang = (id) => setF((x) => (x.stok.some((s) => s.id === id) ? x : { ...x, stok: [...x.stok, { id, qty: 1 }] }))
   const ubahStok = (id, qty) => setF((x) => ({ ...x, stok: qty > 0 ? x.stok.map((s) => (s.id === id ? { ...s, qty } : s)) : x.stok.filter((s) => s.id !== id) }))
-  // Satu barang cacat: keluar dari pekerjaan, masuk daftar retur saat disimpan.
+  // Satu barang cacat: keluar dari pekerjaan, menunggu refund saat disimpan.
   const jadiCacat = (id) => setF((x) => {
     const n = x.cacat.find((c) => c.id === id)?.qty || 0
     return {
@@ -547,7 +547,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
           ))}
           {f.cacat.map((c) => (
             <p key={c.id} data-cacat={c.id} className="mb-1.5 pl-3 pr-1.5 rounded-lg bg-red-50 flex items-center gap-2 text-[13px] text-red-700">
-              <span className="flex-1 min-w-0 py-1.5 break-words">{daftarStok?.find((b) => b.id === c.id) ? namaStok(daftarStok.find((b) => b.id === c.id)) : 'Barang'} ×{c.qty} cacat, masuk daftar retur</span>
+              <span className="flex-1 min-w-0 py-1.5 break-words">{daftarStok?.find((b) => b.id === c.id) ? namaStok(daftarStok.find((b) => b.id === c.id)) : 'Barang'} ×{c.qty} cacat, menunggu refund</span>
               <button type="button" onClick={() => setF((x) => ({ ...x, cacat: x.cacat.filter((y) => y.id !== c.id) }))} className="shrink-0 h-8 px-1.5 text-gray-600">Urungkan</button>
             </p>
           ))}
