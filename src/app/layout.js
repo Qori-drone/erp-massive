@@ -20,10 +20,10 @@ const menuOwner = [
   { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'TOKO' },
   { label: 'Penentuan Gaji', icon: '💵', href: '/penggajian', grup: 'TOKO' },
   { label: 'Pengambilan Gaji', icon: '💴', href: '/pengambilan-gaji', grup: 'TOKO' },
-  { label: 'Operasional', icon: '🏢', href: '/operasional', grup: 'TOKO' },
-  { label: 'Stok', icon: '📦', href: '/stok', grup: 'TOKO' },
+  { label: 'Operasional', labelHp: 'O&S', icon: '🏢', href: '/operasional', grup: 'TOKO' },
+  { label: 'Stok', labelHp: 'O&S', icon: '📦', href: '/stok', grup: 'TOKO' },
   { label: 'Arus Kas', icon: '💧', href: '/arus-kas', grup: 'TOKO' },
-  { label: 'Kas Opname', icon: '💰', href: '/kas', grup: 'TOKO' },
+  { label: 'Kas Terkini', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
   { label: 'Postingan FB', icon: '📣', href: '/postingan-fb', grup: 'MARKETING' },
@@ -55,7 +55,7 @@ const menuOwner = [
 // Halaman Operasional ada di grup TOKO untuk owner, tapi manajemen tetap boleh
 // membukanya — di menunya tetap tampil di grup OPERASIONAL.
 const menuManajemen = menuOwner
-  .map((item) => (item.href === '/operasional' ? { ...item, grup: 'OPERASIONAL' } : item))
+  .map((item) => (item.href === '/operasional' ? { ...item, labelHp: undefined, grup: 'OPERASIONAL' } : item))
   .filter((item) => item.grup !== 'TOKO' && item.grup !== 'MASTER' && item.grup !== 'PRIBADI OWNER' && item.grup !== 'KURSUS PRIVAT')
 
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
@@ -243,17 +243,18 @@ function JudulTokoHp({ user, onLogout }) {
 }
 
 // HP: bar navigasi bawah untuk pindah antar halaman dalam satu bagian (toko:
-// Transaksi, Stok, Operasional, Kas Opname, Setoran; staf & keuangan: lihat NAV_STAF, NAV_KEUANGAN) sekali ketuk. Hanya tampil
+// Transaksi, O&S, Kas Terkini, Setoran; staf & keuangan: lihat NAV_STAF, NAV_KEUANGAN) sekali ketuk. Hanya tampil
 // selama sedang di salah satu halaman itu — di Dashboard dan menu lain
 // (owner) bar ini tidak muncul; pindah bagian lewat menu ☰.
 // Disembunyikan saat sedang mengetik (keyboard terbuka) supaya tidak ikut naik
 // menutupi isian. Tingginya dibagikan lewat CSS var --tinggi-bawah supaya
 // elemen yang menempel di bawah (kartu Transaksi, dsb.) bergeser ke atasnya.
+const diHalaman = (n, pathname) => [n.href, n.juga].some((h) => h && (pathname === h || pathname.startsWith(h + '/')))
 const NAV_TOKO = [
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
-  { href: '/stok', label: 'Stok', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
-  { href: '/operasional', label: 'Operasional', ikon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' },
-  { href: '/kas', label: 'Kas Opname', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
+  // Operasional & Stok satu tombol; pindahnya lewat PilihOS di atas halamannya.
+  { href: '/operasional', juga: '/stok', label: 'O&S', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
+  { href: '/kas', label: 'Kas Terkini', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
   { href: '/setoran', label: 'Setoran & Modal', labelBar: 'Setoran', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
 ]
 // Bagian Staf (owner): urut dari orangnya, kehadiran, hasil kerja, lalu gajinya.
@@ -272,7 +273,7 @@ const NAV_KEUANGAN = [
 ]
 // Tombol untuk bagian yang sedang dibuka; kosong = halaman ini tanpa tombol.
 const navBagian = (menu, pathname) => {
-  const bagian = [NAV_TOKO, NAV_STAF, NAV_KEUANGAN].find((b) => b.some((n) => pathname === n.href || pathname.startsWith(n.href + '/'))) || []
+  const bagian = [NAV_TOKO, NAV_STAF, NAV_KEUANGAN].find((b) => b.some((n) => diHalaman(n, pathname))) || []
   return bagian.filter((n) => menu.some((m) => m.href === n.href))
 }
 const TINGGI_NAV_BAWAH = 'calc(56px + env(safe-area-inset-bottom, 0px))'
@@ -301,7 +302,7 @@ function NavBawahHp({ menu, pathname }) {
     <nav aria-label="Navigasi utama"
       className="md:hidden fixed inset-x-0 bottom-0 z-40 flex bg-white border-t border-gray-200 shadow-[0_-1px_6px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]">
       {item.map((n) => {
-        const aktif = pathname === n.href || pathname.startsWith(n.href + '/')
+        const aktif = diHalaman(n, pathname)
         return (
           <Link key={n.href} href={n.href} aria-current={aktif ? 'page' : undefined}
             className="group flex-1 min-w-0 h-14 flex flex-col items-center justify-center gap-0.5 [-webkit-tap-highlight-color:transparent]">
@@ -322,7 +323,7 @@ function NavBawahHp({ menu, pathname }) {
 // halaman (ikon + tulisan sebaris). gelap = dipasang di bar biru akun toko.
 function TombolBagianDesktop({ menu, pathname, gelap = false }) {
   return navBagian(menu, pathname).map((n) => {
-    const aktif = pathname === n.href || pathname.startsWith(n.href + '/')
+    const aktif = diHalaman(n, pathname)
     const warna = gelap
       ? (aktif ? 'bg-white text-blue-700 font-semibold' : 'text-white/85 font-medium hover:bg-white/15')
       : (aktif ? 'bg-blue-100 text-blue-700 font-semibold' : 'text-gray-500 font-medium hover:bg-gray-100 hover:text-gray-700')
@@ -340,10 +341,26 @@ function TombolBagianDesktop({ menu, pathname, gelap = false }) {
 // bar akun toko, jadi posisi menempel di bawahnya sama untuk semua akun).
 function BarBagianDesktop({ menu, pathname }) {
   const bagian = navBagian(menu, pathname)
-  if (bagian.length < 2 || !bagian.some((n) => n.href === pathname)) return null
+  if (bagian.length < 2 || !bagian.some((n) => n.href === pathname || n.juga === pathname)) return null
   return (
     <nav aria-label="Bagian halaman" className="hidden md:flex sticky top-0 z-30 h-[52px] items-center gap-1 px-5 bg-white border-b border-gray-200">
       <TombolBagianDesktop menu={menu} pathname={pathname} />
+    </nav>
+  )
+}
+
+// Tombol O&S berisi dua halaman: Operasional dan Stok.
+const HALAMAN_OS = [['/operasional', 'Operasional'], ['/stok', 'Stok']]
+function PilihOS({ menu, pathname }) {
+  if (!HALAMAN_OS.some(([h]) => h === pathname) || !HALAMAN_OS.every(([h]) => menu.some((m) => m.href === h))) return null
+  return (
+    <nav aria-label="Operasional dan Stok" className="px-3 pt-3 md:pt-5">
+      <div className="flex p-1 rounded-xl bg-gray-200/70 md:max-w-xs md:mx-auto">
+        {HALAMAN_OS.map(([h, label]) => (
+          <Link key={h} href={h} replace aria-current={h === pathname ? 'page' : undefined}
+            className={`flex-1 h-9 flex items-center justify-center rounded-lg text-sm [-webkit-tap-highlight-color:transparent] ${h === pathname ? 'bg-white font-semibold text-blue-700 shadow-sm' : 'text-gray-500'}`}>{label}</Link>
+        ))}
+      </div>
     </nav>
   )
 }
@@ -355,7 +372,7 @@ const MENU_TOKO = [
   { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
   { label: 'Stok', href: '/stok' },
   { label: 'Operasional', href: '/operasional' }, // hanya biaya dari kas Operasional dan Stok
-  { label: 'Kas Opname', href: '/kas' },
+  { label: 'Kas Terkini', href: '/kas' },
   { label: 'Setoran & Modal', href: '/setoran' },
 ]
 
@@ -605,7 +622,7 @@ function AppLayout({ children }) {
       // (bawaan 52px) juga dipakai bagian atas halaman Transaksi yang sticky.
       <div style={{ minHeight: 'var(--layar)', background: '#f1f5f9' }}>
         <NavbarToko user={user} onLogout={handleLogout} pathname={pathname} />
-        <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]">{fiturNonaktif(pathname) ? <PesanNonaktif /> : children}</main>
+        <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]"><PilihOS menu={MENU_TOKO} pathname={pathname} />{fiturNonaktif(pathname) ? <PesanNonaktif /> : children}</main>
         <NavBawahHp menu={MENU_TOKO} pathname={pathname} />
       </div>
     )
@@ -652,6 +669,7 @@ function AppLayout({ children }) {
       <main className={`pt-[52px] md:pt-0 max-md:pb-[var(--tinggi-bawah,0px)] min-w-0 md:min-w-[auto] ${sidebarExpanded ? 'md:ml-[220px]' : 'md:ml-14'}`}
         style={{ flex: 1, minHeight: 'var(--layar)', transition: 'margin-left 0.2s ease' }}>
         <BarBagianDesktop menu={menuUntukRole} pathname={pathname} />
+        <PilihOS menu={menuUntukRole} pathname={pathname} />
         {fiturNonaktif(pathname) ? <PesanNonaktif /> : children}
       </main>
       <NavBawahHp menu={menuUntukRole} pathname={pathname} />

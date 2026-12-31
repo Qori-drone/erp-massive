@@ -45,7 +45,7 @@ export default function HomePage() {
             Selamat datang di ERP Massive Indonesia. Dashboard sedang disiapkan.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-gray-500">
-            Untuk sementara, buka <b className="font-semibold text-gray-700">Transaksi</b>, <b className="font-semibold text-gray-700">Kas Opname</b>, atau{' '}
+            Untuk sementara, buka <b className="font-semibold text-gray-700">Transaksi</b>, <b className="font-semibold text-gray-700">Kas Terkini</b>, atau{' '}
             <b className="font-semibold text-gray-700">Setoran &amp; Modal</b> lewat menu.
           </p>
         </div>
