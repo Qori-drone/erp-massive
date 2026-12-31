@@ -171,14 +171,14 @@ function BagianCacat({ b, bisaUbah }) {
   return (
     <div className="mt-4">
       <div className="flex items-center gap-1">
-        <p className="flex-1 text-[13px] text-gray-500">Cacat / retur</p>
+        <p className="flex-1 text-[13px] text-gray-500">Retur ke penjual</p>
         {sisa > 1 && <>
-          <button type="button" aria-label="Kurangi jumlah cacat" disabled={n <= 1} onClick={() => setQty(n - 1)} className="w-9 h-9 rounded-full text-lg text-gray-500 disabled:opacity-30">−</button>
+          <button type="button" aria-label="Kurangi jumlah retur" disabled={n <= 1} onClick={() => setQty(n - 1)} className="w-9 h-9 rounded-full text-lg text-gray-500 disabled:opacity-30">−</button>
           <span className="w-5 text-center text-sm font-semibold tabular-nums text-gray-900">{n}</span>
-          <button type="button" aria-label="Tambah jumlah cacat" disabled={n >= sisa} onClick={() => setQty(n + 1)} className="w-9 h-9 rounded-full text-lg text-blue-600 disabled:opacity-30">+</button>
+          <button type="button" aria-label="Tambah jumlah retur" disabled={n >= sisa} onClick={() => setQty(n + 1)} className="w-9 h-9 rounded-full text-lg text-blue-600 disabled:opacity-30">+</button>
         </>}
-        {sisa > 0 && <button type="button" disabled={sibuk} onClick={() => confirm(`${n} ${namaStok(b)} cacat dan perlu diretur?`) && jalankan(() => tandaiCacat(b.id, n))}
-          className="h-9 px-3 rounded-lg bg-red-50 text-[13px] font-medium text-red-600 disabled:opacity-40">Tandai cacat</button>}
+        {sisa > 0 && <button type="button" disabled={sibuk} onClick={() => confirm(`${n} ${namaStok(b)} masuk daftar Perlu diretur?`) && jalankan(() => tandaiCacat(b.id, n))}
+          className="h-9 px-3 rounded-lg bg-red-50 text-[13px] font-medium text-red-600 disabled:opacity-40">Retur</button>}
       </div>
       {riwayat.length > 0 && (
         <ul className="mt-1 divide-y divide-gray-100">
@@ -198,7 +198,8 @@ function BagianCacat({ b, bisaUbah }) {
 function LembarRetur({ b, r, bisaUbah, onTutup }) {
   const [hasil, setHasil] = useState('uang')
   const [nominal, setNominal] = useState(r.nilai)
-  const [dari, setDari] = useState('toko')
+  // Uangnya kembali ke yang membayar; stok lama dulu dibayar pusat.
+  const [dari, setDari] = useState(b.stokAwal || b.tfPusat > 0 ? 'pusat' : 'toko')
   const [tanggal, setTanggal] = useState(tanggalWIB)
   const [sibuk, setSibuk] = useState(false)
   const salah = hasil === 'uang' && nominal > r.nilai ? `Paling banyak ${formatRp(r.nilai)}.` : ''
@@ -209,7 +210,7 @@ function LembarRetur({ b, r, bisaUbah, onTutup }) {
   }
   return (
     <Lembar judul={`Retur ${namaStok(b)}`} onTutup={() => !sibuk && onTutup()}>
-      <p className="-mt-2 mb-3 text-[13px] text-gray-500">×{r.qty} · {formatRp(r.nilai)} · cacat {tgl(r.tanggal)}{r.nama && ` · ${r.nama} ${r.merk || ''}`}</p>
+      <p className="-mt-2 mb-3 text-[13px] text-gray-500">×{r.qty} · {formatRp(r.nilai)} · sejak {tgl(r.tanggal)}{r.nama && ` · ${r.nama} ${r.merk || ''}`}</p>
       {!bisaUbah ? <p className="py-4 text-center text-sm text-gray-500">Menunggu diretur.</p> : (
         <div className="flex flex-col gap-3">
           <div role="radiogroup" aria-label="Hasil retur" className="flex gap-1.5">
@@ -345,7 +346,7 @@ export default function Stok() {
                 <ul aria-label="Perlu diretur" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
                   {retur.map(({ b, r }) => (
                     <li key={r.rid}><button type="button" onClick={() => setLembar({ id: b.id, rid: r.rid })} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left active:bg-gray-50">
-                      <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(b)}</span><span className="block truncate text-xs text-gray-400">{[`cacat ${tgl(r.tanggal)}`, r.nama, !toko && b.kodeToko].filter(Boolean).join(' · ')}</span></span>
+                      <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(b)}</span><span className="block truncate text-xs text-gray-400">{[`sejak ${tgl(r.tanggal)}`, r.nama, !toko && b.kodeToko].filter(Boolean).join(' · ')}</span></span>
                       <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-gray-900">×{r.qty}<span className="block text-xs font-normal text-gray-400">{formatRp(r.nilai)}</span></span>
                     </button></li>
                   ))}
