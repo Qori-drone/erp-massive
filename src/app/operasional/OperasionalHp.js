@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom'
 import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import PilihUnit from '@/components/PilihUnit'
+import PilihTokoSparepart from '@/components/PilihTokoSparepart'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
 import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun, serverHangus } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
@@ -86,6 +87,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const [langkah, setLangkah] = useState('') // '' formulir | 'kategori' | 'sub'
   const [cari, setCari] = useState('')
   const [pilihNama, setPilihNama] = useState(false)
+  const [pilihToko, setPilihToko] = useState(false)
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
@@ -101,7 +103,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   // Angsuran KUR baru: otomatis dipisah jadi pokok & bunga (lib/kur.js).
   const kur = !awal.id && f.kategori === KATEGORI_KUR && angka(f.jumlah) === ANGSURAN_KUR ? jadwalKur(f.tanggal) : null
   const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
-    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0)) && (!sewa || (f.sub && angka(f.sewaJam) > 0))
+    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0 && (awal.id || f.beliDi))) && (!sewa || (f.sub && angka(f.sewaJam) > 0))
 
   const simpan = async () => {
     if (!bisa) return
@@ -116,7 +118,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       ...(terbagi || dariSaldo || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
       ...(sewa ? { akun: AKUN_STOK, stokNama: f.sub, sewaMulai: mulai, sewaJam: angka(f.sewaJam), sewaSampai: sewaSampai(f.tanggal, mulai, angka(f.sewaJam)) } : {}),
-      ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty), ...f.barang } : {}),
+      ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty), beliDi: f.beliDi || '', ...f.barang } : {}),
     }
     try {
       if (kur) {
@@ -288,6 +290,11 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
               <span className={`flex-1 min-w-0 break-words text-right text-sm ${f.stokNama ? 'text-gray-900' : 'text-blue-600'}`}>{f.stokNama || 'Pilih'}</span>
               <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
             </button>
+            <button type="button" aria-label="Beli di" onClick={() => setPilihToko(true)} className="w-full h-12 flex items-center gap-3 text-left">
+              <span className="shrink-0 w-24 text-sm text-gray-500">Beli di</span>
+              <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.beliDi ? 'text-gray-900' : 'text-blue-600'}`}>{f.beliDi || 'Pilih'}</span>
+              <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
+            </button>
             <label className="h-12 flex items-center gap-3">
               <span className="shrink-0 w-24 text-sm text-gray-500">Jumlah barang</span>
               <input type="text" aria-label="Jumlah barang" placeholder="0" value={f.stokQty || ''} inputMode="numeric" onChange={(e) => ubah({ stokQty: angka(e.target.value) })}
@@ -319,6 +326,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       </div>
     </Lembar>
     {pilihNama && <PilihUnit untuk="stok" onPilih={(x) => ubah({ stokNama: x.nama, sub: x.part, barang: { stokJenis: x.jenisUnit, stokUniversal: x.universal } })} onTutup={() => setPilihNama(false)} />}
+    {pilihToko && <PilihTokoSparepart judul="Beli di mana?" onPilih={(x) => ubah({ beliDi: x })} onTutup={() => setPilihToko(false)} />}
     </>
   )
 }

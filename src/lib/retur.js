@@ -72,7 +72,7 @@ export async function tukarLain(b, r, { barang, harga, via, saldoToko, tanggal }
     }) },
     { lama: null, data: {
       ...KATEGORI_STOK, kodeToko: b.kodeToko, akun: AKUN_STOK, jumlah: harga, tukar: nilaiTukar, ...(kurang > 0 ? isiVia(via, kurang, saldoToko) : polos),
-      ...barang, stokQty: r.qty, tukarDari: b.id, keterangan: `Tukar dari ${namaStok(b)}`, tanggal,
+      ...barang, ...(b.beliDi ? { beliDi: b.beliDi } : {}), stokQty: r.qty, tukarDari: b.id, keterangan: `Tukar dari ${namaStok(b)}`, tanggal,
     } },
   ], { ref: refStok(b.id), ubah: (isi, idBiaya, ids) => ganti(isi, r.rid, 'menunggu', { status: 'tukar', biaya: idBiaya, barangBaru: ids[1], namaBaru: barang.stokNama, selesai: tanggal }) })
 }

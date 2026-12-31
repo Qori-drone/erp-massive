@@ -125,7 +125,7 @@ export const kunciSparepart = (jenis, pekerjaan) => `#${keluarga(jenis)}|${peker
 export const kunciMerk = (jenis) => `*${kelompok(jenis)}|`
 export const kunciSeri = (jenis, merk) => `${kelompok(jenis)}|${merk}|`
 export const kunciUkuran = (part) => `=${part}|`
-// Toko sparepart langganan (retur nyaldo).
+// Tempat belanja sparepart (beliDi & retur nyaldo).
 export const KUNCI_TOKO_SPAREPART = '@'
 export const tokoSparepartDari = (tambah) => unik(ambil(tambah, KUNCI_TOKO_SPAREPART)).sort((a, b) => a.localeCompare(b, 'id'))
 export const merkDari = (jenis, tambah) => unik([...Object.keys(UNIT[kelompok(jenis)]), ...ambil(tambah, kunciMerk(jenis))])

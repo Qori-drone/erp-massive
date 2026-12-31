@@ -7,6 +7,7 @@
 //
 // Field tambahan di catatan itu:
 //   stokNama  — nama barang
+//   beliDi    — tempat belinya (pilihan di lib/daftarUnit.js, tokoSparepartDari)
 //   stokQty   — jumlah barang yang dibeli (kosong = belum diisi, belum bisa dipakai)
 //   stokKeluar— berkurang di luar transaksi (rusak, hilang, latihan) -> jadi beban
 //   stokPakai — { [idPekerjaan]: { trx, nama, merk, qty, nilai, tanggal } }

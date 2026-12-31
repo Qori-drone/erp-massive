@@ -1,11 +1,11 @@
 'use client'
 
-// Memilih toko sparepart langganan; yang belum ada cukup ditulis sekali.
+// Memilih tempat belanja sparepart (toko langganan, marketplace, orang umum, dll); yang belum ada cukup ditulis sekali.
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { KUNCI_TOKO_SPAREPART, muatTambahan, rapikan, samakan, tambahPilihan, tokoSparepartDari } from '@/lib/daftarUnit'
 
-export default function PilihTokoSparepart({ onPilih, onTutup }) {
+export default function PilihTokoSparepart({ judul = 'Toko sparepart', onPilih, onTutup }) {
   const [daftar, setDaftar] = useState(null)
   const [cari, setCari] = useState('')
   const [sibuk, setSibuk] = useState(false)
@@ -23,10 +23,10 @@ export default function PilihTokoSparepart({ onPilih, onTutup }) {
       <div role="dialog" aria-label="Pilih toko sparepart" onClick={(e) => e.stopPropagation()}
         className="w-full md:max-w-md h-[70dvh] flex flex-col bg-white rounded-t-3xl md:rounded-2xl shadow-2xl px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div className="shrink-0 mb-3 flex items-center">
-          <p className="flex-1 text-[16px] font-semibold text-gray-900">Toko sparepart</p>
+          <p className="flex-1 text-[16px] font-semibold text-gray-900">{judul}</p>
           <button type="button" onClick={onTutup} aria-label="Tutup pilihan" className="w-8 h-8 rounded-full bg-gray-100 text-gray-500">✕</button>
         </div>
-        <input type="search" value={cari} maxLength={40} onChange={(e) => setCari(e.target.value)} placeholder="Cari atau tulis toko baru" aria-label="Cari toko sparepart" className="shrink-0 h-11 mb-3 px-3.5 rounded-xl bg-gray-100 outline-none" />
+        <input type="search" value={cari} maxLength={40} onChange={(e) => setCari(e.target.value)} placeholder="Cari atau tulis yang baru" aria-label="Cari toko sparepart" className="shrink-0 h-11 mb-3 px-3.5 rounded-xl bg-gray-100 outline-none" />
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {!daftar && <p className="py-8 text-center text-sm text-gray-400">Memuat…</p>}
           <div className="grid grid-cols-2 gap-1.5">{tampil.map((x) => <button key={x} type="button" onClick={() => pilih(x)} className="min-w-0 min-h-11 px-2 py-1.5 rounded-xl bg-gray-100 text-[14px] leading-tight text-gray-800 break-words active:bg-gray-200">{x}</button>)}</div>
