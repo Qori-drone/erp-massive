@@ -6,6 +6,7 @@ import EditBagianHp from './_hp/EditBagianHp'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { nomorWA, adaNomorHp, rapikanNoHp } from '@/lib/nomorWA'
 import PilihKelengkapan from '@/components/PilihKelengkapan'
+import PilihUnit from '@/components/PilihUnit'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot, hitungPembayaran, migrasiPembayaran } from '@/lib/aksiTransaksiHot'
 import { hitungGaransiHinggaTanggal, sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
@@ -47,11 +48,6 @@ const namaDenganSapaan = (sapaanTersimpan, nama) => {
   return `${sapaanTerdeteksi || 'Kak'} ${nama || ''}`.trim()
 }
 
-const jenisUnitList = [
-  'HP Android', 'HP iPhone', 'Tablet',
-  'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain'
-]
-
 // 'Selesai' & 'Batal' sengaja tidak dimasukkan di sini lagi — begitu garapan
 // berstatus itu, datanya otomatis pindah ke Warm (lihat pindahKeWarm di
 // halaman detail transaksi), jadi opsi filter itu di halaman Transaksi (Hot)
@@ -81,6 +77,8 @@ const variasiHurufCari = (kata) => {
     kata, kecil, kata.toUpperCase(),
     kecil.charAt(0).toUpperCase() + kecil.slice(1),
     kecil.replace(/(^|\s)\S/g, (h) => h.toUpperCase()),
+    // Tulisan merk di daftar pilihan unit.
+    kecil.replace(/(^|\s)\S/g, (h) => h.toUpperCase()).replace(/^Iphone/, 'iPhone').replace(/^Ipad/, 'iPad').replace(/^Macbook/, 'MacBook').replace(/^Iqoo/, 'iQOO').replace(/^Hp\b/, 'HP').replace(/^Msi\b/, 'MSI').replace(/^Pc\b/, 'PC'),
   ])]
 }
 const BATAS_PER_KUERI_ARSIP = 30
@@ -1506,6 +1504,7 @@ export default function Transaksi() {
     'riwayatKerusakan', 'riwayatService', 'hasilPengecekan', 'analisaMesin',
   ]
 
+  const [pilihUnit, setPilihUnit] = useState(false)
   const handleChange = (e) => {
     const { name } = e.target
     let value = e.target.value
@@ -1559,7 +1558,7 @@ export default function Transaksi() {
 
   const tambahTransaksi = async () => {
     // No WA boleh kosong (pelanggan tanpa nomor) -> disimpan sebagai "-".
-    if (!form.namaPelanggan?.trim() || !form.merk?.trim()) { alert('Nama pelanggan dan Merk / Tipe wajib diisi.'); return }
+    if (!form.namaPelanggan?.trim() || !form.merk?.trim()) { alert('Nama pelanggan dan unit wajib diisi.'); return }
     const noHpSimpan = rapikanNoHp(form.noHp)
 
     // Jaga-jaga: kalau karyawan belum sempat terisi otomatis (misalnya form
@@ -2125,16 +2124,13 @@ export default function Transaksi() {
             {/* Unit, Keluhan, Hasil Analisa — susunan sama dengan rincian HP. */}
             <p className="text-[11px] font-bold uppercase tracking-wide text-blue-600 -mb-1 pt-2 border-t border-gray-100">Unit</p>
             <div className="grid grid-cols-1 gap-3 md:gap-2 md:grid-cols-3 items-start">
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Merk / Tipe</label>
-                <input name="merk" type="text" placeholder="Samsung A52"
-                  value={form.merk} onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm" />
-              </div>
-              <div>
-                <label className="text-xs text-gray-500 mb-1 block">Jenis Unit</label>
-                <select name="jenisUnit" value={form.jenisUnit} onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
-                  {jenisUnitList.map((j) => <option key={j} value={j}>{j}</option>)}
-                </select>
+              <div className="md:col-span-2">
+                <span className="text-xs text-gray-500 mb-1 block">Unit</span>
+                <button type="button" aria-label="Pilih unit" onClick={() => setPilihUnit(true)} className="border rounded px-2 py-1.5 w-full min-h-[34px] text-sm bg-white flex items-center gap-2 text-left">
+                  <span className={`flex-1 min-w-0 break-words ${form.merk ? '' : 'text-gray-400'}`}>{form.merk || 'Pilih kategori, merk, dan seri'}{form.merk && <span className="text-gray-500"> · {form.jenisUnit}</span>}</span>
+                  <span aria-hidden="true" className="text-gray-400">›</span>
+                </button>
+                {pilihUnit && <PilihUnit untuk="unit" onPilih={(x) => setForm((f) => ({ ...f, ...x }))} onTutup={() => setPilihUnit(false)} />}
               </div>
               <div>
                 <label className="text-xs text-gray-500 mb-1 block">Kelengkapan</label>

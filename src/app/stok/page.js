@@ -8,7 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
-import PilihBarang from '@/components/PilihBarang'
+import PilihUnit from '@/components/PilihUnit'
 import { collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
 import { DIBAYAR, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { tanggalWIB } from '@/lib/tanggal'
@@ -64,15 +64,15 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
     if (!bisa) return
     setSibuk(true)
     try {
-      if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), ...(f.sub ? { sub: f.sub } : {}), stokQty: qty, stokKeluar: keluar, stokCek: deleteField(), stokAda: hitungStokAda({ ...b, stokQty: qty, stokKeluar: keluar }) })
+      if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), ...f.barang, stokQty: qty, stokKeluar: keluar, stokCek: deleteField(), stokAda: hitungStokAda({ ...b, stokQty: qty, stokKeluar: keluar }) })
       else {
         await simpanBiaya(null, {
           ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: totalHarga, keterangan: f.nama.trim(), tanggal: f.tanggal,
-          stokNama: f.nama.trim(), sub: f.sub || '', stokQty: qty, ...isiDibayar(f.dibayar, totalHarga), ...(lama ? { stokAwal: true, nonTunai: true } : {}),
+          stokNama: f.nama.trim(), ...f.barang, stokQty: qty, ...isiDibayar(f.dibayar, totalHarga), ...(lama ? { stokAwal: true, nonTunai: true } : {}),
         })
       }
       // Mendata stok lama biasanya banyak sekaligus: lanjut ke barang berikutnya.
-      if (lama) { setTersimpan(f.nama.trim()); ubah({ nama: '', sub: '', qty: '', total: '' }); setSibuk(false); return }
+      if (lama) { setTersimpan(f.nama.trim()); ubah({ nama: '', barang: null, qty: '', total: '' }); setSibuk(false); return }
       onTutup()
     } catch (e) {
       setSibuk(false)
@@ -147,7 +147,7 @@ function LembarStok({ b, toko, daftarToko, bisaUbah, onTutup }) {
         </div>
       )}
     </Lembar>
-    {pilihNama && <PilihBarang onPilih={(x) => ubah({ nama: x.nama, sub: x.jenis })} onTutup={() => setPilihNama(false)} />}
+    {pilihNama && <PilihUnit untuk="stok" onPilih={(x) => ubah({ nama: x.nama, barang: { sub: x.part, stokJenis: x.jenisUnit, stokUniversal: x.universal } })} onTutup={() => setPilihNama(false)} />}
     </>
   )
 }

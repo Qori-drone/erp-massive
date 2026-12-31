@@ -16,6 +16,7 @@ import {
 } from '@/lib/aksiTransaksiHot'
 import { hapusTransaksi } from '@/lib/hapusTransaksi'
 import { saranStok } from '@/lib/saranStok'
+import PilihUnit from '@/components/PilihUnit'
 import { hargaStok, kueriStokAda, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
 import { jamSampai, jatahServer, kueriServer } from '@/lib/server'
 import { useAuth } from '@/lib/auth'
@@ -25,10 +26,6 @@ import PilihKelengkapan from '@/components/PilihKelengkapan'
 
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
 const SAPAAN_LIST = ['Kak', 'Mas', 'Mbak', 'Pak', 'Bu', 'Tuan', 'Nyonya']
-const JENIS_UNIT_LIST = [
-  'HP Android', 'HP iPhone', 'Tablet',
-  'Laptop Biasa', 'Laptop Flagship', 'Macbook', 'Komputer', 'Lain-lain',
-]
 const SATUAN_PENGERJAAN_LIST = ['jam', 'hari', 'minggu', 'bulan']
 const VIA_BAYAR = ['Cash', 'e-Wallet Dana', 'e-Wallet ShopeePay', 'QRIS BRI', 'TF BCA', 'TF BRI', 'TF Seabank']
 const GARANSI_LIST = ['1 Minggu', '1 Bulan', '1 Tahun']
@@ -215,8 +212,8 @@ function PopupUnit({ trx, pekerjaan, onTutup }) {
   }))
   const opsi = opsiStatus(trx.status)
   const [pilihStatus, setPilihStatus] = useState('sekarang')
+  const [pilihUnit, setPilihUnit] = useState(false)
   const [menyimpan, jalankan] = useSimpan()
-  const ubah = (k, kapital) => (e) => setF((x) => ({ ...x, [k]: kapital ? capitalizeFirst(e.target.value) : e.target.value }))
 
   const simpan = () => jalankan(async () => {
     if (!f.merk.trim()) { alert('Merk / tipe wajib diisi.'); return }
@@ -242,13 +239,12 @@ function PopupUnit({ trx, pekerjaan, onTutup }) {
 
   return (
     <LembarEdit judul="Ubah Unit" onTutup={onTutup} onSimpan={simpan} menyimpan={menyimpan}>
-      <Isian label="Merk / tipe">
-        <input value={f.merk} onChange={ubah('merk', true)} placeholder="Samsung A52" className={kelasInput} />
-      </Isian>
-      <Isian label="Jenis unit">
-        <select value={f.jenisUnit} onChange={ubah('jenisUnit')} className={kelasInput}>
-          {JENIS_UNIT_LIST.map((j) => <option key={j} value={j}>{j}</option>)}
-        </select>
+      <Isian label="Unit" div>
+        <button type="button" aria-label="Pilih unit" onClick={() => setPilihUnit(true)} className={`${kelasInput} h-auto! py-1.5 flex items-center gap-2 text-left`}>
+          <span className="flex-1 min-w-0"><span className="block break-words">{f.merk || 'Pilih unit'}</span><span className="block text-[12px] text-gray-500">{f.jenisUnit}</span></span>
+          <span aria-hidden="true" className="text-gray-400">›</span>
+        </button>
+        {pilihUnit && <PilihUnit untuk="unit" onPilih={(x) => setF((p) => ({ ...p, ...x }))} onTutup={() => setPilihUnit(false)} />}
       </Isian>
       <Isian label="Kelengkapan" div>
         <PilihKelengkapan jenisUnit={f.jenisUnit} value={f.kelengkapan} kelasPemicu={kelasInput}
@@ -456,7 +452,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
     .filter((b) => !b.sewaSampai && sisaStok(b, idPekerjaan) - (f.cacat.find((c) => c.id === b.id)?.qty || 0) > 0 && !f.stok.some((x) => x.id === b.id))
     .sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
   // Saran sesuai unit + sub kategori; hilang begitu barang yang cocok sudah dipilih.
-  const cariSaran = (daftar) => saranStok({ merk: trx.merk, subKategori: f.subKategori, rincian: f.rincian, daftar })
+  const cariSaran = (daftar) => saranStok({ merk: trx.merk, jenisUnit: trx.jenisUnit, subKategori: f.subKategori, rincian: f.rincian, daftar })
   const { saran, cari } = cariSaran(bisaDipilih)
   const sudahCocok = f.stok.length > 0 && cariSaran((daftarStok || []).filter((b) => f.stok.some((x) => x.id === b.id))).saran.length > 0
   const pakaiBarang = (id) => setF((x) => (x.stok.some((s) => s.id === id) ? x : { ...x, stok: [...x.stok, { id, qty: 1 }] }))

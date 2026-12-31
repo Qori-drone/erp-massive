@@ -2,6 +2,8 @@
 // owner, 31 Des 2026): Oppo A5s + "Ganti LCD" -> LCD Oppo A5s yang ada di stok.
 // Hanya saran; barang tetap dipilih toko. Mencocokkan teks, tidak membaca database.
 
+import { keluarga, namaSparepart, samakan } from '@/lib/daftarUnit'
+
 // [nama, pola, umum]. umum: barang yang bisa dipakai banyak tipe, jadi boleh
 // disarankan walau namanya tidak menyebut tipe unit.
 const BAGIAN = [
@@ -41,7 +43,7 @@ const BAGIAN = [
 // Yang lebih khusus menang: "Baterai CMOS" bukan baterai, "Kaca Kamera" bukan kamera.
 const KALAH = { cmos: ['baterai'], 'kaca kamera': ['kamera'], 'konektor cas': ['charger', 'soket'], fleksibel: ['tombol'] }
 
-const MEREK = ['oppo', 'vivo', 'realme', 'redmi', 'xiaomi', 'poco', 'iqoo', 'samsung', 'infinix', 'tecno', 'itel', 'iphone', 'evercross', 'advan', 'smartfren', 'nokia', 'huawei', 'honor', 'acer', 'asus', 'lenovo', 'dell', 'hp', 'toshiba', 'msi', 'axioo', 'zyrex', 'microsoft', 'macbook', 'sony', 'fujitsu', 'avita', 'infinity']
+const MEREK = ['oppo', 'vivo', 'realme', 'redmi', 'xiaomi', 'poco', 'iqoo', 'samsung', 'infinix', 'tecno', 'itel', 'iphone', 'evercross', 'advan', 'smartfren', 'nokia', 'huawei', 'honor', 'acer', 'asus', 'lenovo', 'dell', 'hp', 'toshiba', 'msi', 'axioo', 'zyrex', 'microsoft', 'macbook', 'ipad', 'sony', 'fujitsu', 'avita', 'infinity']
 const SAMA = { realmi: 'realme', arcer: 'acer', apple: 'iphone', samsul: 'samsung' }
 const VARIAN = ['pro', 'plus', 'max', 'ultra', 'mini', 'lite', 'prime', 'play', 'se', 'fe', 'neo', 'core', 'youth', 'ace', 'edge', 'gt', 'hd', 'tab']
 const SERI = ['note', 'hot', 'smart', 'spark', 'narzo']
@@ -89,18 +91,37 @@ export function cocokUnit(merk, namaBarang) {
 const LAPTOP = ['acer', 'asus', 'lenovo', 'hp', 'dell', 'toshiba', 'msi', 'axioo', 'advan', 'zyrex', 'fujitsu']
 const cocokHp = (merk) => /zenfone|rog phone|\btab\b/i.test(merk || '')
 
-const teksBarang = (b) => `${b.sub || ''} ${b.stokNama || b.keterangan || ''}`
+// Keterangan tambahan ditulis dalam kurung dan tidak ikut dicocokkan.
+const teksBarang = (b) => `${b.sub || ''} ${b.stokNama || b.keterangan || ''}`.replace(/\([^)]*\)/g, ' ')
+
+// "LCD" cocok dengan "LCD Dengan Frame", "IC" dengan "IC Cas"; "Speaker Atas" tidak
+// dengan "Speaker Bawah".
+const nilaiPart = (cari, part) => {
+  const a = cari.toLowerCase(), b = (part || '').toLowerCase()
+  if (samakan(a) === samakan(b)) return 2
+  if (/cmos/.test(a + b)) return 0
+  if (a.startsWith(`${b} `) || b.startsWith(`${a} `)) return 1
+  return /komponen/.test(a) && /komponen|dioda|elco|kapasitor|resistor|mosfet/.test(b) ? 1 : 0
+}
 
 // -> { saran: [barang], cari: 'LCD Oppo A5s' | '' }. cari terisi kalau pekerjaan ini
 // memang butuh barang.
-export function saranStok({ merk, subKategori, rincian, daftar }) {
+export function saranStok({ merk, jenisUnit, subKategori, rincian, daftar }) {
   const sub = subKategori || ''
   if (!sub || /^(jasa|lepas|lem |pembersihan|pengecekan|setel)/i.test(sub)) return { saran: [], cari: '' }
   const dariSub = bagianDari(sub)
+  const part = namaSparepart(sub)
   const perlu = dariSub.length ? dariSub : bagianDari(rincian)
   const umum = BAGIAN.filter(([n, , u]) => u && perlu.includes(n)).map(([n]) => n)
   const merekU = MEREK.filter((m) => kata(merk).includes(m))
   const nilai = (b) => {
+    if (b.stokJenis) { // dipilih lewat PilihUnit: sparepart & universal/spesifiknya jelas
+      const kena = part ? nilaiPart(part, b.sub) : !perlu.length ? (b.stokUniversal ? 0 : 1) : bagianDari(b.sub).some((n) => perlu.includes(n)) ? 1 : 0
+      if (!kena) return 0
+      if (!b.stokUniversal) return cocokUnit(merk, teksBarang(b)) ? 2 + kena : 0
+      const k = [keluarga(jenisUnit), keluarga(b.stokJenis)]
+      return !jenisUnit || k[0] === k[1] || k.includes('Lain-lain') ? kena : 0
+    }
     const teks = teksBarang(b), punyaBagian = bagianDari(teks)
     const unit = cocokUnit(merk, teks)
     if (!perlu.length) return unit ? 2 : 0
@@ -115,6 +136,5 @@ export function saranStok({ merk, subKategori, rincian, daftar }) {
     return merekB.some((m) => merekU.includes(m)) && (umum.includes('charger') || !isi.some((k) => /\d/.test(k))) ? 1 : 0
   }
   const saran = daftar.map((b) => [b, nilai(b)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([b]) => b)
-  const butuh = /^(ganti|upgrade|tambah|beli)\b|repasta/i.test(sub) && dariSub.length > 0
-  return { saran, cari: butuh ? `${sub.replace(/^(ganti|upgrade|tambah|beli)\s+/i, '').replace(/\s+saja$/i, '').trim()}${umum.length ? '' : ` ${merk || ''}`}`.trim() : '' }
+    return { saran, cari: part ? `${part}${umum.length ? '' : ` ${merk || ''}`}`.trim() : '' }
 }

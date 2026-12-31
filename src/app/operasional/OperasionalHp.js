@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import PilihBarang from '@/components/PilihBarang'
+import PilihUnit from '@/components/PilihUnit'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
 import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
@@ -85,7 +85,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const [f, setF] = useState(awal)
   const [langkah, setLangkah] = useState('') // '' formulir | 'kategori' | 'sub'
   const [cari, setCari] = useState('')
-  const [pilihNama, setPilihNama] = useState(null) // jenis barang awal, null = tertutup
+  const [pilihNama, setPilihNama] = useState(false)
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
@@ -114,7 +114,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       ...(terbagi || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
       ...(sewa ? { akun: AKUN_STOK, stokNama: f.sub, sewaMulai: mulai, sewaJam: angka(f.sewaJam), sewaSampai: sewaSampai(f.tanggal, mulai, angka(f.sewaJam)) } : {}),
-      ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty) } : {}),
+      ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty), ...f.barang } : {}),
     }
     try {
       if (kur) {
@@ -152,9 +152,9 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       ...(ganti && k.nama === KATEGORI_KUR && !awal.id && !angka(f.jumlah) ? { jumlah: ANGSURAN_KUR } : {}),
     })
     setCari('')
-    // Belanja stok: langsung memilih barangnya (jenis, merek, tipe), tidak mengetik.
+    // Belanja stok: langsung memilih barangnya, tidak mengetik.
     const barang = akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER
-    if (barang) setPilihNama(sub || '')
+    if (barang) setPilihNama(true)
     setLangkah(sub === undefined && k.sub?.length && !barang ? 'sub' : '')
   }
   // Sub yang belum ada ikut disimpan di kategorinya, jadi lain kali tinggal diketuk.
@@ -187,8 +187,10 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   if (langkah) {
     const q = cari.trim().toLowerCase()
     const urut = urutkanKategori(daftarKategori)
-    const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup}`.toLowerCase().includes(q))
-    const cocokSub = q ? urut.flatMap((k) => (k.sub || []).filter((s) => s.toLowerCase().includes(q)).map((s) => [k, s])) : []
+    // Sub belanja stok tidak dipilih di sini (lewat PilihUnit), tapi tetap bisa dicari.
+    const belanjaStok = (k) => akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER
+    const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup} ${belanjaStok(k) ? (k.sub || []).join(' ') : ''}`.toLowerCase().includes(q))
+    const cocokSub = q ? urut.filter((k) => !belanjaStok(k)).flatMap((k) => (k.sub || []).filter((s) => s.toLowerCase().includes(q)).map((s) => [k, s])) : []
     const perGrup = {}
     cocok.forEach((k) => { (perGrup[k.grup] ||= []).push(k) })
     return (
@@ -279,7 +281,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
             </label>
           ))}
           {stok && <>
-            <button type="button" aria-label="Nama barang" onClick={() => setPilihNama('')} className="w-full min-h-12 py-2 flex items-center gap-3 text-left">
+            <button type="button" aria-label="Nama barang" onClick={() => setPilihNama(true)} className="w-full min-h-12 py-2 flex items-center gap-3 text-left">
               <span className="shrink-0 w-24 text-sm text-gray-500">Nama barang</span>
               <span className={`flex-1 min-w-0 break-words text-right text-sm ${f.stokNama ? 'text-gray-900' : 'text-blue-600'}`}>{f.stokNama || 'Pilih'}</span>
               <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
@@ -314,7 +316,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
         </div>
       </div>
     </Lembar>
-    {pilihNama !== null && <PilihBarang jenisAwal={pilihNama} onPilih={(x) => ubah({ stokNama: x.nama, sub: x.jenis })} onTutup={() => setPilihNama(null)} />}
+    {pilihNama && <PilihUnit untuk="stok" onPilih={(x) => ubah({ stokNama: x.nama, sub: x.part, barang: { stokJenis: x.jenisUnit, stokUniversal: x.universal } })} onTutup={() => setPilihNama(false)} />}
     </>
   )
 }
