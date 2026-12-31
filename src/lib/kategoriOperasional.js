@@ -14,7 +14,6 @@ const DAFTAR = {
     ['Alat Service', H, ['Mata Solder', 'Mata Pisau', 'Baterai Multitester', 'Tang', 'Capit Buaya', 'Kabel Power', 'Alat Tes']],
     ['Bahan Service Lain', H, ['Plastik Seal']],
     ['Ongkir & Retur', H, ['Ongkir Barang Batal', 'Ongkir Retur', 'Ongkir Pelanggan']],
-    ['Sewa Server', H, ['UnlockTool']], // per jam, dibagi ke pekerjaan (lib/server.js)
     ['Stok Sparepart', H, ['Keytune / Switch', 'Konektor Cas', 'Speaker', 'Buzzer', 'Tombol', 'Komponen Mesin']],
   ],
   'Dapur & Tim': [
@@ -33,11 +32,9 @@ const DAFTAR = {
   'Tagihan': [
     ['Listrik', B, ['Listrik Toko', 'Listrik Kamar Mandi Umum']],
     ['Air PDAM', B, []],
-    ['Wifi', B, ['Wifi Bulanan', 'Pemasangan Wifi']],
     ['Pulsa & Kuota Toko', H, ['Nomor Admin Q-TECH', 'Nomor Admin Daleman']],
     ['Iuran & Sampah', H, ['Jimpitan', 'Iuran Sampah', 'Iuran RT', 'Iuran 17 Agustus']],
-    ['Sewa Ruko', T, []],
-    ['Langganan', T, ['Shopee VIP', 'Borneo Schematic']],
+    ['Langganan', H, ['Ruko Pak Toyo', 'Wifi', 'UnlockTool', 'Borneo Schematic', 'Claude', 'ChatGPT', 'Gemini', 'Domain', 'Hosting', 'Shopee VIP']], // lib/langganan.js
     ['Pajak', T, []],
   ],
   'Motor': [
@@ -50,7 +47,7 @@ const DAFTAR = {
   'Pemasaran': [
     ['Iklan Online', H, ['Instagram Ads', 'Facebook Ads']],
     ['Brosur & Kartu Nama', H, ['Kartu Nama', 'Poster / Brosur', 'MMT / Spanduk']],
-    ['Website', T, ['Domain', 'Hosting', 'Pembuatan Website']],
+    ['Website', T, ['Pembuatan Website']],
   ],
   // Admin Bank = biaya bulanan rekening. Admin TF = biaya tambahan saat transfer
   // untuk toko (yang pribadi masuk Konsumsi Rumah Tangga).

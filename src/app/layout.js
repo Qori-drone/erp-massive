@@ -9,6 +9,8 @@ import { AuthProvider, useAuth } from '@/lib/auth'
 import { waktuWIB } from '@/lib/tanggal'
 import PemuatVersi from './PemuatVersi'
 import { DESKTOP_NONAKTIF, fiturNonaktif } from '@/lib/fiturNonaktif'
+import { kueriLangganan, perluDiperpanjang, susunLangganan } from '@/lib/langganan'
+import { getDocs } from 'firebase/firestore'
 
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
@@ -22,6 +24,7 @@ const menuOwner = [
   { label: 'Pengambilan Gaji', icon: '💴', href: '/pengambilan-gaji', grup: 'TOKO' },
   { label: 'Operasional', labelHp: 'O&S', icon: '🏢', href: '/operasional', grup: 'TOKO' },
   { label: 'Stok', labelHp: 'O&S', icon: '📦', href: '/stok', grup: 'TOKO' },
+  { label: 'Langganan', labelHp: 'O&S', icon: '🔁', href: '/langganan', grup: 'TOKO' },
   { label: 'Arus Kas', icon: '💧', href: '/arus-kas', grup: 'TOKO' },
   { label: 'Kas Terkini', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
@@ -61,7 +64,7 @@ const menuManajemen = menuOwner
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/arus-kas', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/langganan', '/arus-kas', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -78,6 +81,7 @@ const TOMBOL_TAMBAH_HP = {
   '/kas': { event: 'erp:kas-opname-baru', label: 'Catat Kas' },
   '/operasional': { event: 'erp:operasional-baru', label: 'Biaya Baru' },
   '/stok': { event: 'erp:stok-baru', label: 'Belanja Stok', hanyaOwner: true },
+  '/langganan': { event: 'erp:langganan-baru', label: 'Langganan Baru' },
   '/staf': { event: 'erp:staf-baru', label: 'Staf Baru', hanyaOwner: true },
   '/pengambilan-gaji': { event: 'erp:ambil-gaji-baru', label: 'Ambil Gaji', hanyaOwner: true },
   '/pribadi/kas-terkini': { event: 'erp:kas-terkini-baru', label: 'Catat Kas', hanyaOwner: true },
@@ -110,14 +114,14 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/arus-kas', '/kas', '/setoran', '/pribadi']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/langganan', '/arus-kas', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
 // Laci (menu samping) HP lebih ringkas lagi (owner): Stok, Operasional, Kas Opname,
 // Setoran & Modal,
 // serta Presensi, Prestasi & gaji (lewat Staf), Arus Kas & Profit (lewat
 // Pendapatan) dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
-const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/operasional', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji', '/arus-kas', '/profit']
+const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/langganan', '/operasional', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji', '/arus-kas', '/profit']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 const DURASI_MENU_JUDUL = 160
@@ -249,11 +253,11 @@ function JudulTokoHp({ user, onLogout }) {
 // Disembunyikan saat sedang mengetik (keyboard terbuka) supaya tidak ikut naik
 // menutupi isian. Tingginya dibagikan lewat CSS var --tinggi-bawah supaya
 // elemen yang menempel di bawah (kartu Transaksi, dsb.) bergeser ke atasnya.
-const diHalaman = (n, pathname) => [n.href, n.juga].some((h) => h && (pathname === h || pathname.startsWith(h + '/')))
+const diHalaman = (n, pathname) => [n.href, ...(n.juga || [])].some((h) => (pathname === h || pathname.startsWith(h + '/')))
 const NAV_TOKO = [
   { href: '/transaksi', label: 'Transaksi', ikon: 'M9 4h6a1 1 0 011 1v1H8V5a1 1 0 011-1zM8 6H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-1-1h-2M9 12h6M9 16h4' },
   // Operasional & Stok satu tombol; pindahnya lewat PilihOS di atas halamannya.
-  { href: '/operasional', juga: '/stok', label: 'O&S', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
+  { href: '/operasional', juga: ['/stok', '/langganan'], label: 'O&S', ikon: 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9' },
   { href: '/kas', label: 'Kas Terkini', ikon: 'M3 7h18v12H3zM3 11h18M7 15h3M17 7V5H5v2' },
   { href: '/setoran', label: 'Setoran & Modal', labelBar: 'Setoran', ikon: 'M4 10h16M5 10V18M9.5 10V18M14.5 10V18M19 10V18M3 21h18M12 3l9 5H3z' },
 ]
@@ -341,7 +345,7 @@ function TombolBagianDesktop({ menu, pathname, gelap = false }) {
 // bar akun toko, jadi posisi menempel di bawahnya sama untuk semua akun).
 function BarBagianDesktop({ menu, pathname }) {
   const bagian = navBagian(menu, pathname)
-  if (bagian.length < 2 || !bagian.some((n) => n.href === pathname || n.juga === pathname)) return null
+  if (bagian.length < 2 || !bagian.some((n) => n.href === pathname || n.juga?.includes(pathname))) return null
   return (
     <nav aria-label="Bagian halaman" className="hidden md:flex sticky top-0 z-30 h-[52px] items-center gap-1 px-5 bg-white border-b border-gray-200">
       <TombolBagianDesktop menu={menu} pathname={pathname} />
@@ -349,16 +353,25 @@ function BarBagianDesktop({ menu, pathname }) {
   )
 }
 
-// Tombol O&S berisi dua halaman: Operasional dan Stok.
-const HALAMAN_OS = [['/operasional', 'Operasional'], ['/stok', 'Stok']]
+// Tombol O&S berisi tiga halaman.
+const HALAMAN_OS = [['/operasional', 'Operasional'], ['/stok', 'Stok'], ['/langganan', 'Langganan']]
 function PilihOS({ menu, pathname }) {
+  const { user } = useAuth()
+  const diSini = HALAMAN_OS.some(([h]) => h === pathname) && user?.role === 'owner'
+  const [perlu, setPerlu] = useState(0) // langganan yang hampir / sudah habis
+  useEffect(() => {
+    if (!diSini) return
+    let batal = false
+    getDocs(kueriLangganan()).then((s) => { if (!batal) setPerlu(susunLangganan(s.docs.map((d) => d.data())).filter(perluDiperpanjang).length) }).catch(() => {})
+    return () => { batal = true }
+  }, [diSini])
   if (!HALAMAN_OS.some(([h]) => h === pathname) || !HALAMAN_OS.every(([h]) => menu.some((m) => m.href === h))) return null
   return (
     <nav aria-label="Operasional dan Stok" className="px-3 pt-3 md:pt-5">
       <div className="flex p-1 rounded-xl bg-gray-200/70 md:max-w-xs md:mx-auto">
         {HALAMAN_OS.map(([h, label]) => (
           <Link key={h} href={h} replace aria-current={h === pathname ? 'page' : undefined}
-            className={`flex-1 h-9 flex items-center justify-center rounded-lg text-sm [-webkit-tap-highlight-color:transparent] ${h === pathname ? 'bg-white font-semibold text-blue-700 shadow-sm' : 'text-gray-500'}`}>{label}</Link>
+            className={`flex-1 h-9 flex items-center justify-center rounded-lg text-sm [-webkit-tap-highlight-color:transparent] ${h === pathname ? 'bg-white font-semibold text-blue-700 shadow-sm' : 'text-gray-500'}`}>{label}{h === '/langganan' && perlu > 0 && <span aria-label={`${perlu} perlu diperpanjang`} className="ml-1.5 min-w-5 h-5 px-1 grid place-items-center rounded-full bg-amber-500 text-[11px] font-semibold text-white">{perlu}</span>}</Link>
         ))}
       </div>
     </nav>
@@ -371,6 +384,7 @@ const LEBAR_LAYOUT_HP = 360
 const MENU_TOKO = [
   { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
   { label: 'Stok', href: '/stok' },
+  { label: 'Langganan', href: '/langganan' },
   { label: 'Operasional', href: '/operasional' }, // hanya biaya dari kas Operasional dan Stok
   { label: 'Kas Terkini', href: '/kas' },
   { label: 'Setoran & Modal', href: '/setoran' },

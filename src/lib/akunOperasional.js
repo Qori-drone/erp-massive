@@ -2,20 +2,21 @@
 // 27 Des 2026). Setiap catatan biayaOperasional punya field `akun`; kategori
 // (lib/kategoriOperasional.js) adalah rincian di bawah akun.
 //
-// Tidak semua uang keluar adalah beban: angsuran pinjaman, sewa dibayar di
+// Tidak semua uang keluar adalah beban: angsuran pinjaman, langganan dibayar di
 // muka, pembelian aset, dan prive dikelompokkan terpisah (AKUN_BUKAN_BEBAN).
 //
 // `perluCek` (teks, opsional) di sebuah catatan = ada yang masih harus
 // dilengkapi owner; hilang begitu catatannya dibuka lalu disimpan.
 
 export const AKUN_BEBAN = [
-  'Biaya langsung servis', 'Gaji & kesejahteraan', 'Sewa', 'Listrik, air & internet', 'Kendaraan',
+  'Biaya langsung servis', 'Gaji & kesejahteraan', 'Sewa', 'Langganan', 'Listrik, air & internet', 'Kendaraan',
   'Pemasaran', 'Perlengkapan toko', 'Perbaikan & pemeliharaan', 'Pelatihan', 'Umum & iuran',
   'Penyusutan', 'Beban keuangan',
 ]
 export const AKUN_HANGUS = 'Hangus rugi' // otomatis, tidak dipilih sendiri
 export const AKUN_STOK = 'Persediaan sparepart' // lihat lib/stok.js
-export const AKUN_BUKAN_BEBAN = [AKUN_STOK, 'Angsuran pinjaman', 'Sewa dibayar di muka', 'Aset tetap', 'Prive (pribadi)']
+export const AKUN_DIMUKA = 'Dibayar di muka' // langganan > 1 bulan, lihat lib/langganan.js
+export const AKUN_BUKAN_BEBAN = [AKUN_STOK, 'Angsuran pinjaman', AKUN_DIMUKA, 'Aset tetap', 'Prive (pribadi)']
 
 const AKUN_PER_GRUP = {
   'Bahan & Alat Service': 'Biaya langsung servis',
@@ -30,11 +31,9 @@ const AKUN_PER_GRUP = {
 const AKUN_PER_KATEGORI = {
   'Alat Service': 'Perlengkapan toko',
   'Stok Sparepart': AKUN_STOK,
-  'Sewa Server': AKUN_STOK, // jadi modal pekerjaan, lihat lib/server.js
   'Perbaikan Ruko': 'Perbaikan & pemeliharaan',
   'Iuran & Sampah': 'Umum & iuran',
-  'Sewa Ruko': 'Sewa dibayar di muka',
-  'Langganan': 'Umum & iuran',
+  'Langganan': 'Langganan',
   'Pajak': 'Umum & iuran',
   'Angsuran KUR': 'Angsuran pinjaman',
   'Pelatihan': 'Pelatihan',
@@ -52,8 +51,6 @@ export const bukanBeban = (akun) => AKUN_BUKAN_BEBAN.includes(akun)
 // refund yang kurang dari harga beli punya catatan sendiri dengan `rugi`
 // (lib/retur.js), supaya masuk di bulan kejadiannya, bukan bulan belanjanya.
 export const rugiStok = (b) => (b.stokQty ? Math.round((b.jumlah || 0) * (b.stokKeluar || 0) / b.stokQty) : 0)
-// Sewa server yang waktunya habis tanpa dipakai satu pekerjaan pun.
-export const serverHangus = (b) => !!b.sewaSampai && !Object.keys(b.stokPakai || {}).length && Date.parse(b.sewaSampai) <= Date.now()
 
 // Stok lama yang didata ulang (stokAwal) tidak punya uang keluar: hanya ruginya.
 // Satu catatan -> [[akun, nominal]]. Hampir selalu satu; belanja stok yang
@@ -64,7 +61,8 @@ export const bagianAkun = (b) => {
   const jumlah = b.jumlah || 0
   const keluar = a === AKUN_STOK ? rugiStok(b) : 0
   if (b.rugi) return [[AKUN_HANGUS, b.rugi], [a, jumlah - b.rugi]].filter(([, n]) => n)
-  if (serverHangus(b)) return [[AKUN_HANGUS, jumlah]]
+  // Jatah bulanan langganan: jadi beban, mengurangi yang dibayar di muka.
+  if (b.amortisasi) return [[a, b.amortisasi], [AKUN_DIMUKA, -b.amortisasi]]
   if (b.stokAwal) return keluar > 0 ? [[AKUN_HANGUS, keluar]] : []
   return keluar > 0 ? [[AKUN_HANGUS, keluar], [a, jumlah - keluar]].filter(([, n]) => n) : [[a, jumlah]]
 }

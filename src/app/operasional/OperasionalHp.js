@@ -12,17 +12,18 @@
 // dan Stok tokonya sendiri: pilihan toko, asal uang, dan akun tidak ditampilkan.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { useRouter } from 'next/navigation'
 import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import PilihUnit from '@/components/PilihUnit'
 import PilihTokoSparepart from '@/components/PilihTokoSparepart'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
-import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun, serverHangus } from '@/lib/akunOperasional'
+import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, AKUN_DIMUKA, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
-import { KATEGORI_SERVER, bagiUlangServer, sewaSampai } from '@/lib/server'
+import { KATEGORI_LANGGANAN } from '@/lib/langganan'
 import { ANGSURAN_KUR, KATEGORI_BUNGA_KUR, KATEGORI_KUR, jadwalKur } from '@/lib/kur'
-import { bulanWIB, jamWIB, tanggalWIB } from '@/lib/tanggal'
+import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 
 const BULAN_AWAL = '2025-01'
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -79,13 +80,14 @@ function Lembar({ judul, onTutup, onKembali, children }) {
 }
 
 // Asal uangnya ditampilkan mulai Jan 2027 (sejak dipakai menghitung kas).
-const labelBayar = (b) => (b.nonTunai && b.returDari ? 'tidak mengurangi kas' : b.returDari && b.tukar ? 'ditukar' + (b.saldo ? `, sisa nyaldo ${b.saldoToko}` : '') : b.saldo ? `saldo ${b.saldoToko}` : b.tukar ? 'hasil tukar' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
+const labelBayar = (b) => (b.nonTunai && (b.returDari || b.amortisasi) ? 'tidak mengurangi kas' : b.returDari && b.tukar ? 'ditukar' + (b.saldo ? `, sisa nyaldo ${b.saldoToko}` : '') : b.saldo ? `saldo ${b.saldoToko}` : b.tukar ? 'hasil tukar' : b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `${MULAI_OPERASIONAL}-01` ? DIBAYAR[dibayarDari(b)] : '')
 
 // Belanja stok: nama barangnya; retur / hangus: keterangannya.
 const judulBiaya = (b) => (b.returDari && b.keterangan) || b.stokNama || b.sub || b.kategori
 const keteranganBiaya = (b) => (b.returDari || b.stokNama ? '' : b.keterangan)
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
+  const router = useRouter()
   const [f, setF] = useState(awal)
   const [langkah, setLangkah] = useState('') // '' formulir | 'kategori' | 'sub'
   const [cari, setCari] = useState('')
@@ -95,9 +97,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   // Akun 'Persediaan sparepart' = belanja stok: perlu nama & jumlah barang (lib/stok.js).
   const akunIni = f.akun || (f.kategori ? akunBawaan(f) : '')
-  const sewa = f.kategori === KATEGORI_SERVER // sewa server per jam (lib/server.js)
-  const stok = akunIni === AKUN_STOK && !sewa
-  const mulai = f.sewaMulai || jamWIB().replace('.', ':')
+  const stok = akunIni === AKUN_STOK
   // Dibayar toko (kas Operasional dan Stok) atau pusat. Belum dipilih = ikut tebakan
   // menurut kategorinya; catatan lama yang terbagi dua dibiarkan kalau tidak diubah.
   const terbagi = !!awal.id && angka(awal.cash) > 0 && angka(awal.tfPusat) > 0 && angka(f.jumlah) === awal.jumlah && !f.dibayar
@@ -106,12 +106,12 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   // Angsuran KUR baru: otomatis dipisah jadi pokok & bunga (lib/kur.js).
   const kur = !awal.id && f.kategori === KATEGORI_KUR && angka(f.jumlah) === ANGSURAN_KUR ? jadwalKur(f.tanggal) : null
   const bisa = angka(f.jumlah) > 0 && f.kodeToko && f.kategori && f.tanggal && !sibuk
-    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0 && (awal.id || f.beliDi))) && (!sewa || (f.sub && angka(f.sewaJam) > 0))
+    && (!stok || ((f.stokNama || '').trim() && angka(f.stokQty) > 0 && (awal.id || f.beliDi)))
 
   const simpan = async () => {
     if (!bisa) return
     const terpakai = totalPakai(awal).qty + totalRetur(awal).qty + angka(awal.stokKeluar)
-    if (adaPemakaian(awal) && ((!stok && !sewa) || f.kodeToko !== awal.kodeToko)) { alert('Stok ini sudah dipakai di transaksi, jadi akun dan tokonya tidak bisa diganti.'); return }
+    if (adaPemakaian(awal) && (!stok || f.kodeToko !== awal.kodeToko)) { alert('Stok ini sudah dipakai di transaksi, jadi akun dan tokonya tidak bisa diganti.'); return }
     if (stok && angka(f.stokQty) < terpakai) { alert(`Sudah terpakai ${terpakai}, jumlah barang tidak bisa kurang dari itu.`); return }
     if (dariSaldo && (angka(f.jumlah) !== awal.jumlah || f.kodeToko !== awal.kodeToko)) { alert('Dibayar dari saldo toko sparepart. Kalau harganya salah, hapus lalu catat ulang lewat halaman Stok.'); return }
     setSibuk(true)
@@ -120,7 +120,6 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
       ...(terbagi || dariSaldo || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
-      ...(sewa ? { akun: AKUN_STOK, stokNama: f.sub, sewaMulai: mulai, sewaJam: angka(f.sewaJam), sewaSampai: sewaSampai(f.tanggal, mulai, angka(f.sewaJam)) } : {}),
       ...(stok ? { stokNama: f.stokNama.trim(), stokQty: angka(f.stokQty), beliDi: f.beliDi || '', ...f.barang } : {}),
     }
     try {
@@ -129,7 +128,6 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
         await simpanBiaya(null, bagian(kur.pokok))
         await simpanBiaya(null, { ...bagian(kur.bunga), kategori: KATEGORI_BUNGA_KUR, sub: '', akun: 'Beban keuangan' })
       } else await simpanBiaya(awal.id ? awal : null, awal.perluCek ? { ...data, perluCek: deleteField() } : data)
-      if (sewa && awal.id && awal.jumlah !== data.jumlah && adaPemakaian(awal)) await bagiUlangServer(awal.id)
       onTersimpan(data)
     } catch (e) {
       setSibuk(false)
@@ -152,6 +150,8 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const katIni = daftarKategori.find((k) => k.nama === f.kategori)
   // Pilih kategori (sekalian sub-nya kalau diketuk dari hasil pencarian).
   const pilih = (k, sub) => {
+    // Langganan dicatat di tabnya sendiri (lama, tanggal habis, jatah bulanan).
+    if (k.nama === KATEGORI_LANGGANAN && !awal.id) { router.push('/langganan'); return }
     const ganti = k.nama !== f.kategori
     ubah({
       sub: sub ?? (ganti ? '' : f.sub || ''),
@@ -160,7 +160,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     })
     setCari('')
     // Belanja stok: langsung memilih barangnya, tidak mengetik.
-    const barang = akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER
+    const barang = akunBawaan(k) === AKUN_STOK
     if (barang) setPilihNama(true)
     setLangkah(sub === undefined && k.sub?.length && !barang ? 'sub' : '')
   }
@@ -195,7 +195,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     const q = cari.trim().toLowerCase()
     const urut = urutkanKategori(daftarKategori)
     // Sub belanja stok tidak dipilih di sini (lewat PilihUnit), tapi tetap bisa dicari.
-    const belanjaStok = (k) => akunBawaan(k) === AKUN_STOK && k.nama !== KATEGORI_SERVER
+    const belanjaStok = (k) => akunBawaan(k) === AKUN_STOK
     const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup} ${belanjaStok(k) ? (k.sub || []).join(' ') : ''}`.toLowerCase().includes(q))
     const cocokSub = q ? urut.filter((k) => !belanjaStok(k)).flatMap((k) => (k.sub || []).filter((s) => s.toLowerCase().includes(q)).map((s) => [k, s])) : []
     const perGrup = {}
@@ -262,11 +262,11 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
           {katIni && !stok && (
             <button type="button" onClick={() => setLangkah('sub')} aria-label="Sub kategori" className="w-full h-12 flex items-center gap-3 text-left">
               <span className="shrink-0 w-24 text-sm text-gray-500">Sub kategori</span>
-              <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.sub ? 'text-gray-900' : 'text-gray-400'}`}>{f.sub || (sewa ? 'Pilih' : 'Opsional')}</span>
+              <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.sub ? 'text-gray-900' : 'text-gray-400'}`}>{f.sub || 'Opsional'}</span>
               <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
             </button>
           )}
-          {f.kategori && !tokoSendiri && !sewa && (
+          {f.kategori && !tokoSendiri && (
             <label className="h-12 flex items-center gap-3">
               <span className="shrink-0 w-24 text-sm text-gray-500">Akun</span>
               <span className="relative flex-1 min-w-0 flex items-center justify-end gap-3">
@@ -279,14 +279,6 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
               </span>
             </label>
           )}
-          {sewa && [['sewaJam', 'Lama (jam)', '6'], ['sewaMulai', 'Mulai jam', '']].map(([k, label, contoh]) => (
-            <label key={k} className="h-12 flex items-center gap-3">
-              <span className="shrink-0 w-24 text-sm text-gray-500">{label}</span>
-              <input type={k === 'sewaMulai' ? 'time' : 'text'} aria-label={label} placeholder={contoh} value={k === 'sewaMulai' ? mulai : f[k] || ''} inputMode={k === 'sewaJam' ? 'numeric' : undefined}
-                onChange={(e) => ubah({ [k]: k === 'sewaJam' ? angka(e.target.value) : e.target.value })}
-                className="ml-auto min-w-0 bg-transparent outline-none text-right text-sm! text-gray-900" />
-            </label>
-          ))}
           {stok && <>
             <button type="button" aria-label="Nama barang" onClick={() => setPilihNama(true)} className="w-full min-h-12 py-2 flex items-center gap-3 text-left">
               <span className="shrink-0 w-24 text-sm text-gray-500">Nama barang</span>
@@ -357,7 +349,12 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const biaya = useMemo(() => (daftarBiaya || []).filter((b) =>
     b.kodeToko !== 'PUSAT' && (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
   const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
-  const akun = useMemo(() => ringkasAkun(biaya), [biaya])
+  // Berkurangnya langganan yang dibayar di muka tidak ditampilkan: tidak ada uang keluar.
+  const akun = useMemo(() => {
+    const r = ringkasAkun(biaya)
+    const bukan = r.bukan.filter(([a, n]) => a !== AKUN_DIMUKA || n > 0)
+    return { ...r, bukan, totalBukan: bukan.reduce((s, [, n]) => s + n, 0) }
+  }, [biaya])
   const perGrup = tokoSendiri ? [] : [...akun.beban, ...akun.bukan]
   const perluCek = tokoSendiri ? [] : biaya.filter((b) => b.perluCek)
   // Akun yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
@@ -367,7 +364,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
     .sort((a, b) => b[0].localeCompare(a[0]))
     // Dalam satu hari: urut waktu pencatatannya, dari yang pertama.
     .map(([tgl, baris]) => ({ tgl, baris: [...baris].sort((a, b) => (a.dicatat || '').localeCompare(b.dicatat || '')), total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
-  const ket = (b) => (tokoSendiri ? [serverHangus(b) && 'hangus rugi', (b.sub || b.stokNama) && b.kategori, keteranganBiaya(b)].filter(Boolean).join(' · ') : [serverHangus(b) && 'hangus rugi', b.stokNama ? '' : b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', keteranganBiaya(b)].filter(Boolean).join(' · '))
+  const ket = (b) => (tokoSendiri ? [(b.sub || b.stokNama) && b.kategori, keteranganBiaya(b)].filter(Boolean).join(' · ') : [b.stokNama ? '' : b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', keteranganBiaya(b)].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 
@@ -460,7 +457,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                     <ul className="bg-gray-50 py-1">
                       {k.baris.map((b) => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => (b.returDari || b.tukarDari ? alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
+                          <button type="button" onClick={() => (b.langgananKode ? alert('Catatan langganan. Mengubahnya lewat tab Langganan.') : b.returDari || b.tukarDari ? alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
                               <span className="block text-[13px] text-gray-600 truncate">{judulBiaya(b)}</span>
@@ -470,7 +467,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                                 </span>
                               )}
                             </span>
-                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(b.jumlah || b.rugi || 0)}</span>
+                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(b.jumlah || b.rugi || b.amortisasi || 0)}</span>
                           </button>
                         </li>
                       ))}

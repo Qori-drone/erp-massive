@@ -31,7 +31,6 @@
 
 import { db } from '@/lib/firebase'
 import { AKUN_STOK } from '@/lib/akunOperasional'
-import { bagiUlangServer, masihJalan, susunServer } from '@/lib/server'
 import { tanggalWIB } from '@/lib/tanggal'
 import { doc, collection, query, where, updateDoc, deleteField, runTransaction } from 'firebase/firestore'
 
@@ -68,7 +67,7 @@ export const nilaiAmbil = (b, qty, idPekerjaan) => {
 // stokAda (disimpan): masih ada sisanya, belum diisi jumlahnya, atau ada retur
 // yang menunggu. Yang dibaca sehari-hari hanya yang stokAda, jadi stok yang sudah
 // habis tidak ikut memakan kuota read.
-export const hitungStokAda = (b) => !b.stokArsip && !b.returDari && !b.sewaSampai && (!angka(b.stokQty) || sisaStok(b) > 0 || returMenunggu(b).length > 0)
+export const hitungStokAda = (b) => !b.stokArsip && !b.returDari && (!angka(b.stokQty) || sisaStok(b) > 0 || returMenunggu(b).length > 0)
 
 // Semua barang yang pernah dibeli (termasuk yang habis).
 export const kueriStok = (kodeToko) => query(collection(db, 'biayaOperasional'),
@@ -100,7 +99,6 @@ export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat
   const snap = await Promise.all(ids.map((id) => tx.get(doc(db, 'biayaOperasional', id))))
   const dipakai = []
   const ubah = []
-  let lain = [] // jatah sewa server pekerjaan lain yang ikut berubah
   ids.forEach((id, i) => {
     const qty = mau[id] || 0
     if (!snap[i].exists()) {
@@ -111,17 +109,6 @@ export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat
     }
     const b = snap[i].data()
     const siapa = { trx: trx.id, nama: trx.namaPelanggan || '', merk: trx.merk || '' }
-    if (b.sewaSampai) {
-      const peserta = { ...b.stokPakai }
-      if (qty && !peserta[idPekerjaan] && !masihJalan(b)) throw new Error(`Waktu sewa ${namaStok(b)} sudah habis.`)
-      if (qty) peserta[idPekerjaan] = { ...siapa, qty: 1, tanggal: peserta[idPekerjaan]?.tanggal || tanggal }
-      else delete peserta[idPekerjaan]
-      const h = susunServer(id, b, peserta, idPekerjaan)
-      if (qty) dipakai.push({ id, nama: namaStok(b), qty: 1, nilai: h.pakai[idPekerjaan].nilai, sewa: true })
-      lain = [...lain, ...h.lain]
-      ubah.push([id, { stokPakai: h.pakai }])
-      return
-    }
     // Yang cacat keluar lebih dulu, sisanya baru dipakai.
     const isi = {}
     const n = rusak[id] || 0
@@ -146,11 +133,10 @@ export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat
     ubah.push([id, isi])
   })
   ubah.forEach(([id, isi]) => tx.update(doc(db, 'biayaOperasional', id), isi))
-  return { stokDipakai: dipakai, modalStok: dipakai.reduce((s, x) => s + x.nilai, 0), lain }
+  return { stokDipakai: dipakai, modalStok: dipakai.reduce((s, x) => s + x.nilai, 0) }
 }
 
 // Pekerjaan / transaksinya dihapus: barangnya kembali ke stok.
-// Sewa server dibagi ulang ke pekerjaan yang tersisa.
-export const kembalikanStok = (pekerjaan) => Promise.all((pekerjaan.stokDipakai || []).map((x) => x.sewa ? bagiUlangServer(x.id, pekerjaan.id) :
+export const kembalikanStok = (pekerjaan) => Promise.all((pekerjaan.stokDipakai || []).map((x) =>
   updateDoc(doc(db, 'biayaOperasional', x.id), { [`stokPakai.${pekerjaan.id}`]: deleteField(), stokAda: true })
     .catch((e) => { if (e?.code !== 'not-found') throw e })))

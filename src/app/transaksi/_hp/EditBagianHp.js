@@ -18,7 +18,6 @@ import { hapusTransaksi } from '@/lib/hapusTransaksi'
 import { saranStok } from '@/lib/saranStok'
 import PilihUnit from '@/components/PilihUnit'
 import { hargaStok, kueriStokAda, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
-import { jamSampai, jatahServer, kueriServer } from '@/lib/server'
 import { useAuth } from '@/lib/auth'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
 import { rapikanNoHp } from '@/lib/nomorWA'
@@ -218,7 +217,7 @@ function PopupUnit({ trx, pekerjaan, onTutup }) {
   const simpan = () => jalankan(async () => {
     if (!f.merk.trim()) { alert('Merk / tipe wajib diisi.'); return }
     // Unit batal tapi sparepart masih tercatat dipakai: ingatkan dulu.
-    const terpasang = pekerjaan.flatMap((p) => (p.stokDipakai || []).filter((x) => !x.sewa).map((x) => `${x.nama} ×${x.qty}`))
+    const terpasang = pekerjaan.flatMap((p) => (p.stokDipakai || []).map((x) => `${x.nama} ×${x.qty}`))
     if (opsi.find((x) => x.kunci === pilihStatus)?.status?.startsWith('Batal') && pilihStatus !== 'sekarang' && terpasang.length
       && !confirm(`Masih ada sparepart yang tercatat dipakai: ${terpasang.join(', ')}.\n\nKalau tidak jadi dipasang, batalkan dulu di bagian Pekerjaan supaya kembali ke stok.\n\nTetap tandai batal?`)) return
     await updateDoc(doc(db, 'transaksi', trx.id), {
@@ -380,9 +379,8 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
     modalTF: pekerjaanLama.modalTF?.toString() || '',
     tanggalTF: pekerjaanLama.tanggalTF || '',
     modalCash: pekerjaanLama.modalCash?.toString() || '',
-    server: (pekerjaanLama.stokDipakai || []).filter((x) => x.sewa).map((x) => x.id),
     biayaDeal: pekerjaanLama.biayaDeal?.toString() || '',
-    stok: (pekerjaanLama.stokDipakai || []).filter((x) => !x.sewa).map((x) => ({ id: x.id, qty: x.qty })), cacat: [],
+    stok: (pekerjaanLama.stokDipakai || []).map((x) => ({ id: x.id, qty: x.qty })), cacat: [],
   } : {
     ...formPekerjaanKosong,
     teknisi: karyawanAktif[0] ? labelTeknisi(karyawanAktif[0]) : '',
@@ -400,8 +398,8 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
   useEffect(() => {
     let batal = false
     const dipakai = (pekerjaanLama?.stokDipakai || []).map((x) => x.id)
-    Promise.all([getDocs(kueriStokAda(trx.kodeToko)), getDocs(kueriServer())]).then(async (hasil) => {
-      const ada = hasil.flatMap((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))).filter((b) => b.kodeToko === trx.kodeToko)
+    getDocs(kueriStokAda(trx.kodeToko)).then(async (hasil) => {
+      const ada = hasil.docs.map((d) => ({ id: d.id, ...d.data() }))
       const habis = await Promise.all(dipakai.filter((id) => !ada.some((b) => b.id === id)).map((id) => getDoc(doc(db, 'biayaOperasional', id))))
       if (!batal) setDaftarStok([...ada, ...habis.filter((d) => d.exists()).map((d) => ({ id: d.id, ...d.data() }))])
     }).catch(() => { if (!batal) setDaftarStok([]) })
@@ -438,18 +436,9 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
       maks: b ? sisaStok(b, idPekerjaan) - (f.cacat.find((c) => c.id === x.id)?.qty || 0) : x.qty, nilai: b ? nilaiAmbil(b, x.qty, idPekerjaan) : lama?.nilai || 0,
     }
   })
-  // Pekerjaan software: pilih server yang sedang disewa O&S (boleh lebih dari
-  // satu); biayanya dibagi rata dengan pekerjaan lain yang memakainya.
-  const daftarServer = (daftarStok || []).filter((b) => b.sewaSampai)
-  const pakaiServer = /software/i.test(f.kategori) || f.server.length > 0
-  const alihServer = (id) => setF((x) => ({ ...x, server: x.server.includes(id) ? x.server.filter((s) => s !== id) : [...x.server, id] }))
-  const totalServer = f.server.reduce((s, id) => {
-    const b = daftarServer.find((x) => x.id === id)
-    return s + (b ? jatahServer(b, idPekerjaan) : pekerjaanLama?.stokDipakai?.find((x) => x.id === id)?.nilai || 0)
-  }, 0)
-  const modalStok = barisStok.reduce((s, x) => s + x.nilai, 0) + totalServer
+  const modalStok = barisStok.reduce((s, x) => s + x.nilai, 0)
   const bisaDipilih = (daftarStok || [])
-    .filter((b) => !b.sewaSampai && sisaStok(b, idPekerjaan) - (f.cacat.find((c) => c.id === b.id)?.qty || 0) > 0 && !f.stok.some((x) => x.id === b.id))
+    .filter((b) => sisaStok(b, idPekerjaan) - (f.cacat.find((c) => c.id === b.id)?.qty || 0) > 0 && !f.stok.some((x) => x.id === b.id))
     .sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
   // Saran sesuai unit + sub kategori; hilang begitu barang yang cocok sudah dipilih.
   const cariSaran = (daftar) => saranStok({ merk: trx.merk, jenisUnit: trx.jenisUnit, subKategori: f.subKategori, rincian: f.rincian, daftar })
@@ -571,25 +560,6 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
             </select>
           ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : `${cari ? `${cari} belum ada di stok` : 'Stok kosong'}. Catat dulu belanjanya di Operasional, kategori Stok Sparepart.`}</p>}
         </Isian>
-        {pakaiServer && (
-          <Isian label="Sewa server" div atas>
-            {daftarServer.map((b) => {
-              const pakai = f.server.includes(b.id)
-              const unit = new Set([...Object.keys(b.stokPakai || {}).filter((id) => id !== idPekerjaan), ...(pakai ? ['ini'] : [])]).size
-              return (
-                <button key={b.id} type="button" role="checkbox" aria-checked={pakai} aria-label={`Server ${namaStok(b)}`} onClick={() => alihServer(b.id)}
-                  className={`mb-1.5 w-full px-3 py-1.5 border rounded-lg flex items-center gap-2 text-left ${pakai ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
-                  <span className="flex-1 min-w-0">
-                    <span className="block truncate text-[14px] text-gray-900">{namaStok(b)}</span>
-                    <span className="block text-[12px] text-gray-500 tabular-nums">sampai {jamSampai(b)} · {formatRp(b.jumlah)}{unit > 0 && ` dibagi ${unit}`}</span>
-                  </span>
-                  <span className={`shrink-0 text-[13px] tabular-nums ${pakai ? 'font-semibold text-blue-600' : 'text-gray-400'}`}>{pakai ? formatRp(jatahServer(b, idPekerjaan)) : 'Pakai'}</span>
-                </button>
-              )
-            })}
-            {daftarStok !== null && daftarServer.length === 0 && <p className="py-1 text-[13px] text-gray-400">Tidak ada server aktif. Kalau perlu, catat dulu di Operasional, kategori Sewa Server.</p>}
-          </Isian>
-        )}
         {adaMitra ? (<>
         <Isian label={transaksiLama ? 'Modal TF' : 'Mitra TF'}>
           <input value={formatAngka(f.modalTF)} onChange={setAngka('modalTF')} aria-label={transaksiLama ? 'Modal TF' : 'Biaya mitra TF'} inputMode="numeric" placeholder="0" className={kelasInput} />

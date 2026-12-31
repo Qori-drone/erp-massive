@@ -382,10 +382,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
                 {p.modalCash > 0 && <BarisHp label={trx.tanggalMasuk >= '2027-01-01' ? 'Mitra cash' : 'Modal cash'}>{formatRp(p.modalCash)}</BarisHp>}
                 {p.modalTF > 0 && <BarisHp label={trx.tanggalMasuk >= '2027-01-01' ? 'Mitra TF' : 'Modal TF'}>{formatRp(p.modalTF)}</BarisHp>}
                 {!(p.modalCash > 0 || p.modalTF > 0 || p.modalStok > 0) && <BarisHp label="Sparepart">-</BarisHp>}
-                {[[false, 'Sparepart'], [true, 'Sewa server']].map(([sewa, label]) => {
-                  const l = (p.stokDipakai || []).filter((x) => !!x.sewa === sewa)
-                  return l.length > 0 && <BarisHp key={label} label={label}>{formatRp(l.reduce((n, x) => n + x.nilai, 0))} · {l.map((x) => (sewa ? x.nama : `${x.nama} ×${x.qty}`)).join(', ')}</BarisHp>
-                })}
+                {(p.stokDipakai || []).length > 0 && <BarisHp label="Sparepart">{formatRp(p.stokDipakai.reduce((n, x) => n + x.nilai, 0))} · {p.stokDipakai.map((x) => `${x.nama} ×${x.qty}`).join(', ')}</BarisHp>}
               </div>
             ))}
             <div className="flex justify-between text-xs font-semibold text-gray-900 pt-0.5">

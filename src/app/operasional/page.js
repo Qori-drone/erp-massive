@@ -153,7 +153,7 @@ const importDefault = async () => {
 
   const tambahBiaya = async () => {
     if (!form.jumlah || !form.kategori) return
-    if (['Stok Sparepart', 'Sewa Server'].includes(form.kategori)) { alert('Stok sparepart dicatat di halaman Stok. Sewa server dicatat lewat akun toko atau tampilan HP, karena perlu lama sewanya.'); return }
+    if (['Stok Sparepart', 'Langganan'].includes(form.kategori)) { alert('Dicatat lewat tab Stok / Langganan.'); return }
     await simpanBiaya(null, {
       kodeToko: form.kodeToko,
       frekuensi: form.frekuensi,
@@ -170,7 +170,7 @@ const importDefault = async () => {
   }
 
   const hapusBiaya = async (id) => {
-    if (daftarBiaya.find((b) => b.id === id)?.returDari || daftarBiaya.find((b) => b.id === id)?.tukarDari) { alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.'); return }
+    if (daftarBiaya.find((b) => b.id === id)?.langgananKode || daftarBiaya.find((b) => b.id === id)?.returDari || daftarBiaya.find((b) => b.id === id)?.tukarDari) { alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.'); return }
     if (adaPemakaian(daftarBiaya.find((b) => b.id === id) || {})) { alert('Stok ini sudah dipakai di transaksi. Hapus dulu dari pekerjaannya.'); return }
     await simpanBiaya(daftarBiaya.find((b) => b.id === id), null)
   }

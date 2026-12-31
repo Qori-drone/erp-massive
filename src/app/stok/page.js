@@ -16,8 +16,6 @@ import { DIBAYAR, isiDibayar, saldoPerToko, simpanBiaya } from '@/lib/operasiona
 import { tanggalWIB } from '@/lib/tanggal'
 import { AKUN_STOK, KATEGORI_STOK, ajukanRetur, hargaStok, hitungStokAda, kueriStok, kueriStokAda, namaStok, nilaiAmbil, nilaiKeluar, nilaiSisa, returMenunggu, sisaStok, totalPakai, totalRetur } from '@/lib/stok'
 import { ALASAN_RETUR, VIA, batalRetur, bukaLagiRetur, catatRefund, hangusRetur, hangusStok, tukarLain, tukarSama } from '@/lib/retur'
-import { serverHangus } from '@/lib/akunOperasional'
-import { jamSampai, kueriServer } from '@/lib/server'
 
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const formatRp = (n) => 'Rp ' + (n || 0).toLocaleString('id-ID')
@@ -348,7 +346,6 @@ export default function Stok() {
   const tokoSendiri = user?.role === 'toko' ? user.kodeToko : null
   const [stokAda, setStokAda] = useState(null)
   const [stokHabis, setStokHabis] = useState(null) // dibaca hanya saat bagian Habis dibuka
-  const [server, setServer] = useState([]) // sewa server yang masih aktif
   const [gagal, setGagal] = useState(false)
   const [daftarToko, setDaftarToko] = useState([])
   const [pilihToko, setPilihToko] = useState('')
@@ -364,10 +361,6 @@ export default function Stok() {
     return onSnapshot(kueriStokAda(tokoSendiri), (s) => { setStokAda(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setGagal(false) }, () => setGagal(true))
   }, [user, tokoSendiri])
   useEffect(() => {
-    if (!user) return
-    return onSnapshot(kueriServer(), (s) => setServer(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {})
-  }, [user])
-  useEffect(() => {
     if (!owner) return
     getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
     const lepas = onSnapshot(collection(db, 'saldoSparepart'), (s) => setSaldo(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), () => {})
@@ -378,23 +371,21 @@ export default function Stok() {
 
   const alihHabis = () => {
     setBukaHabis(!bukaHabis)
-    if (!bukaHabis) getDocs(kueriStok(tokoSendiri)).then((s) => setStokHabis(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokArsip && !b.returDari && (!b.sewaSampai || serverHangus(b))))).catch(() => setGagal(true))
+    if (!bukaHabis) getDocs(kueriStok(tokoSendiri)).then((s) => setStokHabis(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokArsip && !b.returDari))).catch(() => setGagal(true))
   }
   // Yang dibaca langsung (stokAda) lebih baru daripada salinan daftar habis.
   const stok = stokAda && [...stokAda, ...(stokHabis || []).filter((b) => !stokAda.some((x) => x.id === b.id))]
 
   const q = cari.trim().toLowerCase()
-  const punya = (stok || []).filter((b) => !b.sewaSampai && (!toko || b.kodeToko === toko))
+  const punya = (stok || []).filter((b) => (!toko || b.kodeToko === toko))
   const isi = punya.filter((b) => !q || namaStok(b).toLowerCase().includes(q)).sort((a, b) => namaStok(a).localeCompare(namaStok(b), 'id'))
   // Habis = terpakai; yang keluarnya hanya karena retur / hangus punya bagian sendiri.
   const habis = isi.filter((b) => b.stokQty && sisaStok(b) === 0 && !returMenunggu(b).length && (totalPakai(b).qty > 0 || b.stokKeluar > 0))
   const diretur = !bukaHabis ? [] : isi.flatMap((b) => Object.entries(b.stokRetur || {}).filter(([, r]) => r.status === 'uang' || r.status === 'tukar').map(([rid, r]) => ({ b, rid, ...r })))
     .sort((x, y) => (y.selesai || '').localeCompare(x.selesai || ''))
   const retur = isi.flatMap((b) => returMenunggu(b).map((r) => ({ b, r })))
-  // Hangus: barang yang dinyatakan hangus & sewa server yang habis tanpa dipakai.
   const hangus = !bukaHabis ? [] : [
     ...isi.flatMap((b) => Object.entries(b.stokRetur || {}).filter(([, r]) => r.status === 'rugi').map(([rid, r]) => ({ kunci: rid, b, nilai: r.nilai, tanggal: r.selesai || r.tanggal, qty: r.qty }))),
-    ...(stokHabis || []).filter((b) => serverHangus(b) && (!toko || b.kodeToko === toko) && (!q || namaStok(b).toLowerCase().includes(q))).map((b) => ({ kunci: b.id, b, nilai: b.jumlah, tanggal: b.tanggal, server: true })),
   ].sort((x, y) => (y.tanggal || '').localeCompare(x.tanggal || ''))
   const ada = isi.filter((b) => !b.stokQty || sisaStok(b) > 0)
   const daftarSaldo = Object.entries(saldo).filter(([k]) => !toko || k === toko).flatMap(([k, d]) => Object.entries(saldoPerToko(d)).filter(([, n]) => n > 0).map(([nama, n]) => ({ kode: k, nama, n })))
@@ -449,17 +440,6 @@ export default function Stok() {
         : stok === null ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
           : (
             <>
-              {server.some((b) => !toko || b.kodeToko === toko) && <>
-                <p className="mt-3 mb-1 px-1 text-xs font-medium text-gray-500">Server aktif</p>
-                <ul aria-label="Server aktif" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
-                  {server.filter((b) => !toko || b.kodeToko === toko).map((b) => (
-                    <li key={b.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-                      <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(b)}</span><span className="block text-xs text-gray-400">sampai {jamSampai(b)}</span></span>
-                      <span className="shrink-0 text-right text-sm font-semibold tabular-nums text-gray-900">{formatRp(b.jumlah)}<span className="block text-xs font-normal text-gray-400">{Object.keys(b.stokPakai || {}).length ? `${Object.keys(b.stokPakai).length} pekerjaan` : 'belum dipakai'}</span></span>
-                    </li>
-                  ))}
-                </ul>
-              </>}
               {retur.length > 0 && <>
                 <p className="mt-3 mb-1 px-1 text-xs font-medium text-red-600">Menunggu retur · {retur.length}</p>
                 <ul aria-label="Menunggu retur" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
@@ -508,8 +488,8 @@ export default function Stok() {
                     <p className="mt-3 mb-1 px-1 flex justify-between text-xs font-medium text-red-600"><span>Hangus rugi</span><span className="tabular-nums">{formatRp(hangus.reduce((s, x) => s + x.nilai, 0))}</span></p>
                     <ul aria-label="Hangus rugi" className="bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
                       {hangus.map((x) => (
-                        <li key={x.kunci}><button type="button" disabled={x.server} onClick={() => setLembar(x.b.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left">
-                          <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(x.b)}{x.qty > 1 && ` ×${x.qty}`}</span><span className="block truncate text-xs text-gray-400">{[tgl(x.tanggal), x.server && 'sewa server tidak terpakai', !toko && x.b.kodeToko].filter(Boolean).join(' · ')}</span></span>
+                        <li key={x.kunci}><button type="button" onClick={() => setLembar(x.b.id)} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left">
+                          <span className="min-w-0"><span className="block truncate text-sm text-gray-900">{namaStok(x.b)}{x.qty > 1 && ` ×${x.qty}`}</span><span className="block truncate text-xs text-gray-400">{[tgl(x.tanggal), !toko && x.b.kodeToko].filter(Boolean).join(' · ')}</span></span>
                           <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{formatRp(x.nilai)}</span>
                         </button></li>
                       ))}
