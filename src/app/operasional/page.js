@@ -6,6 +6,7 @@ import OperasionalHp from './OperasionalHp'
 import OperasionalToko from './OperasionalToko'
 import { useAuth } from '@/lib/auth'
 import { adaPemakaian } from '@/lib/stok'
+import { KATEGORI_AWAL, bacaSub } from '@/lib/kategoriOperasional'
 import { DIBAYAR, dibayarBawaan, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { akunBawaan, akunBiaya, bukanBeban, ringkasAkun } from '@/lib/akunOperasional'
 import { db } from '@/lib/firebase'
@@ -30,121 +31,6 @@ const parseAngka = (nilai) =>
   nilai.toString().replace(/\./g, '').replace(/\D/g, '')
 
 const FREKUENSI_LIST = ['Harian / Dadakan', 'Rutin Bulanan', 'Rutin Tahunan']
-
-const KATEGORI_DEFAULT = [
-  // ── HARIAN / DADAKAN ──────────────────────────────
-  { frekuensi: 'Harian / Dadakan', grup: 'Acara', nama: 'Acara Bersama non-Service' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Bensin', nama: 'Bensin [Revo Merah]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Bensin', nama: 'Bensin [Supra Helm In]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Beras' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Cemilan' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Gula' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Isi ulang galon' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Korek' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Lilin (mati lampu di malam hari)' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Minuman sachet' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Dapur Bersama', nama: 'Obat Nyamuk Bakar' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Iuran Sosial', nama: 'Jimpitan [Q-TECH Service]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Iuran Sosial', nama: 'Jimpitan [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Iuran Sosial', nama: 'Lain-lain [Q-TECH Service]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Iuran Sosial', nama: 'Lain-lain [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Baterai CMOS untuk Running Text' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Baterai Jam Dinding' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Cetak Nota' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Correction Tape' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Double Tip' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Isi Binder' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Label' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Print / Fotokopi' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Pulpen' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Refill Tinta Spidol' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Solasi Bening Besar' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Solasi Bening Kecil' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Administrasi', nama: 'Spidol non-Refill' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Kebersihan', nama: 'Sabun Cuci Piring' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Kebersihan', nama: 'Sabun Lantai' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Kebersihan', nama: 'Tisu' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Bahan Latihan Keytune' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Bahan Latihan Koncas' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Bahan Latihan Lain-lain' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Alat Service' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Solder Wick' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Bahan Service Lainnya' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Bahan Latihan LCD gagal retur' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Baterai Multitester' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Beban Ongkir Cancel' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Double Tip Busa (Hijau)' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Flux' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Glue Breaker' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'IPA' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Kabel Jumper' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Lem Bakar' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Lem Dextone' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Lem LCD' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Lem UV' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Plastik Seal' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Refill Mata Pisau' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Solasi Alumunium Foil (Putih)' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Solasi Anti Static (Oranye)' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Solasi Kertas (Krem)' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Solasi Listrik (Hitam)' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Thinner' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Timah Cair' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Keb. Service', nama: 'Timah Gulung / Tenol' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Kendala Bangunan Ruko', nama: 'Kendala Bangunan Ruko [Q-TECH Service]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Kendala Bangunan Ruko', nama: 'Kendala Bangunan Ruko [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Langganan', nama: 'Langganan Shopee VIP 6 bulan' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Marketing', nama: 'Biaya Online Ads' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Marketing', nama: 'Cetak Brosur' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Marketing', nama: 'Jasa Advertising' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Marketing', nama: 'Kartu Nama' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Pulsa / Kuota', nama: 'Pulsa/Kuota [Admin Q-TECH - 089609978527]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Pulsa / Kuota', nama: 'Pulsa/Kuota [Admin Daleman - 0895810476050]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Pulsa / Kuota', nama: 'Pulsa/Kuota [Nopri Qori - 0895810476655]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Pulsa / Kuota', nama: 'Pulsa/Kuota [Nopri Hanna - 085725038856]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Service Motor', nama: 'Service Motor Dadakan [Revo Merah]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Service Motor', nama: 'Service Motor Dadakan [Supra Helm In]' },
-  { frekuensi: 'Harian / Dadakan', grup: 'Lain-lain', nama: 'Lain-lain' },
-  // Admin TF = biaya tambahan saat transfer untuk toko (yang pribadi: Konsumsi
-  // Rumah Tangga). "Admin [nama rekening]" di bawah = biaya bulanan rekening.
-  { frekuensi: 'Harian / Dadakan', grup: 'Rekening', nama: 'Admin TF' },
-
-  // ── RUTIN BULANAN ─────────────────────────────────
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Air [Q-TECH Service]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Air [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Listrik [Q-TECH Service]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Listrik [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Wifi [Q-TECH Service]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Wifi [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Iuran Sampah [Q-TECH Service]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Utilitas', nama: 'Iuran Sampah [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [SEABANK QORI HAQQUN NAFI]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [SEABANK AISYA HANNA]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [DANA QORI HAQQUN NAFI]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BCA QORI HAQQUN NAFI]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BRI QORI HAQQUN NAFI]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Admin [BRI AISYA HANNA]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [KUR BRI]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Bunga [KUR BRI]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Bunga [Pinjaman SeaBank]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [Hutang Gilang]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Rekening', nama: 'Angsuran [Lain-lain]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Motor', nama: 'Ganti Oli [Revo Merah]' },
-  { frekuensi: 'Rutin Bulanan', grup: 'Motor', nama: 'Ganti Oli [Supra Helm In]' },
-
-  // ── RUTIN TAHUNAN ─────────────────────────────────
-  { frekuensi: 'Rutin Tahunan', grup: 'Sewa', nama: 'Sewa Ruko [Q-TECH Service]' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Sewa', nama: 'Sewa Ruko [Jateng_Demak_Mranggen]' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Kendaraan', nama: 'Perpanjang STNK [Revo Merah]' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Kendaraan', nama: 'Perpanjang STNK [Supra Helm In]' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Kendaraan', nama: 'Perpanjang Plat [Revo Merah]' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Kendaraan', nama: 'Perpanjang Plat [Supra Helm In]' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Sosial', nama: 'Hampers Idul Fitri' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Pajak', nama: 'Pajak non Kendaraan Tahunan' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Langganan', nama: 'Perpanjang Sewa Borneo Schematic' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Langganan', nama: 'domain massiveindonesia.com' },
-  { frekuensi: 'Rutin Tahunan', grup: 'Langganan', nama: 'hosting massiveindonesia.com' },
-]
 
 const frekuensiColor = {
   'Harian / Dadakan': 'bg-blue-100 text-blue-700',
@@ -174,14 +60,15 @@ function OperasionalOwner() {
     frekuensi: 'Harian / Dadakan',
     grup: '',
     kategori: '',
+    sub: '',
     jumlah: '',
     keterangan: '',
     tanggal: tanggalWIB(),
   })
 
-  const [formKat, setFormKat] = useState({ frekuensi: 'Harian / Dadakan', grup: '', nama: '' })
+  const [formKat, setFormKat] = useState({ frekuensi: 'Harian / Dadakan', grup: '', nama: '', sub: '' })
   const [editKatId, setEditKatId] = useState(null)
-  const [editKatData, setEditKatData] = useState({ frekuensi: '', grup: '', nama: '' })
+  const [editKatData, setEditKatData] = useState({ frekuensi: '', grup: '', nama: '', sub: '' })
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snap) => {
@@ -221,7 +108,7 @@ function OperasionalOwner() {
 const importDefault = async () => {
   const batch = writeBatch(db)
   let jumlahBaru = 0
-  KATEGORI_DEFAULT.forEach((k) => {
+  KATEGORI_AWAL.forEach((k) => {
     const sudahAda = daftarKategori.some(
       (existing) =>
         existing.frekuensi === k.frekuensi &&
@@ -254,12 +141,13 @@ const importDefault = async () => {
       frekuensi: frek,
       grup: kat?.grup || '',
       kategori: kat?.nama || '',
+      sub: '',
     }))
   }
 
   const handleGrupChange = (grup) => {
     const kat = daftarKategori.find((k) => k.frekuensi === form.frekuensi && k.grup === grup)
-    setForm((f) => ({ ...f, grup, kategori: kat?.nama || '' }))
+    setForm((f) => ({ ...f, grup, kategori: kat?.nama || '', sub: '' }))
   }
 
   const tambahBiaya = async () => {
@@ -269,6 +157,7 @@ const importDefault = async () => {
       frekuensi: form.frekuensi,
       grup: form.grup,
       kategori: form.kategori,
+      sub: form.sub || '',
       akun: akunBawaan(form),
       jumlah: Number(parseAngka(form.jumlah)),
       ...isiDibayar(form.dibayar || dibayarBawaan(form), Number(parseAngka(form.jumlah))),
@@ -294,13 +183,13 @@ const tambahKategori = async () => {
     alert(`Kategori "${formKat.nama}" sudah ada di grup ${formKat.grup} (${formKat.frekuensi}).`)
     return
   }
-  await addDoc(collection(db, 'kategoriOperasional'), { ...formKat, aktif: true })
-  setFormKat((f) => ({ ...f, grup: '', nama: '' }))
+  await addDoc(collection(db, 'kategoriOperasional'), { ...formKat, sub: bacaSub(formKat.sub), aktif: true })
+  setFormKat((f) => ({ ...f, grup: '', nama: '', sub: '' }))
 }
 
   const simpanEditKat = async () => {
     if (!editKatData.grup || !editKatData.nama) return
-    await updateDoc(doc(db, 'kategoriOperasional', editKatId), editKatData)
+    await updateDoc(doc(db, 'kategoriOperasional', editKatId), { ...editKatData, sub: bacaSub(editKatData.sub) })
     setEditKatId(null)
   }
 
@@ -443,14 +332,23 @@ const tambahKategori = async () => {
                   ))}
                 </select>
               </div>
-              <div className="col-span-2">
+              <div>
                 <label className="text-sm text-gray-500 mb-1 block">Kategori</label>
                 <select value={form.kategori}
-                  onChange={(e) => setForm((f) => ({ ...f, kategori: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, kategori: e.target.value, sub: '' }))}
                   className="border rounded px-3 py-2 w-full">
                   {kategoriPerGrupDanFrek(form.frekuensi, form.grup).map((k) => (
                     <option key={k.id} value={k.nama}>{k.nama}</option>
                   ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm text-gray-500 mb-1 block">Sub kategori (opsional)</label>
+                <select aria-label="Sub kategori" value={form.sub}
+                  onChange={(e) => setForm((f) => ({ ...f, sub: e.target.value }))}
+                  className="border rounded px-3 py-2 w-full">
+                  <option value="">-</option>
+                  {(daftarKategori.find((k) => k.nama === form.kategori)?.sub || []).map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
               <div>
@@ -512,7 +410,7 @@ const tambahKategori = async () => {
                             </span>
                             <span className="text-xs bg-blue-50 text-blue-600 px-2 py-0.5 rounded">{akunBiaya(b)}</span>
                           </div>
-                          <p className="font-medium text-sm">{b.kategori}</p>
+                          <p className="font-medium text-sm">{b.kategori}{b.sub ? ` · ${b.sub}` : ''}</p>
                           {b.keterangan && <p className="text-xs text-gray-400">{b.keterangan}</p>}
                         </div>
                         <div className="flex items-center gap-3">
@@ -636,7 +534,7 @@ const tambahKategori = async () => {
               </div>
               <div>
                 <label className="text-sm text-gray-500 mb-1 block">Grup</label>
-                <input type="text" placeholder="contoh: Keb. Service"
+                <input type="text" placeholder="contoh: Motor"
                   value={formKat.grup}
                   onChange={(e) => setFormKat((f) => ({ ...f, grup: e.target.value }))}
                   className="border rounded px-3 py-2 w-full"
@@ -649,12 +547,17 @@ const tambahKategori = async () => {
               </div>
               <div>
                 <label className="text-sm text-gray-500 mb-1 block">Nama Kategori</label>
-                <input type="text" placeholder="contoh: Timah Gulung"
+                <input type="text" placeholder="contoh: Solder & Timah"
                   value={formKat.nama}
                   onChange={(e) => setFormKat((f) => ({ ...f, nama: e.target.value }))}
                   className="border rounded px-3 py-2 w-full" />
               </div>
             </div>
+            <label className="mt-3 block">
+              <span className="text-sm text-gray-500 mb-1 block">Sub kategori, pisahkan dengan koma (opsional)</span>
+              <input type="text" placeholder="contoh: Flux, Solder Wick" value={formKat.sub}
+                onChange={(e) => setFormKat((f) => ({ ...f, sub: e.target.value }))} className="border rounded px-3 py-2 w-full" />
+            </label>
             <button onClick={tambahKategori}
               className="mt-3 bg-blue-600 text-white rounded px-4 py-2 hover:bg-blue-700">
               Tambah
@@ -695,7 +598,7 @@ const tambahKategori = async () => {
                   <p className="font-semibold text-gray-700 mb-2">{g}</p>
                   <div className="flex flex-col gap-2">
                     {kategoriPerGrupDanFrek(frek, g).map((k) => (
-                      <div key={k.id} className="flex items-center gap-2 max-md:flex-wrap border max-md:border-gray-200 rounded px-3 py-2">
+                      <div key={k.id} className="flex items-center gap-2 flex-wrap border max-md:border-gray-200 rounded px-3 py-2">
                         {editKatId === k.id ? (
                           <>
                             <select value={editKatData.frekuensi}
@@ -709,6 +612,9 @@ const tambahKategori = async () => {
                             <input type="text" value={editKatData.nama}
                               onChange={(e) => setEditKatData((d) => ({ ...d, nama: e.target.value }))}
                               className="border rounded px-2 py-1 text-sm flex-1" />
+                            <textarea aria-label="Sub kategori" rows={3} placeholder="Sub kategori, pisahkan dengan koma" value={editKatData.sub}
+                              onChange={(e) => setEditKatData((d) => ({ ...d, sub: e.target.value }))}
+                              className="border rounded px-2 py-1 text-sm w-full" />
                             <button onClick={simpanEditKat}
                               className="bg-yellow-500 text-white rounded px-3 py-1 text-xs hover:bg-yellow-600">Simpan</button>
                             <button onClick={() => setEditKatId(null)}
@@ -716,8 +622,8 @@ const tambahKategori = async () => {
                           </>
                         ) : (
                           <>
-                            <p className="flex-1 text-sm">{k.nama}</p>
-                            <button onClick={() => { setEditKatId(k.id); setEditKatData({ frekuensi: k.frekuensi, grup: k.grup, nama: k.nama }) }}
+                            <p className="flex-1 min-w-0 text-sm">{k.nama}{k.sub?.length > 0 && <span className="block text-xs text-gray-400">{k.sub.join(', ')}</span>}</p>
+                            <button onClick={() => { setEditKatId(k.id); setEditKatData({ frekuensi: k.frekuensi, grup: k.grup, nama: k.nama, sub: (k.sub || []).join(', ') }) }}
                               className="text-blue-500 hover:text-blue-700 text-xs">Edit</button>
                             <button onClick={() => hapusKategori(k.id)}
                               className="text-red-500 hover:text-red-700 text-xs">Hapus</button>

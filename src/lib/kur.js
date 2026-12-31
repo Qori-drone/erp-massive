@@ -2,8 +2,8 @@
 // angsuran 1.825.316 tiap tanggal 25 — persis bunga 6% efektif per tahun.
 // Angsuran pertama Des 2024, terakhir Nov 2027. Bunga = beban; pokok = bukan
 // beban, jadi satu pembayaran dicatat sebagai dua biaya.
-export const KATEGORI_KUR = 'Angsuran [KUR BRI]'
-export const KATEGORI_BUNGA_KUR = 'Bunga [KUR BRI]'
+export const KATEGORI_KUR = 'Angsuran KUR'
+export const KATEGORI_BUNGA_KUR = 'Bunga KUR'
 export const ANGSURAN_KUR = 1825316
 const POKOK = 60000000
 const LAMA = 36

@@ -22,7 +22,7 @@ import { AKUN_STOK } from '@/lib/akunOperasional'
 import { doc, collection, query, where, updateDoc, deleteField } from 'firebase/firestore'
 
 export { AKUN_STOK }
-export const KATEGORI_STOK = { frekuensi: 'Harian / Dadakan', grup: 'Stok', kategori: 'Stok Sparepart' }
+export const KATEGORI_STOK = { frekuensi: 'Harian / Dadakan', grup: 'Bahan & Alat Service', kategori: 'Stok Sparepart' }
 
 const angka = (n) => Number(n) || 0
 export const namaStok = (b) => b.stokNama || b.keterangan || b.kategori || 'Tanpa nama'

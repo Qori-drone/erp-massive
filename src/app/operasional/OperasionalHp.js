@@ -12,7 +12,9 @@
 // dan Stok tokonya sendiri: pilihan toko, asal uang, dan akun tidak ditampilkan.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { deleteField } from 'firebase/firestore'
+import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
+import { db } from '@/lib/firebase'
+import { urutkanKategori } from '@/lib/kategoriOperasional'
 import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
@@ -79,7 +81,7 @@ const labelBayar = (b) => (b.nonTunai ? 'sudah dibayar di muka' : b.tanggal >= `
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
   const [f, setF] = useState(awal)
-  const [pilihKategori, setPilihKategori] = useState(false)
+  const [langkah, setLangkah] = useState('') // '' formulir | 'kategori' | 'sub'
   const [cari, setCari] = useState('')
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
@@ -102,7 +104,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     if (stok && angka(f.stokQty) < terpakai) { alert(`Sudah terpakai ${terpakai}, jumlah barang tidak bisa kurang dari itu.`); return }
     setSibuk(true)
     const data = {
-      kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori,
+      kodeToko: f.kodeToko, frekuensi: f.frekuensi, grup: f.grup, kategori: f.kategori, sub: f.sub || '',
       akun: akunIni, jumlah: angka(f.jumlah), keterangan: (f.keterangan || '').trim(), tanggal: f.tanggal,
       ...(terbagi || awal.nonTunai ? {} : isiDibayar(dibayar, angka(f.jumlah))),
       ...(tokoSendiri && !awal.id ? { olehToko: true } : {}),
@@ -112,7 +114,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
       if (kur) {
         const bagian = (nominal) => ({ ...data, jumlah: nominal, ...isiDibayar(dibayar, nominal), keterangan: data.keterangan || `Angsuran ke-${kur.ke}` })
         await simpanBiaya(null, bagian(kur.pokok))
-        await simpanBiaya(null, { ...bagian(kur.bunga), kategori: KATEGORI_BUNGA_KUR, akun: 'Beban keuangan' })
+        await simpanBiaya(null, { ...bagian(kur.bunga), kategori: KATEGORI_BUNGA_KUR, sub: '', akun: 'Beban keuangan' })
       } else await simpanBiaya(awal.id ? awal : null, awal.perluCek ? { ...data, perluCek: deleteField() } : data)
       onTersimpan(data)
     } catch (e) {
@@ -133,29 +135,76 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     }
   }
 
-  if (pilihKategori) {
-    const q = cari.trim().toLowerCase()
-    const cocok = daftarKategori.filter((k) => !q || `${k.nama} ${k.grup} ${akunBawaan(k)}`.toLowerCase().includes(q))
-    const perGrup = {}
-    cocok.forEach((k) => { (perGrup[akunBawaan(k)] ||= []).push(k) })
+  const katIni = daftarKategori.find((k) => k.nama === f.kategori)
+  // Pilih kategori (sekalian sub-nya kalau diketuk dari hasil pencarian).
+  const pilih = (k, sub) => {
+    const ganti = k.nama !== f.kategori
+    ubah({
+      sub: sub ?? (ganti ? '' : f.sub || ''),
+      ...(ganti ? { kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k) } : {}),
+      ...(ganti && k.nama === KATEGORI_KUR && !awal.id && !angka(f.jumlah) ? { jumlah: ANGSURAN_KUR } : {}),
+      ...(sub && !awal.id && akunBawaan(k) === AKUN_STOK && (!f.stokNama || f.stokNama === f.sub) ? { stokNama: sub } : {}),
+    })
+    setCari('')
+    setLangkah(sub === undefined && k.sub?.length ? 'sub' : '')
+  }
+  // Sub yang belum ada ikut disimpan di kategorinya, jadi lain kali tinggal diketuk.
+  const tambahSub = async () => {
+    const baru = cari.trim().replace(/\s+/g, ' ').replace(/,/g, ' ')
+    if (!baru || !katIni) return
+    const ada = (katIni.sub || []).find((s) => s.toLowerCase() === baru.toLowerCase())
+    pilih(katIni, ada || baru)
+    if (!ada) updateDoc(doc(db, 'kategoriOperasional', katIni.id), { sub: arrayUnion(baru) }).catch((e) => alert('Sub kategori gagal disimpan: ' + e.message))
+  }
+
+  if (langkah === 'sub' && katIni) {
     return (
-      <Lembar judul="Pilih kategori" onTutup={onTutup} onKembali={() => setPilihKategori(false)}>
-        <input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari, misal: listrik" aria-label="Cari kategori"
+      <Lembar judul={katIni.nama} onTutup={onTutup} onKembali={() => { setCari(''); setLangkah('kategori') }}>
+        <form onSubmit={(e) => { e.preventDefault(); tambahSub() }} className="shrink-0 h-11 pl-3.5 pr-1.5 flex items-center gap-2 rounded-xl bg-gray-100">
+          <input value={cari} maxLength={40} onChange={(e) => setCari(e.target.value)} placeholder="Tulis yang belum ada" aria-label="Sub kategori baru" className="flex-1 min-w-0 bg-transparent outline-none" />
+          <button type="submit" disabled={!cari.trim()} className="shrink-0 h-8 px-3 rounded-lg text-[13px] font-medium text-blue-600 disabled:text-gray-300">Tambah</button>
+        </form>
+        <div className="mt-2 h-[60dvh] overflow-y-auto overscroll-contain">
+          {[...(katIni.sub || []), ...(f.sub && !(katIni.sub || []).includes(f.sub) ? [f.sub] : []), ''].map((s) => (
+            <button key={s || '-'} type="button" onClick={() => pilih(katIni, s)}
+              className={`w-full px-3 py-2.5 rounded-lg text-left text-sm active:bg-gray-100 ${s && s === f.sub ? 'bg-blue-50 text-blue-600 font-medium' : s ? 'text-gray-800' : 'text-gray-400'}`}>
+              {s || 'Tanpa sub kategori'}
+            </button>
+          ))}
+        </div>
+      </Lembar>
+    )
+  }
+  if (langkah) {
+    const q = cari.trim().toLowerCase()
+    const urut = urutkanKategori(daftarKategori)
+    const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup}`.toLowerCase().includes(q))
+    const cocokSub = q ? urut.flatMap((k) => (k.sub || []).filter((s) => s.toLowerCase().includes(q)).map((s) => [k, s])) : []
+    const perGrup = {}
+    cocok.forEach((k) => { (perGrup[k.grup] ||= []).push(k) })
+    return (
+      <Lembar judul="Pilih kategori" onTutup={onTutup} onKembali={() => { setCari(''); setLangkah('') }}>
+        <input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari, misal: dextone" aria-label="Cari kategori"
           className="shrink-0 h-11 px-3.5 rounded-xl bg-gray-100 outline-none" />
         <div className="mt-2 h-[60dvh] overflow-y-auto overscroll-contain">
-          {Object.keys(perGrup).sort().map((g) => (
+          {cocokSub.map(([k, s]) => (
+            <button key={`${k.id}|${s}`} type="button" onClick={() => pilih(k, s)} className="w-full px-3 py-2 rounded-lg text-left active:bg-gray-100">
+              <span className="block text-sm text-gray-800">{s}</span><span className="block text-xs text-gray-400">{k.nama}</span>
+            </button>
+          ))}
+          {Object.keys(perGrup).map((g) => (
             <div key={g} className="mt-2">
               <p className="px-1 py-1 text-xs font-medium text-gray-500">{g}</p>
               {perGrup[g].map((k) => (
-                <button key={k.id} type="button"
-                  onClick={() => { ubah({ kategori: k.nama, grup: k.grup, frekuensi: k.frekuensi, akun: akunBawaan(k), ...(k.nama === KATEGORI_KUR && !awal.id && !angka(f.jumlah) ? { jumlah: ANGSURAN_KUR } : {}) }); setPilihKategori(false); setCari('') }}
-                  className={`w-full px-3 py-2.5 rounded-lg text-left text-sm active:bg-gray-100 ${k.nama === f.kategori && k.frekuensi === f.frekuensi ? 'bg-blue-50 text-blue-600 font-medium' : 'text-gray-800'}`}>
-                  {k.nama}
+                <button key={k.id} type="button" onClick={() => pilih(k)}
+                  className={`w-full px-3 py-2.5 rounded-lg flex items-center gap-3 text-left text-sm active:bg-gray-100 ${k.nama === f.kategori ? 'bg-blue-50 text-blue-600 font-medium' : 'text-gray-800'}`}>
+                  <span className="flex-1 min-w-0 truncate">{k.nama}</span>
+                  {k.sub?.length > 0 && <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />}
                 </button>
               ))}
             </div>
           ))}
-          {cocok.length === 0 && <p className="py-10 text-center text-sm text-gray-400">Kategori tidak ditemukan.</p>}
+          {cocok.length + cocokSub.length === 0 && <p className="py-10 text-center text-sm text-gray-400">Kategori tidak ditemukan.</p>}
         </div>
       </Lembar>
     )
@@ -186,11 +235,18 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
           ))}
         </div>}
         <div className="mt-2 divide-y divide-gray-100">
-          <button type="button" onClick={() => setPilihKategori(true)} aria-label="Kategori" className="w-full h-12 flex items-center gap-3 text-left">
+          <button type="button" onClick={() => setLangkah('kategori')} aria-label="Kategori" className="w-full h-12 flex items-center gap-3 text-left">
             <span className="shrink-0 w-24 text-sm text-gray-500">Kategori</span>
             <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.kategori ? 'text-gray-900' : 'text-blue-600'}`}>{f.kategori || 'Pilih'}</span>
             <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
           </button>
+          {katIni && (
+            <button type="button" onClick={() => setLangkah('sub')} aria-label="Sub kategori" className="w-full h-12 flex items-center gap-3 text-left">
+              <span className="shrink-0 w-24 text-sm text-gray-500">Sub kategori</span>
+              <span className={`flex-1 min-w-0 truncate text-right text-sm ${f.sub ? 'text-gray-900' : 'text-gray-400'}`}>{f.sub || 'Opsional'}</span>
+              <Ikon d="M7.5 5l5 5-5 5" className="w-3.5 h-3.5 shrink-0 text-gray-300" />
+            </button>
+          )}
           {f.kategori && !tokoSendiri && (
             <label className="h-12 flex items-center gap-3">
               <span className="shrink-0 w-24 text-sm text-gray-500">Akun</span>
@@ -253,7 +309,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   // Tombol "+" di bar atas.
   useEffect(() => {
     const buka = () => setLembar({
-      kodeToko: toko === 'Semua' ? '' : toko, frekuensi: '', grup: '', kategori: '', jumlah: '', keterangan: '', tanggal: tanggalWIB(),
+      kodeToko: toko === 'Semua' ? '' : toko, frekuensi: '', grup: '', kategori: '', sub: '', jumlah: '', keterangan: '', tanggal: tanggalWIB(),
     })
     window.addEventListener('erp:operasional-baru', buka)
     return () => window.removeEventListener('erp:operasional-baru', buka)
@@ -271,7 +327,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([tgl, baris]) => ({ tgl, baris, total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
-  const ket = (b) => (tokoSendiri ? b.keterangan : [toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', b.keterangan].filter(Boolean).join(' · '))
+  const ket = (b) => (tokoSendiri ? [b.sub && b.kategori, b.keterangan].filter(Boolean).join(' · ') : [b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', b.keterangan].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 
@@ -367,7 +423,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                           <button type="button" onClick={() => setLembar({ ...b, keterangan: b.keterangan || '' })}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
-                              <span className="block text-[13px] text-gray-600 truncate">{b.kategori}</span>
+                              <span className="block text-[13px] text-gray-600 truncate">{b.sub || b.kategori}</span>
                               {ket(b) && (
                                 <span className="block text-xs text-gray-400 truncate">
                                   {ket(b)}
