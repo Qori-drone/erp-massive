@@ -3,9 +3,7 @@
 // Langganan (tab O&S): yang masih aktif, yang perlu diperpanjang, dan mencatat yang
 // baru. Aturannya di lib/langganan.js. Akun toko hanya mencatat hitungan jam.
 import { namaToko } from '@/lib/tim'
-import SubjudulToko from '@/components/SubjudulToko'
 import { tokoUntukIsi } from '@/lib/tokoAktif'
-import { TOKO_REKAP } from '../_gaji/umum'
 import { useEffect, useState } from 'react'
 import { getDocs, collection, onSnapshot } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
@@ -67,7 +65,6 @@ function PilihNama({ bisaTambah, onPilih, onTutup }) {
   )
 }
 
-const TOKO_BUKA = tokoUntukIsi(TOKO_REKAP)
 function LembarBaru({ awal, tokoSendiri, daftarToko, onTutup }) {
   const [isian, setF] = useState({ nama: '', lama: null, harga: '', tanggal: tanggalWIB(), jam: jamWIB().replace('.', ':'), dibayar: 'pusat', keterangan: '', toko: tokoSendiri || '', ...awal })
   const f = isian.toko ? isian : { ...isian, toko: daftarToko[0] || '' }
@@ -185,7 +182,6 @@ export default function Langganan() {
 
   return (
     <div className="px-3 py-3">
-      {!tokoSendiri && <SubjudulToko kode={TOKO_BUKA.length === 1 && TOKO_BUKA[0]} />}
       {!tokoSendiri && (
         <div className="px-3.5 py-3 rounded-xl bg-white flex items-center justify-between text-sm">
           <span className="text-gray-500">Beban per bulan</span><span className="font-semibold tabular-nums text-gray-900">{data ? formatRp(bulanan) : '…'}</span>

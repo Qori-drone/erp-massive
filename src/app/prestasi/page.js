@@ -146,7 +146,7 @@ export default function PrestasiPage() {
 
   return (
     <div className="px-3 py-3 md:p-6 max-w-3xl mx-auto">
-      {slotSubjudul && createPortal(
+      {slotSubjudul && tokoAda.length > 1 && createPortal(
         <div className="md:hidden flex items-center min-w-0">{pilihToko('subjudul-hp text-blue-100 font-normal')}</div>,
         slotSubjudul,
       )}

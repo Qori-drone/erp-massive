@@ -78,7 +78,7 @@ export default function ArusKasPage() {
   )
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
-      {slotSubjudul && createPortal(<div className="md:hidden flex items-center">{pilihToko('subjudul-hp text-blue-100')}</div>, slotSubjudul)}
+      {slotSubjudul && tokoAda.length > 1 && createPortal(<div className="md:hidden flex items-center">{pilihToko('subjudul-hp text-blue-100')}</div>, slotSubjudul)}
       <div className="hidden md:flex items-center justify-between mb-5">
         <h1 className="text-2xl font-bold text-gray-900">Arus Kas</h1>
         <div className="text-sm border rounded-lg px-3 py-1.5 bg-white">{pilihToko('text-gray-700')}</div>

@@ -151,7 +151,7 @@ export default function KasOpnamePage() {
 
   return (
     <div className="px-3 pt-3 pb-4 md:p-8 md:max-w-2xl md:mx-auto">
-      {owner && slotSubjudul && createPortal(<div className="md:hidden flex items-center">{pilihToko('subjudul-hp text-blue-100')}</div>, slotSubjudul)}
+      {owner && slotSubjudul && TOKO_REKAP.filter(masihBuka).length > 1 && createPortal(<div className="md:hidden flex items-center">{pilihToko('subjudul-hp text-blue-100')}</div>, slotSubjudul)}
       <div className="hidden md:flex items-center gap-3 mb-5">
         <h1 className="flex-1 text-2xl font-bold text-gray-900">Kas Terkini</h1>
         {owner && <div className="text-sm border rounded-lg px-3 py-2 bg-white">{pilihToko('text-gray-700')}</div>}

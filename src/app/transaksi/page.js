@@ -2239,11 +2239,10 @@ export default function Transaksi() {
 
       {/* HP: dropdown status (dan toko untuk owner) tampil kecil di bawah judul
           bar atas — dikirim lewat portal ke slot di layout. */}
-      {slotSubjudul && !isRoleToko && createPortal(
+      {slotSubjudul && !isRoleToko && tokoBuka.length > 1 && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          {tokoBuka.length === 1 ? <span className="subjudul-hp text-blue-100">{namaToko(tokoBuka[0].kode)}</span>
-            : <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
-              opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...tokoBuka.map((t) => ({ value: t.kode, label: namaToko(t.kode) }))]} />}
+          <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
+              opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...tokoBuka.map((t) => ({ value: t.kode, label: namaToko(t.kode) }))]} />
         </div>,
         slotSubjudul,
       )}

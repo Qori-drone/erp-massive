@@ -467,7 +467,7 @@ export default function Stok() {
 
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-3xl md:mx-auto">
-      {owner && slotSubjudul && createPortal(tokoBuka.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">{namaToko(toko)}</span> :
+      {owner && slotSubjudul && tokoBuka.length > 1 && createPortal(
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={pilihToko} onChange={(e) => setPilihToko(e.target.value)} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">{opsiToko('text-gray-800')}</select>

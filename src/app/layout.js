@@ -11,6 +11,7 @@ import PemuatVersi from './PemuatVersi'
 import { DESKTOP_NONAKTIF, fiturNonaktif } from '@/lib/fiturNonaktif'
 import { kueriLangganan, perluDiperpanjang, susunLangganan } from '@/lib/langganan'
 import { getDocs } from 'firebase/firestore'
+import { TOKO_TUNGGAL, namaToko } from '@/lib/tim'
 
 // Grup TOKO hanya penanda hak akses (lihat menuManajemen); judulnya tidak ditampilkan.
 const menuOwner = [
@@ -76,6 +77,10 @@ const EVENT_TRANSAKSI_BARU = 'erp:transaksi-baru'
 // id elemen di bawah judul bar atas HP — halaman (mis. Transaksi) bisa menaruh
 // dropdown kecil di sini lewat React portal.
 const SLOT_SUBJUDUL_HP = 'slot-subjudul-hp'
+// Nama toko di bawah judul dipasang di sini (bukan oleh halamannya) supaya tidak hilang
+// sebentar / berkedip saat pindah tab. Halaman hanya mengisi slot di atas kalau memang
+// ada lebih dari satu toko untuk dipilih; nama ini otomatis mengalah.
+const HALAMAN_NAMA_TOKO = ['/transaksi', '/operasional', '/stok', '/langganan', '/kas', '/setoran', '/pendapatan', '/arus-kas', '/prestasi']
 // Halaman yang punya tombol "+" di bar atas HP, beserta event yang dikirim.
 const TOMBOL_TAMBAH_HP = {
   '/transaksi': { event: EVENT_TRANSAKSI_BARU, label: 'Transaksi Baru' },
@@ -687,7 +692,8 @@ function AppLayout({ children }) {
         </button>
         <div className="min-w-0 flex flex-col justify-center leading-tight">
           <JudulHalamanHp aktif={menuAktif} />
-          <div id={SLOT_SUBJUDUL_HP} className="relative -mt-[3px] leading-[14px] empty:hidden" />
+          <div id={SLOT_SUBJUDUL_HP} className="peer relative -mt-[3px] leading-[14px] empty:hidden" />
+          {TOKO_TUNGGAL && HALAMAN_NAMA_TOKO.includes(pathname) && <span data-nama-toko className="subjudul-hp -mt-[3px] text-blue-100 peer-[:not(:empty)]:hidden!">{namaToko(TOKO_TUNGGAL)}</span>}
         </div>
         <TombolTambahHp pathname={pathname} />
       </div>

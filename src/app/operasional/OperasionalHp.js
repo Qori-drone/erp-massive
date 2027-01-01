@@ -415,7 +415,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
           <button type="button" onClick={() => window.dispatchEvent(new Event('erp:operasional-baru'))} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Biaya Baru</button>
         </div>
       )}
-      {!tokoSendiri && slotSubjudul && createPortal(tokoAda.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">{namaToko(toko)}</span> :
+      {!tokoSendiri && slotSubjudul && tokoAda.length > 1 && createPortal(
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={toko} onChange={(e) => { setToko(e.target.value); setGrup(SEMUA); tutupSemua() }} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
