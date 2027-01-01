@@ -11,7 +11,7 @@
 // titipan yang dipegang pada jam kas itu dicatat (lib/titipan.js), ditambah uang
 // toko yang dihitung otomatis (lib/uangToko.js; tokoRekap & tokoSaldo ikut disimpan).
 // Sisa hutang KUR juga tidak disimpan: dihitung dari angsuran yang dicatat di
-// Operasional (lib/kur.js). Saldo yang ditahan BRI dicatat sebagai deposito bank.
+// Operasional (lib/kur.js). Saldo yang ditahan BRI dicatat di deposito bank, tapi milik toko.
 // Terpakai yang dikosongkan disimpan 0 (tidak digunakan), KECUALI catatan sebelumnya
 // masih punya hutang di situ: dianggap belum diisi, supaya tidak terbaca lunas.
 // Limit & jatuh tempo terisi otomatis dari catatan terakhir (jarang berubah).
@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
 import { tanggalWIB } from '@/lib/tanggal'
-import { hitungLiquid, hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
+import { DITAHAN_KUR, hitungLiquid, hitungSelisih, jumlahDeposito } from '@/lib/kasPribadi'
 import { dengarTitipan, titipanPada } from '@/lib/titipan'
 import { usePemasukanOtomatis } from '@/lib/pemasukan'
 import { NAMA_TOKO, useUangToko } from '@/lib/uangToko'
@@ -37,7 +37,7 @@ const BANK = [['BRI', PEMILIK], ['SeaBank', PEMILIK], ['ShopeePay', PEMILIK], ['
 const REKENING = BANK.flatMap(([b, milik]) => milik.map((o) => `${b} ${o}`))
 // Pilihan deposito; daftar toko diambil dari koleksi `toko`.
 const JENIS_DEPOSITO = [
-  { jenis: 'bank', judul: 'Bank', opsi: ['SeaBank', 'BRI', 'BCA', 'Bank Jago', 'Bank Neo', 'blu BCA', 'BMT DM', 'Lain-lain'].flatMap((b) => PEMILIK.map((o) => `${b} ${o}`)).concat('Saldo ditahan KUR') },
+  { jenis: 'bank', judul: 'Bank', opsi: ['SeaBank', 'BRI', 'BCA', 'Bank Jago', 'Bank Neo', 'blu BCA', 'BMT DM', 'Lain-lain'].flatMap((b) => PEMILIK.map((o) => `${b} ${o}`)).concat(DITAHAN_KUR) },
   { jenis: 'crypto', judul: 'Crypto', opsi: ['BTC', 'ETH', 'USDT', 'BNB', 'SOL', 'Lain-lain'] },
   { jenis: 'toko', judul: 'Toko' },
 ]
@@ -124,7 +124,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
   const isi = {
     tunai: PECAHAN.flatMap((p) => p.nilai.map((x) => [teks(x), r.pecahan?.[kunci(p.bentuk, x)] || 0, p.bentuk === 'Koin' ? 'koin' : 'lembar'])).filter((x) => x[1]).map(([x, q, satuan]) => [x, `${q} ${satuan}`]),
     rekening,
-    deposito: JENIS_DEPOSITO.flatMap((j) => Object.entries(r.deposito?.[j.jenis] || {}).map(([n, v]) => [j.jenis === 'toko' ? `Toko ${n}` : n, teks(v)])),
+    deposito: JENIS_DEPOSITO.flatMap((j) => Object.entries(r.deposito?.[j.jenis] || {}).map(([n, v]) => [j.jenis === 'toko' ? `Toko ${n}` : n, teks(v), n === DITAHAN_KUR && 'milik toko, tidak dihitung'])),
     hutang: KREDIT.filter((n) => r.kredit?.[n]).map((n) => {
       const k = r.kredit[n]
       return [n, k.terpakai === undefined ? 'belum diisi' : k.terpakai === 0 ? <span className="font-normal text-gray-400">tidak digunakan</span> : teks(k.terpakai),
@@ -150,7 +150,7 @@ function LembarRincian({ r, h, onTutup, bawah }) {
             isi={(r.titipan || []).map((x) => [x.nominal < 0 ? `${x.nama} memakai uang Anda` : x.nama, teksMinus(x.nominal)])} />
           <BarisBuka label="Sisa kekayaan" nilai={teksMinus(liquid.liquid + jumlah.deposito - liquid.hutang - liquid.titipan)} warna={liquid.liquid + jumlah.deposito - liquid.hutang - liquid.titipan < 0 ? 'text-red-600' : undefined} />
           <BarisBuka label="Uang liquid" ket={`Cash + rekening − hutang${liquid.dipegang ? ' − titipan' : ''}`} nilai={teksMinus(liquid.aman)} warna={liquid.aman < 0 ? 'text-red-600' : 'text-blue-600'} />
-          {liquid.kur > 0 && <BarisBuka label="Hutang toko" ket={`${KUR} · tidak mengurangi kekayaan pribadi`} ringan nilai={teks(liquid.kur)} warna="text-gray-500" />}
+          {liquid.kur > 0 && <BarisBuka label="Hutang toko" ket={`${KUR}${liquid.ditahanKur ? ` · saldo ditahan ${teks(liquid.ditahanKur)}` : ''}`} ringan nilai={teks(liquid.kur)} warna="text-gray-500" />}
           <BarisBuka label="Selisih" ket={h === null ? 'Ada mulai catatan berikutnya' : undefined} ringan warna={h ? warnaSelisih(h.selisih) : 'text-gray-400'} buka={buka.selisih} onKetuk={() => ketuk('selisih')}
             nilai={h ? (h.selisih === 0 ? 'Cocok' : teksSelisih(h.selisih)) : h === null ? '–' : '…'} isi={h ? hitungan : []} />
         </div>
@@ -241,7 +241,7 @@ export default function KasTerkiniPage() {
   const totalRekening = REKENING.reduce((s, n) => s + angka(saldo[n]), 0)
   const depoTerakhir = (riwayat || []).find((r) => r.deposito)?.deposito
   const deposito = depoDiubah ?? (ubah ? {} : depoTerakhir) ?? {}
-  const totalDeposito = Object.values(deposito).reduce((s, x) => s + Object.values(x).reduce((t, n) => t + angka(n), 0), 0)
+  const totalDeposito = jumlahDeposito(deposito)
   const ubahDeposito = (jenis, nama, v) => {
     const x = { ...deposito[jenis] }
     if (v === null) delete x[nama]

@@ -31,7 +31,10 @@ export const jamCatatan = (b) => new Date(waktuCatatan(b) + 7 * 3600e3).toISOStr
 
 export const jumlahCash = (r) => r.totalTunai ?? Object.entries(r.pecahan || {}).reduce((s, [k, q]) => s + angka(k.split('_')[1]) * angka(q), 0)
 
-export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s + Object.values(isi || {}).reduce((t, n) => t + angka(n), 0), 0)
+// Saldo yang ditahan BRI dipotong dari pinjaman KUR, jadi milik toko: tetap dicatat,
+// tapi tidak dihitung sebagai uang pribadi (owner, 1 Jan 2027).
+export const DITAHAN_KUR = 'Saldo ditahan KUR'
+export const jumlahDeposito = (d) => Object.values(d || {}).reduce((s, isi) => s + Object.entries(isi || {}).reduce((t, [nama, n]) => t + (nama === DITAHAN_KUR ? 0 : angka(n)), 0), 0)
 
 // r.titipan [{ nama, nominal }]: uang orang lain yang ikut tersimpan di cash /
 // rekening saat kas itu dicatat; diisi halaman Kas Terkini dari lib/titipan.js. Bukan milik sendiri, jadi dikurangkan, dan
@@ -52,7 +55,7 @@ export const hitungLiquid = (r) => {
   // Titipan minus (toko memakai uang owner) = piutang: menambah kekayaan, tapi
   // uangnya tidak di tangan, jadi tidak menambah uang liquid.
   const dipegang = (r.titipan || []).reduce((s, x) => s + Math.max(0, angka(x.nominal)), 0)
-  return { cash, rekening, liquid: cash + rekening, hutang, kur, titipan, dipegang, aman: cash + rekening - hutang - dipegang }
+  return { cash, rekening, liquid: cash + rekening, hutang, kur, ditahanKur: angka(r.deposito?.bank?.[DITAHAN_KUR]), titipan, dipegang, aman: cash + rekening - hutang - dipegang }
 }
 
 // -> { [idKas]: { sebelum, masuk, keluar, bayarHutang, ubahTitipan, hutangLebih, seharusnya, tercatat, selisih, sejak } | null }
