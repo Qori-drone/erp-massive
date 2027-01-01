@@ -5,7 +5,7 @@
 // Sub baru bisa ditambah langsung dari formulir biaya atau Kelola Kategori.
 // Nama toko / motor / rekening tidak lagi memakai kurung siku di nama kategori.
 const H = 'Harian / Dadakan', B = 'Rutin Bulanan', T = 'Rutin Tahunan'
-const RINCIAN_MOTOR = ['Bensin', 'Ganti Oli', 'Servis', 'Tambal / Pompa Ban', 'Ganti Ban', 'Rantai & Gir', 'Busi & Kelistrikan', 'Rem', 'STNK & Plat']
+const RINCIAN_MOTOR = ['Bensin', 'Ganti Oli', 'Service Mesin', 'Tambal / Pompa Ban', 'Ganti Ban', 'Rantai & Gir', 'Busi & Kelistrikan', 'Rem', 'Cuci & Perlengkapan', 'STNK & Plat']
 
 const DAFTAR = {
   'Bahan & Alat Service': [
