@@ -1,7 +1,7 @@
 'use client'
 
-// Rangkuman Profit (owner): margin − operasional − gaji semua orang, per bulan
-// atau setahun. Rumus: lib/profit.js.
+// Rangkuman Profit (owner): hasil toko (margin − gaji teknisi) − biaya pusat, per
+// bulan atau setahun. Rumus: lib/profit.js.
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
@@ -24,6 +24,14 @@ const muatBulan = async (bulan, karyawan) => {
     getDocs(kueriBulanan(bulan)).then(isiBulanan),
   ])
   return hitungProfit({ rekapMargin: rekap, rekapModalStok, biaya, ambil, barisGaji: susunBarisGaji({ karyawan, bulan, presensi, gaji, gajiLalu, rekap, ambil }) })
+}
+
+function Jumlah({ kunci, label, nilai }) {
+  return (
+    <div className="border-t border-gray-100 pl-3.5 pr-9 py-3 flex justify-between gap-3 text-sm font-semibold text-gray-900">
+      <span>{label}</span><span data-jumlah={kunci} className={`tabular-nums ${kunci === 'hasil-toko' && nilai < 0 ? 'text-red-600' : ''}`}>{rupiah(nilai)}</span>
+    </div>
+  )
 }
 
 export default function ProfitPage() {
@@ -73,11 +81,18 @@ export default function ProfitPage() {
         {h && (
           <>
             <div className="border-t border-gray-100 pl-3.5 pr-9 py-3 flex justify-between gap-3 text-sm"><span className="text-gray-600">Margin</span><span data-margin className="font-medium tabular-nums text-gray-900">{rupiah(h.margin)}</span></div>
-            <BarisRinci label="Operasional" nilai={rupiah(-h.totalOperasional)} rincian={h.operasional} buka={buka === 'operasional'} onBuka={() => alih('operasional')} />
-            <BarisRinci label="Gaji semua orang" nilai={rupiah(-h.totalGaji)} rincian={h.gaji} buka={buka === 'gaji'} onBuka={() => alih('gaji')} />
+            <BarisRinci label="Gaji teknisi" nilai={rupiah(-h.totalGajiTeknisi)} rincian={h.gajiTeknisi} buka={buka === 'teknisi'} onBuka={() => alih('teknisi')} />
+            <Jumlah kunci="hasil-toko" label="Hasil toko" nilai={h.hasilToko} />
           </>
         )}
       </div>
+      {h && (
+        <div className="mt-3 bg-white rounded-xl overflow-hidden">
+          <div className="-mt-px"><BarisRinci label="Gaji tim pusat" nilai={rupiah(-h.totalGajiPusat)} rincian={h.gajiPusat} buka={buka === 'pusat'} onBuka={() => alih('pusat')} /></div>
+          <BarisRinci label="Operasional" nilai={rupiah(-h.totalOperasional)} rincian={h.operasional} buka={buka === 'operasional'} onBuka={() => alih('operasional')} />
+          <Jumlah kunci="biaya-pusat" label="Biaya pusat" nilai={-h.biayaPusat} />
+        </div>
+      )}
       {h && h.totalLain !== 0 && (
         <div className="mt-3 bg-white rounded-xl overflow-hidden">
           <div className="-mt-px"><BarisRinci label="Uang keluar lain" nilai={rupiah(-h.totalLain)} rincian={h.lain} buka={buka === 'lain'} onBuka={() => alih('lain')} /></div>

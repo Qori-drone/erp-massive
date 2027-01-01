@@ -12,6 +12,7 @@ import { namaBentrok, rapikan, tambahStaf, ubahStaf, ubahStatusStaf } from '@/li
 import { Lembar, angka, useKhususOwner } from '../pribadi/_ui/umum'
 import { PetakIsian } from '../pribadi/_ui/kas'
 import { TOKO_REKAP } from '../_gaji/umum'
+import { TIM, timDari } from '@/lib/tim'
 
 const JABATAN = ['Teknisi', 'Helper', 'CS', 'Marketing']
 const TINGGAL = ['Rumah Sendiri', 'Mess Toko', 'Kos / Kontrak', 'Ikut Saudara']
@@ -93,7 +94,7 @@ function LembarForm({ staf, semua, onTutup }) {
 function LembarRincian({ k, onTutup, onUbah }) {
   const baris = [
     ['WhatsApp', tampilHp(k.noHp)], ['Lahir', [rapikan(k.tempatLahir), tgl(k.tanggalLahir)].filter(Boolean).join(', ')], ['Alamat', rapikan(k.alamatRumah)],
-    ['Tempat tinggal', k.statusTinggal], ['Toko', k.kodeToko], ['Mulai kerja', tgl(k.tanggalMulai)], ...(k.statusAktif ? [] : [['Keluar', tgl(k.tanggalKeluar)]]), ['Keterangan', rapikan(k.keterangan)],
+    ['Tempat tinggal', k.statusTinggal], ['Tim', TIM[timDari(k)]], [timDari(k) === 'toko' ? 'Toko' : 'Ditugaskan di', k.kodeToko], ['Mulai kerja', tgl(k.tanggalMulai)], ...(k.statusAktif ? [] : [['Keluar', tgl(k.tanggalKeluar)]]), ['Keterangan', rapikan(k.keterangan)],
   ]
   const nama = k.namaPanggilan || rapikan(k.nama)
   const gantiStatus = async () => {
@@ -160,7 +161,7 @@ export default function StafPage() {
       </div>
       <section aria-label="Staf aktif" className="bg-white rounded-xl overflow-hidden">
         <p className="px-3.5 py-2.5 text-[15px] font-semibold text-gray-900">Aktif{semua && <span className="font-normal text-gray-400"> · {aktif.length}</span>}</p>
-        {semua ? aktif.map(baris) : <p className="px-3.5 py-6 text-center text-sm text-gray-400">{gagal ? 'Gagal dimuat. Periksa koneksi.' : 'Memuat…'}</p>}
+        {semua ? Object.entries(TIM).map(([tim, label]) => { const isi = aktif.filter((k) => timDari(k) === tim); return isi.length > 0 && <div key={tim} role="group" aria-label={label}><p className="px-3.5 py-1.5 border-t border-gray-100 bg-gray-50 text-xs font-medium text-gray-500">{label}</p>{isi.map(baris)}</div> }) : <p className="px-3.5 py-6 text-center text-sm text-gray-400">{gagal ? 'Gagal dimuat. Periksa koneksi.' : 'Memuat…'}</p>}
       </section>
       {nonaktif.length > 0 && (
         <section aria-label="Staf nonaktif" className="mt-3 bg-white rounded-xl overflow-hidden">
