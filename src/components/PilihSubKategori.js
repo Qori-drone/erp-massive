@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 const KELOMPOK = [
   ['Ganti', /^ganti\b/i, /^ganti\s+/i],
   ['Beli', /^beli\b/i, /^beli\s+/i],
-  ['Tambah & upgrade', /^(tambah|upgrade)\b/i],
+  ['Tambah & upgrade', /^(tambah|upgrade)\b/i, /^(tambah|upgrade)\s+/i],
   ['Jasa pasang', /^jasa\b/i, /^jasa\s+(pasang\s+)?/i],
   ['Perbaikan', /^(repair|perbaikan|jumper)\b/i, /^(repair|perbaikan)\s+/i],
   ['Pembersihan', /^(pembersihan|(full )?cleaning)\b/i, /^pembersihan\s+/i],
@@ -28,7 +28,7 @@ export const kelompokkanSub = (daftar) => {
   daftar.forEach((nilai) => {
     const nama = rapi(nilai)
     const [judul, , buang] = KELOMPOK.find(([, pola]) => pola.test(nama)) || [LAIN]
-    const pendek = buang ? nama.replace(buang, '') : nama
+    const pendek = (buang ? nama.replace(buang, '') : nama).replace(/\bram\b/i, 'RAM')
     isi[judul].push({ nilai, nama, pendek: pendek.charAt(0).toUpperCase() + pendek.slice(1) })
   })
   // "Lain-lain" selalu paling akhir.
