@@ -7,7 +7,9 @@
 //   rekapTutupBuku    — Tutup Buku Modal Belanja (jenis 'Tutup Buku MBS')
 //
 // Isi: { kodeToko, bulan, total, [id]: { nominal, tanggal, karyawan,
-// keterangan, dariPusat? } } — bentuknya sama dengan rekapOmsetCash dkk.
+// keterangan, dariPusat?, pecahan? } } — bentuknya sama dengan rekapOmsetCash dkk.
+// pecahan { kertas_100000: 2, koin_500: 1 } = rincian lembaran uangnya (permintaan
+// owner, 1 Jan 2027); nominal = jumlahnya. Catatan lama belum punya.
 // Ditulis lewat transaction (dokumen dibaca dulu, total dihitung ulang dari
 // isinya), jadi dua HP yang menyimpan bersamaan tidak saling menimpa.
 //
@@ -52,6 +54,7 @@ export async function simpanSetoran(lama, baru) {
       const id = lama && jalur(lama) === jalur(baru) ? lama.id : buatId(baru, tujuan)
       tujuan[id] = {
         nominal: baru.jumlah, tanggal: baru.tanggal, karyawan: baru.karyawan || '', keterangan: baru.keterangan || '',
+        ...(baru.pecahan ? { pecahan: baru.pecahan } : {}),
         ...(lama?.dariModalPusat ? { dariPusat: true } : {}),
       }
     }
@@ -65,7 +68,7 @@ export async function simpanSetoran(lama, baru) {
 // Dokumen satu koleksi -> daftar catatan { id, kodeToko, jenis, tanggal, jumlah, ... }.
 const urai = (jenis, dokumen) => dokumen.flatMap((d) => Object.entries(d).filter(([k]) => !bukanCatatan(k)).map(([id, v]) => ({
   id, kodeToko: d.kodeToko, jenis, tanggal: v.tanggal, jumlah: Number(v.nominal) || 0,
-  karyawan: v.karyawan || '', keterangan: v.keterangan || '', dariModalPusat: !!v.dariPusat,
+  karyawan: v.karyawan || '', keterangan: v.keterangan || '', dariModalPusat: !!v.dariPusat, pecahan: v.pecahan || null,
 })))
 
 // Dengarkan semua catatan (satu toko, atau semua toko kalau kodeToko kosong).

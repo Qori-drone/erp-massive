@@ -2,6 +2,8 @@
 
 import { masihBuka } from '@/lib/tokoAktif'
 import { TOKO_REKAP } from '@/app/_gaji/umum'
+import { angka } from '@/app/pribadi/_ui/umum'
+import { PECAHAN, PetakIsian, hitung, kelasInput, kunci } from '@/app/pribadi/_ui/kas'
 import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
@@ -139,20 +141,30 @@ const OpsiJenis = () => (
   </>
 )
 
-// HP: lembar popup dari bawah untuk input setoran baru & edit setoran.
-// Minimalis: jenis (pil, baris atas = keluar ke pusat, baris bawah = masuk
-// dari pusat) -> jumlah besar -> PIC & tanggal. Tanpa garis & label
-// yang tidak perlu (isinya sudah menjelaskan); label tetap ada untuk pembaca layar.
+// Jumlah uang = hasil hitungan lembaran. Catatan lama belum punya rincian: jumlah
+// tersimpannya dipakai sampai ada lembaran yang diisi.
+const adaLembaran = (isi) => Object.values(isi || {}).some((v) => angka(v) > 0)
+const jumlahIsian = (f) => (adaLembaran(f.pecahan) ? hitung(f.pecahan) : Number(parseAngka(f.jumlah || '')) || 0)
+const rapikanPecahan = (isi) => (adaLembaran(isi) ? Object.fromEntries(Object.entries(isi).map(([k, v]) => [k, angka(v)]).filter(([, v]) => v)) : null)
+
+// HP: lembar popup dari bawah untuk input setoran baru & edit setoran. Jenis
+// (baris atas = keluar ke pusat, baris bawah = masuk dari pusat) -> jumlah (dihitung
+// dari lembaran) -> lembaran uang -> PIC & tanggal. Tingginya tetap; yang digulir
+// hanya lembarannya.
 const KELAS_ISIAN_HP = 'w-full h-10 rounded-xl bg-gray-100 px-3 text-[14px]! text-gray-700 outline-none focus:bg-white focus:ring-2 focus:ring-blue-200 transition-colors'
 function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup, onSimpan, labelSimpan, onHapus, sibuk }) {
-  const bisaSimpan = Number(parseAngka(nilai.jumlah || '')) > 0 && !!nilai.tanggal
+  const jumlah = jumlahIsian(nilai)
+  const bisaSimpan = jumlah > 0 && !!nilai.tanggal
   const masuk = JENIS_MASUK_TOKO.includes(nilai.jenis)
+  // Saat mengubah catatan: beda hitungan lembaran dengan jumlah yang tersimpan.
+  const tersimpan = nilai.id ? Number(parseAngka(nilai.jumlah || '')) || 0 : 0
+  const beda = nilai.id ? jumlah - tersimpan : 0
   return (
     <div className="md:hidden fixed inset-0 z-[80] bg-black/50 flex items-end" onClick={() => !sibuk && onTutup()}>
       <div role="dialog" aria-label={judul} onClick={(e) => e.stopPropagation()}
-        className="w-full bg-white rounded-t-3xl shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-        <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-gray-200" />
-        <div className="flex items-center justify-between gap-2 mb-3">
+        className="w-full h-[35rem] max-h-[94dvh] flex flex-col bg-white rounded-t-3xl shadow-2xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div aria-hidden="true" className="shrink-0 mx-auto mb-2 h-1 w-10 rounded-full bg-gray-200" />
+        <div className="shrink-0 flex items-center justify-between gap-2 mb-3">
           <div className="min-w-0">
             <p className="text-[16px] font-semibold text-gray-900">{judul}</p>
             {subjudul && <p className="text-[12px] text-red-600 truncate">{subjudul}</p>}
@@ -164,7 +176,7 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
         </div>
 
         {/* Jenis: pil pilihan (bukan dropdown bawaan HP). */}
-        <div role="radiogroup" aria-label="Jenis" className="grid grid-cols-2 gap-1.5">
+        <div role="radiogroup" aria-label="Jenis" className="shrink-0 grid grid-cols-2 gap-1.5">
           {JENIS_SETORAN.map((j) => {
             const dipilih = nilai.jenis === j.value
             return (
@@ -180,36 +192,48 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
           })}
         </div>
 
-        {/* Jumlah: isian utama, angka besar. */}
-        <div className="mt-3 flex items-center h-14 rounded-2xl bg-gray-100 px-4 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-200 transition-colors">
-          <span className={`text-[15px] font-medium mr-2 ${masuk ? 'text-blue-500' : 'text-gray-400'}`}>{masuk ? '+Rp' : 'Rp'}</span>
-          <input type="text" inputMode="numeric" aria-label="Jumlah" placeholder="0" value={formatAngka(nilai.jumlah)}
-            onChange={(e) => ubah({ jumlah: parseAngka(e.target.value) })}
-            className="min-w-0 flex-1 bg-transparent outline-none text-[22px]! font-semibold text-gray-900 placeholder:text-gray-300 tabular-nums" />
+        <div className="shrink-0 mt-3 mb-2 flex items-baseline justify-between gap-3">
+          <p data-jumlah className={`text-[22px] leading-7 font-semibold tabular-nums ${jumlah ? (masuk ? 'text-blue-600' : 'text-gray-900') : 'text-gray-300'}`}>{masuk && jumlah ? '+' : ''}{formatRp(jumlah)}</p>
+          <p className={`min-w-0 truncate text-xs tabular-nums ${beda ? 'text-red-600' : 'text-gray-400'}`}>
+            {beda ? `${beda < 0 ? 'Kurang' : 'Lebih'} ${formatRp(Math.abs(beda))} dari tersimpan` : nilai.id && !adaLembaran(nilai.pecahan) ? 'Lembaran belum dirinci' : 'Isi jumlah lembar'}
+          </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 mt-2">
-          <div className="relative">
-              {/* PIC = penanggung jawab uangnya (bawaan: CS toko), bukan yang mengetik. */}
-              <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-gray-400">PIC</span>
-              <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })} aria-label="PIC"
-                className={`${KELAS_ISIAN_HP} appearance-none pl-10 pr-8`}>
-                {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
-                  <option value={nilai.karyawan}>{nilai.karyawan}</option>
-                )}
-                {urutkanKaryawan(daftarKaryawan.filter((k) => k.statusAktif)).map((k) => (
-                  <option key={k.id} value={k.namaPanggilan || k.nama}>
-                    {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
-                  </option>
-                ))}
-              </select>
-              <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+        <div className="flex-1 min-h-0 -mx-4 px-4 overflow-y-auto">
+          <div className="grid grid-cols-3 gap-2">
+            {PECAHAN.flatMap((p) => p.nilai.map((n) => {
+              const k = kunci(p.bentuk, n)
+              return (
+                <PetakIsian key={k} label={`${n.toLocaleString('id-ID')}${p.bentuk === 'Koin' ? ' koin' : ''}`} terisi={angka(nilai.pecahan?.[k]) > 0}>
+                  <input inputMode="numeric" aria-label={`${p.bentuk} ${n}`} placeholder="0" value={nilai.pecahan?.[k] ?? ''}
+                    onChange={(e) => ubah({ pecahan: { ...nilai.pecahan, [k]: e.target.value.replace(/\D/g, '').slice(0, 5) } })} className={kelasInput} />
+                </PetakIsian>
+              )
+            }))}
           </div>
-          <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })} aria-label="Tanggal"
-            className={KELAS_ISIAN_HP} />
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <div className="relative">
+                {/* PIC = penanggung jawab uangnya (bawaan: CS toko), bukan yang mengetik. */}
+                <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-gray-400">PIC</span>
+                <select value={nilai.karyawan} onChange={(e) => ubah({ karyawan: e.target.value })} aria-label="PIC"
+                  className={`${KELAS_ISIAN_HP} appearance-none pl-10 pr-8`}>
+                  {nilai.karyawan && !daftarKaryawan.some((k) => (k.namaPanggilan || k.nama) === nilai.karyawan) && (
+                    <option value={nilai.karyawan}>{nilai.karyawan}</option>
+                  )}
+                  {urutkanKaryawan(daftarKaryawan.filter((k) => k.statusAktif)).map((k) => (
+                    <option key={k.id} value={k.namaPanggilan || k.nama}>
+                      {k.namaPanggilan || k.nama}{k.jabatan ? ` (${k.jabatan})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+            </div>
+            <input type="date" value={nilai.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })} aria-label="Tanggal"
+              className={KELAS_ISIAN_HP} />
+          </div>
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div className="shrink-0 mt-3 flex gap-2">
           {onHapus && (
             <button onClick={onHapus} disabled={sibuk}
               className="px-5 h-12 rounded-2xl bg-red-50 text-red-600 text-[15px] font-medium active:bg-red-100 disabled:opacity-50">Hapus</button>
@@ -237,6 +261,7 @@ export default function SetoranPusat() {
     karyawan: '',
     jenis: 'Setoran',
     jumlah: '',
+    pecahan: {}, // isian lembaran uang { kertas_50000: '2' }
     keterangan: '',
     tanggal: tanggalLokal(),
   })
@@ -255,7 +280,7 @@ export default function SetoranPusat() {
   useEffect(() => {
     const buka = () => {
       // Setiap dibuka mulai dari jenis "Setoran" lagi (supaya tidak salah jenis).
-      setFormSetoran((f) => ({ ...f, jenis: 'Setoran', jumlah: '', keterangan: '', tanggal: tanggalLokal() }))
+      setFormSetoran((f) => ({ ...f, jenis: 'Setoran', jumlah: '', pecahan: {}, keterangan: '', tanggal: tanggalLokal() }))
       // Sedang melihat riwayat toko yang sudah tutup: catatan baru tetap ke toko yang buka.
       setKodeToko((k) => (masihBuka(k) ? k : TOKO_REKAP.find(masihBuka)))
       setTambahHp(true)
@@ -321,9 +346,9 @@ export default function SetoranPusat() {
   const perbaruiSetoran = async (id, f) => {
     const lama = daftarSetoran.find((s) => s.id === id)
     const kodeTokoAsli = lama?.kodeToko || kodeToko
-    const jumlahBaru = Number(parseAngka(f.jumlah))
+    const jumlahBaru = jumlahIsian(f)
     if (!lama) throw new Error('Catatan tidak ditemukan. Muat ulang halaman.')
-    await simpanSetoran(lama, { kodeToko: kodeTokoAsli, karyawan: f.karyawan, jenis: f.jenis, jumlah: jumlahBaru, keterangan: f.keterangan, tanggal: f.tanggal })
+    await simpanSetoran(lama, { kodeToko: kodeTokoAsli, karyawan: f.karyawan, jenis: f.jenis, jumlah: jumlahBaru, pecahan: rapikanPecahan(f.pecahan), keterangan: f.keterangan, tanggal: f.tanggal })
     // Jenis (Setoran / Tutup Buku MBS) juga bisa ikut berubah saat edit —
     // kolom lama dan kolom baru bisa beda, jadi dikirim sebagai 2 delta
     // terpisah (bukan cuma 1 kolom yang sama).
@@ -344,20 +369,20 @@ export default function SetoranPusat() {
   }
 
   const tambahSetoran = async () => {
-    if (!formSetoran.jumlah || !kodeToko) return
+    if (!jumlahIsian(formSetoran) || !kodeToko) return
 
     if (editingSetoranId) {
       await perbaruiSetoran(editingSetoranId, formSetoran)
       setEditingSetoranId(null)
-      setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
+      setFormSetoran((f) => ({ ...f, jumlah: '', pecahan: {}, keterangan: '' }))
       return
     }
 
-    const jumlahAngka = Number(parseAngka(formSetoran.jumlah))
+    const jumlahAngka = jumlahIsian(formSetoran)
 
-    await simpanSetoran(null, { kodeToko, karyawan: formSetoran.karyawan, jenis: formSetoran.jenis, jumlah: jumlahAngka, keterangan: formSetoran.keterangan, tanggal: formSetoran.tanggal })
+    await simpanSetoran(null, { kodeToko, karyawan: formSetoran.karyawan, jenis: formSetoran.jenis, jumlah: jumlahAngka, pecahan: rapikanPecahan(formSetoran.pecahan), keterangan: formSetoran.keterangan, tanggal: formSetoran.tanggal })
     catatDeltaKeuangan(kodeToko, formSetoran.tanggal, { [kolomJenisSetoran(formSetoran.jenis)]: jumlahAngka }).catch(() => {})
-    setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
+    setFormSetoran((f) => ({ ...f, jumlah: '', pecahan: {}, keterangan: '' }))
   }
 
   const mulaiEditSetoran = (s) => {
@@ -367,6 +392,7 @@ export default function SetoranPusat() {
       karyawan: s.karyawan || '',
       jenis: s.jenis,
       jumlah: String(s.jumlah || ''),
+      pecahan: s.pecahan || {},
       keterangan: s.keterangan || '',
       tanggal: s.tanggal,
     }))
@@ -374,7 +400,7 @@ export default function SetoranPusat() {
 
   const batalEditSetoran = () => {
     setEditingSetoranId(null)
-    setFormSetoran((f) => ({ ...f, jumlah: '', keterangan: '' }))
+    setFormSetoran((f) => ({ ...f, jumlah: '', pecahan: {}, keterangan: '' }))
   }
 
   const hapusSetoran = async (id) => {
@@ -420,11 +446,11 @@ export default function SetoranPusat() {
     .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''))
 
   const bukaEditHp = (r) => setEditHp({
-    id: r.id, karyawan: r.karyawan || '', jenis: r.jenis, jumlah: String(r.jumlah || ''),
+    id: r.id, karyawan: r.karyawan || '', jenis: r.jenis, jumlah: String(r.jumlah || ''), pecahan: r.pecahan || {},
     tanggal: r.tanggal, keterangan: r.keterangan || '', status: r.statusApproval || 'Menunggu', alasanReject: r.alasanReject || '',
   })
   const simpanEditHp = async () => {
-    if (!editHp || !Number(parseAngka(editHp.jumlah)) || !editHp.tanggal) return
+    if (!editHp || !jumlahIsian(editHp) || !editHp.tanggal) return
     setSimpanHp(true)
     try {
       await perbaruiSetoran(editHp.id, editHp)
@@ -436,7 +462,7 @@ export default function SetoranPusat() {
     }
   }
   const simpanBaruHp = async () => {
-    if (!Number(parseAngka(formSetoran.jumlah || '')) || !kodeToko) return
+    if (!jumlahIsian(formSetoran) || !kodeToko) return
     setSimpanHp(true)
     try {
       await tambahSetoran()
