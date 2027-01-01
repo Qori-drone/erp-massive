@@ -36,7 +36,7 @@ export const hitungNeraca = ({ saldo, kur, ditahan, kas, stok, tempo = 0, saldoT
   // Uang yang bisa dipakai hari ini dipisah dari aset lancar lain (owner, 1 Jan 2027).
   const uang = [
     baris('Di tangan Anda', [['Uang toko', Math.max(0, saldo)]]),
-    baris('Di laci toko', [['Kas susuk', kas.susuk], ['Cash O&S (titipan pusat)', kas.belanja]]),
+    baris('Di laci toko', [['Kas susuk', kas.susuk], ['Cash O&S (titipan Massive)', kas.belanja]]),
   ]
   // Stok dibeli & dimiliki pusat lewat O&S; toko memakai dulu, dibayar saat setoran
   // (owner, 2 Jan 2027). Yang sudah terpasang di unit yang belum diambil tetap milik

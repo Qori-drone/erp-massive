@@ -37,7 +37,7 @@ const daftarBulan = (dari, sampai) => { const l = []; for (let b = dari; b <= sa
 // Kelompok baris rincian, urut tampil.
 export const BARIS = [
   ['setoran', 'Setoran toko', 1], ['nonCash', 'Omset non-cash', 1], ['tutupBuku', 'Tutup buku Ops & Stok', 1],
-  ['modalTF', 'Modal & biaya mitra TF', -1], ['modalSusuk', 'Modal susuk', -1], ['titipOps', 'Titip Operasional dan Stok', -1], ['operasional', 'Operasional dari pusat', -1],
+  ['modalTF', 'Modal & biaya mitra TF', -1], ['modalSusuk', 'Modal susuk', -1], ['titipOps', 'Titip Operasional dan Stok', -1], ['operasional', 'Operasional dari Massive', -1],
   ['gaji', 'Gaji tim', -1], ['gajiOwner', 'Gaji Anda', -1],
 ]
 const TANDA = Object.fromEntries(BARIS.map(([k, , t]) => [k, t]))

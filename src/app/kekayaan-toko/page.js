@@ -65,9 +65,9 @@ export default function KekayaanTokoPage() {
       {h && (
         <>
           <Bagian judul="Uang toko" total={h.totalUang} baris={h.uang} buka={buka} onAlih={alih} />
-          <Bagian judul="Stok milik pusat" total={h.totalStok} baris={h.stokPusat} buka={buka} onAlih={alih} />
+          <Bagian judul="Stok milik Massive" total={h.totalStok} baris={h.stokPusat} buka={buka} onAlih={alih} />
           <Bagian judul="Aset lancar lain" total={h.totalLancar} baris={h.lancar} buka={buka} onAlih={alih} />
-          <Bagian judul="Alat milik pusat" total={h.totalTetap} baris={h.tetap} buka={buka} onAlih={alih} />
+          <Bagian judul="Alat milik Massive" total={h.totalTetap} baris={h.tetap} buka={buka} onAlih={alih} />
           <Bagian judul="Liabilitas" total={h.totalLiabilitas} baris={h.liabilitas} buka={buka} onAlih={alih} />
           <Link href="/pribadi/uang-titip" className="mt-3 pl-3.5 pr-9 py-3 bg-white rounded-xl flex items-center justify-between gap-3 text-sm active:bg-gray-50">
             <span className="min-w-0"><span className="block text-gray-900">Dititipkan ke Anda</span><span className="block text-xs text-gray-400">Termasuk saldo ditahan, dikurangi KUR</span></span>

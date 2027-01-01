@@ -302,7 +302,7 @@ const tambahKategori = async () => {
             <h2 className="text-lg font-semibold mb-4">Catat Biaya Baru</h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm text-gray-500 mb-1 block">Toko / Pusat</label>
+                <label className="text-sm text-gray-500 mb-1 block">Toko / Massive</label>
                 <select value={form.kodeToko}
                   onChange={(e) => setForm((f) => ({ ...f, kodeToko: e.target.value }))}
                   className="border rounded px-3 py-2 w-full">

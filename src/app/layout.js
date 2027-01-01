@@ -16,7 +16,7 @@ const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
   { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
   { label: 'Pendapatan', icon: '💹', href: '/pendapatan', grup: 'TOKO' },
-  { label: 'Rangkuman Profit', icon: '📊', href: '/profit', grup: 'TOKO' },
+  { label: 'Profit Massive Indonesia', icon: '📊', href: '/profit', grup: 'TOKO' },
   { label: 'Prestasi', icon: '🏆', href: '/prestasi', grup: 'TOKO' },
   { label: 'Staf', icon: '👥', href: '/staf', grup: 'TOKO' },
   { label: 'Presensi', icon: '📅', href: '/presensi', grup: 'TOKO' },
@@ -274,7 +274,7 @@ const NAV_STAF = [
 const NAV_KEUANGAN = [
   { href: '/pendapatan', label: 'Pendapatan', ikon: 'M4 20h16M6 20v-6h3v6M11 20V9h3v11M16 20V4h3v16' },
   { href: '/arus-kas', label: 'Arus Kas', ikon: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4' },
-  { href: '/profit', label: 'Rangkuman Profit', labelBar: 'Profit', ikon: 'M3 17l6-6 4 4 8-9M15 6h6v6' },
+  { href: '/profit', label: 'Profit Massive Indonesia', labelBar: 'Profit', ikon: 'M3 17l6-6 4 4 8-9M15 6h6v6' },
   { href: '/kekayaan-toko', label: 'Kekayaan Toko', labelBar: 'Kekayaan', ikon: 'M12 4v16M8 20h8M5 7h14M5 7l-3 6h6L5 7zM19 7l-3 6h6l-3-6z' },
 ]
 // Tombol untuk bagian yang sedang dibuka; kosong = halaman ini tanpa tombol.

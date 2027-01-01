@@ -44,11 +44,11 @@ export const hitungArusKas = ({ kodeToko, bulan, bulanAwal, bulanIni, omsetCash,
   const sebulan = (b) => ({
     susuk: [
       baris('Omset cash', 1, perTanggal(omsetCash, kodeToko, b, bulanIni)),
-      baris('Modal susuk dari pusat', 1, dariCatatan('Modal Susuk', b)),
-      baris('Setoran ke pusat', -1, dariCatatan('Setoran', b)),
+      baris('Modal susuk dari Massive', 1, dariCatatan('Modal Susuk', b)),
+      baris('Setoran ke Massive', -1, dariCatatan('Setoran', b)),
     ],
     belanja: [
-      baris('Titipan dari pusat', 1, dariCatatan('MBS', b)),
+      baris('Titipan dari Massive', 1, dariCatatan('MBS', b)),
       baris(b >= '2027-01' ? 'Biaya mitra cash' : 'Sparepart cash', -1, perTanggal(modalCash, kodeToko, b, bulanIni)),
       ...(b >= '2027-01' ? [baris('Operasional & stok cash', -1, operasionalCash(b))] : []),
       baris('Tutup buku', -1, dariCatatan('Tutup Buku MBS', b)),

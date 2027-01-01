@@ -19,7 +19,7 @@ import { collection, doc, runTransaction } from 'firebase/firestore'
 
 export const MULAI_OPERASIONAL = '2027-01'
 export const NAMA_KAS_OPS = 'Operasional dan Stok'
-export const DIBAYAR = { toko: 'Cash O&S', pusat: 'Pusat' } // O&S = NAMA_KAS_OPS
+export const DIBAYAR = { toko: 'Cash O&S', pusat: 'Massive' } // O&S = NAMA_KAS_OPS
 const angka = (x) => Number(x) || 0
 
 // Bagian yang dibayar toko; sisanya dari pusat.

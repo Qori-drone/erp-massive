@@ -1,12 +1,13 @@
 'use client'
 
-// Rangkuman Profit (owner): hasil toko (margin − gaji teknisi) − biaya pusat, per
+// Profit Massive Indonesia (owner): hasil toko (margin − gaji teknisi) − biaya pusat, per
 // bulan atau setahun. Rumus: lib/profit.js.
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { bulanWIB } from '@/lib/tanggal'
 import { gabungProfit, hitungProfit } from '@/lib/profit'
+import { namaToko } from '@/lib/tim'
 import { geserBulan, labelBulan, useKhususOwner } from '../pribadi/_ui/umum'
 import { isiBulanan, kueriBulanan } from '@/lib/operasionalBulanan'
 import { BULAN_AWAL, BarisRinci, JudulGeser, TOKO_REKAP, rupiah, susunBarisGaji } from '../_gaji/umum'
@@ -63,7 +64,7 @@ export default function ProfitPage() {
   const bulanIni = bulanWIB()
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
-      <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Rangkuman Profit</h1>
+      <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Profit Massive Indonesia</h1>
       <div role="radiogroup" aria-label="Periode" className="mb-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-gray-200/70">
         {[[false, 'Bulanan'], [true, 'Setahun']].map(([v, l]) => (
           <button key={l} type="button" role="radio" aria-checked={setahun === v} onClick={() => setSetahun(v)}
@@ -82,15 +83,17 @@ export default function ProfitPage() {
           <>
             <div className="border-t border-gray-100 pl-3.5 pr-9 py-3 flex justify-between gap-3 text-sm"><span className="text-gray-600">Margin</span><span data-margin className="font-medium tabular-nums text-gray-900">{rupiah(h.margin)}</span></div>
             <BarisRinci label="Gaji teknisi" nilai={rupiah(-h.totalGajiTeknisi)} rincian={h.gajiTeknisi} buka={buka === 'teknisi'} onBuka={() => alih('teknisi')} />
-            <Jumlah kunci="hasil-toko" label="Hasil toko" nilai={h.hasilToko} />
+            {h.perToko.length > 1 && h.perToko.map((t) => <BarisRinci key={t.kode} label={namaToko(t.kode)} nilai={rupiah(t.hasil)} buka={buka === t.kode} onBuka={() => alih(t.kode)}
+              rincian={[['Margin', t.margin], ...Object.entries(t.gaji).sort((a, b) => b[1] - a[1]).map(([nama, n]) => [`Gaji ${nama}`, -n])]} />)}
+            <Jumlah kunci="hasil-toko" label={h.perToko.length === 1 ? `Hasil ${namaToko(h.perToko[0].kode)}` : 'Hasil semua toko'} nilai={h.hasilToko} />
           </>
         )}
       </div>
       {h && (
         <div className="mt-3 bg-white rounded-xl overflow-hidden">
-          <div className="-mt-px"><BarisRinci label="Gaji tim pusat" nilai={rupiah(-h.totalGajiPusat)} rincian={h.gajiPusat} buka={buka === 'pusat'} onBuka={() => alih('pusat')} /></div>
+          <div className="-mt-px"><BarisRinci label="Gaji tim Massive" nilai={rupiah(-h.totalGajiPusat)} rincian={h.gajiPusat} buka={buka === 'pusat'} onBuka={() => alih('pusat')} /></div>
           <BarisRinci label="Operasional" nilai={rupiah(-h.totalOperasional)} rincian={h.operasional} buka={buka === 'operasional'} onBuka={() => alih('operasional')} />
-          <Jumlah kunci="biaya-pusat" label="Biaya pusat" nilai={-h.biayaPusat} />
+          <Jumlah kunci="biaya-pusat" label="Biaya Massive Indonesia" nilai={-h.biayaPusat} />
         </div>
       )}
       {h && h.totalLain !== 0 && (
