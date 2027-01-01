@@ -459,7 +459,7 @@ function SidebarOwner({ user, onLogout, pathname, menu, expanded, setExpanded })
           <span style={{ fontSize: '20px' }}>⚡</span>
           {expanded && (
             <div>
-              <p style={{ color: 'white', fontWeight: 'bold', fontSize: '13px', whiteSpace: 'nowrap' }}>MASSIVE SERVICE</p>
+              <p style={{ color: 'white', fontWeight: 'bold', fontSize: '13px', whiteSpace: 'nowrap' }}>MASSIVE INDONESIA</p>
               <p style={{ color: '#64748b', fontSize: '11px', whiteSpace: 'nowrap' }}>{user?.nama}</p>
             </div>
           )}
