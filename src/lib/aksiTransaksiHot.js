@@ -256,7 +256,7 @@ export async function ubahStatusHot({ trx, statusBaru }) {
   const updateData = { status: statusBaru }
   // Tanggal menurut WIB, bukan UTC — lihat src/lib/tanggal.js.
   if (statusBaru === 'Selesai (Blm Diambil)') updateData.tanggalDone = tanggalWIB()
-  if (statusBaru === 'Selesai' || statusBaru === 'Batal') updateData.tanggalDiambil = tanggalWIB()
+  if (statusBaru === 'Selesai' || statusBaru === 'Batal') Object.assign(updateData, { tanggalDiambil: tanggalWIB(), diambilPada: new Date().toISOString() })
 
   if (statusBaru === 'Selesai' || statusBaru === 'Batal') {
     try {

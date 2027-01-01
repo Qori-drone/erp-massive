@@ -113,7 +113,8 @@ export async function sinkronRekapBulanan({ id, trx, pekerjaan, dbPekerjaan, buc
       const lama = tersimpan === undefined ? 0 : entri.nominal
       const v = nilai[JENIS[i]]
       if (v) {
-        const isi = { nominal: v, tanggalDiambil: tglDiambil, ...(JENIS[i] === 'margin' ? rincian : {}) }
+        // diambilPada = jamnya, untuk memisah unit sebelum & sesudah setoran (lib/isiSetoran.js).
+        const isi = { nominal: v, tanggalDiambil: tglDiambil, ...(tglDiambil && trx.diambilPada && JENIS[i].startsWith('modal') ? { diambilPada: trx.diambilPada } : {}), ...(JENIS[i] === 'margin' ? rincian : {}) }
         if (!samaIsi(tersimpan, isi)) {
           // mergeFields: isi transaksi ini DIGANTI utuh (bukan digabung), supaya
           // teknisi2 yang sudah dihapus tidak tertinggal. Total dihitung dari

@@ -5,7 +5,7 @@ import { TOKO_REKAP } from '@/app/_gaji/umum'
 import { angka } from '@/app/pribadi/_ui/umum'
 import { PECAHAN, PetakIsian, hitung, kelasInput, kunci } from '@/app/pribadi/_ui/kas'
 import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID, jamDicatat } from '@/lib/tanggal'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
 import {
@@ -13,9 +13,11 @@ import {
   onSnapshot,
   query,
   orderBy,
+  where,
 } from 'firebase/firestore'
 import { catatDeltaKeuangan, kolomJenisSetoran, JENIS_MASUK_TOKO } from '@/lib/keuanganHarian'
 import { dengarSetoran, simpanSetoran } from '@/lib/setoran'
+import { MULAI_ISI_SETORAN, hitungIsiSetoran } from '@/lib/isiSetoran'
 
 // Ambil tanggal LOKAL (bukan UTC) dalam format YYYY-MM-DD — supaya tidak
 // mundur satu hari di malam/dini hari WIB/WITA/WIT (lihat catatan yang sama
@@ -488,6 +490,22 @@ export default function SetoranPusat() {
     if (await hapusSetoran(editHp.id)) setEditHp(null)
   }
 
+  // Isi setoran (modal + margin) mulai 2027: rekap bulanannya dibaca hanya saat
+  // tahun itu dibuka. 'BlmDiambil' ikut terambil, tapi tidak dihitung.
+  const [rekapIsi, setRekapIsi] = useState({})
+  const perluIsi = String(tahunHp) >= MULAI_ISI_SETORAN.slice(0, 4)
+  useEffect(() => {
+    if (!perluIsi) return
+    const lepas = ['rekapModalStok', 'rekapModalCash', 'rekapModalTF', 'rekapOmsetTF'].map((k) => onSnapshot(
+      query(collection(db, k), where('bulan', '>=', MULAI_ISI_SETORAN)), (s) => setRekapIsi((x) => ({ ...x, [k]: s.docs.map((d) => d.data()) })), () => {}))
+    return () => lepas.forEach((u) => u())
+  }, [perluIsi])
+  const isiSetoran = useMemo(() => {
+    const { rekapModalStok, rekapModalCash, rekapModalTF, rekapOmsetTF } = rekapIsi
+    if (!rekapModalStok || !rekapModalCash || !rekapModalTF || !rekapOmsetTF) return null
+    return hitungIsiSetoran({ kodeToko, setoran: daftarSetoran, modal: [rekapModalStok, rekapModalCash, rekapModalTF], omsetTF: rekapOmsetTF })
+  }, [rekapIsi, kodeToko, daftarSetoran])
+
   const riwayatGabunganHp = [
     ...daftarSetoran
       .filter((x) => x.kodeToko === kodeToko && (x.tanggal || '').startsWith(String(tahunHp)))
@@ -669,6 +687,11 @@ export default function SetoranPusat() {
               </select>
             </div>
           </div>
+          {isiSetoran?.sisa > 0 && tahunHp === tahunSekarang && (
+            <p data-sisa-modal className="px-3.5 pb-2.5 flex justify-between gap-3 text-[13px]">
+              <span className="text-gray-500">Modal belum disetor</span><span className="font-semibold tabular-nums text-gray-900">{formatRp(isiSetoran.sisa)}</span>
+            </p>
+          )}
           {riwayatGabunganHp.length === 0 ? (
             <div className="px-4 pb-6 pt-3 text-center text-gray-400 text-xs border-t border-gray-100">Belum ada setoran atau modal di tahun {tahunHp}.<br />Tekan + di kanan atas untuk input setoran.</div>
           ) : (
@@ -716,6 +739,9 @@ export default function SetoranPusat() {
                           {jamDicatat(r) && <span className="text-[12px] text-gray-400 tabular-nums"> · {jamDicatat(r)}</span>}
                           {catatanStatus && <span className={`text-[12px] ${catatanStatus.warna}`}> · {catatanStatus.teks}</span>}
                           {ket && <span className="block text-[12px] text-gray-400 truncate">{ket}</span>}
+                          {setoran && isiSetoran?.per[r.id] && <span data-isi className="block text-[12px] text-gray-500 tabular-nums truncate">
+                            Modal {isiSetoran.per[r.id].modal.toLocaleString('id-ID')} · margin {isiSetoran.per[r.id].margin.toLocaleString('id-ID')}
+                          </span>}
                         </span>
                         <span className={`text-[14px] font-medium tabular-nums text-right ${ditolak ? 'text-gray-400 line-through' : masuk ? 'text-blue-600' : 'text-gray-900'}`}>
                           {masuk ? '+' : ''}{(Number(r.jumlah) || 0).toLocaleString('id-ID')}

@@ -46,8 +46,9 @@ export default function KekayaanTokoPage() {
       getDocs(query(collection(db, 'operasionalBulanan'), where('bulan', '>', bulanWIB()))).then((s) => isiBulanan(s).filter((b) => b.kodeToko === TOKO)),
       getDocs(collection(db, 'aset')).then(isi),
       Promise.all([belum('rekapOmsetCash'), belum('rekapOmsetTF')]),
+      belum('rekapModalStok'),
       getDocs(query(collection(db, 'pribadiKasTerkini'), orderBy('dicatatPada', 'desc'), limit(1))).then((s) => (s.docs[0] ? hitungLiquid(s.docs[0].data()).ditahanKur : 0)),
-    ]).then(([stok, saldoToko, nanti, aset, dp, ditahan]) => setData({ stok, saldoToko, nanti, aset, dp, ditahan })).catch(tandaiGagal)
+    ]).then(([stok, saldoToko, nanti, aset, dp, tempo, ditahan]) => setData({ stok, saldoToko, nanti, aset, dp, tempo, ditahan })).catch(tandaiGagal)
   }, [owner, tandaiGagal])
   if (!owner) return null
 
@@ -64,8 +65,9 @@ export default function KekayaanTokoPage() {
       {h && (
         <>
           <Bagian judul="Uang toko" total={h.totalUang} baris={h.uang} buka={buka} onAlih={alih} />
+          <Bagian judul="Stok milik pusat" total={h.totalStok} baris={h.stokPusat} buka={buka} onAlih={alih} />
           <Bagian judul="Aset lancar lain" total={h.totalLancar} baris={h.lancar} buka={buka} onAlih={alih} />
-          <Bagian judul="Aset tetap" total={h.totalTetap} baris={h.tetap} buka={buka} onAlih={alih} />
+          <Bagian judul="Alat milik pusat" total={h.totalTetap} baris={h.tetap} buka={buka} onAlih={alih} />
           <Bagian judul="Liabilitas" total={h.totalLiabilitas} baris={h.liabilitas} buka={buka} onAlih={alih} />
           <Link href="/pribadi/uang-titip" className="mt-3 pl-3.5 pr-9 py-3 bg-white rounded-xl flex items-center justify-between gap-3 text-sm active:bg-gray-50">
             <span className="min-w-0"><span className="block text-gray-900">Dititipkan ke Anda</span><span className="block text-xs text-gray-400">Termasuk saldo ditahan, dikurangi KUR</span></span>

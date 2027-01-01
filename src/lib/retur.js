@@ -51,7 +51,7 @@ export const isiVia = (via, nominal, saldoToko) => (via === 'saldo' ? { cash: 0,
 const biayaPekerjaan = async (b, r, tanggal, batal) => {
   try {
     await sinkronRekapBulanan({
-      id: `${r.kerja.id}-retur-${r.rid}`, trx: { kodeToko: b.kodeToko, jenisUnit: r.kerja.jenisUnit, status: 'Selesai', tanggalDiambil: tanggal },
+      id: `${r.kerja.id}-retur-${r.rid}`, trx: { kodeToko: b.kodeToko, jenisUnit: r.kerja.jenisUnit, status: 'Selesai', tanggalDiambil: tanggal, diambilPada: new Date().toISOString() },
       pekerjaan: batal ? [] : [{ teknisi: r.kerja.teknisi, kategori: r.kerja.kategori, biayaDeal: 0, modalStok: r.nilai }],
     })
     await catatDeltaMargin(b.kodeToko, tanggal, { modalStok: batal ? -r.nilai : r.nilai })
