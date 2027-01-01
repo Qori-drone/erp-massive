@@ -15,7 +15,7 @@ import PilihUnit from '@/components/PilihUnit'
 import PilihTokoSparepart from '@/components/PilihTokoSparepart'
 import { collection, deleteField, doc, getDocs, onSnapshot, writeBatch } from 'firebase/firestore'
 import { tulisBulanan } from '@/lib/operasionalBulanan'
-import { DIBAYAR, isiDibayar, saldoPerToko, simpanBiaya } from '@/lib/operasional'
+import { DIBAYAR, MULAI_OPERASIONAL, isiDibayar, saldoPerToko, simpanBiaya } from '@/lib/operasional'
 import { tanggalWIB } from '@/lib/tanggal'
 import { BUCKET_BLM_DIAMBIL, KOLEKSI_REKAP, bacaEntriRekap, bukanFieldTransaksi } from '@/lib/rekapBulanan'
 import { AKUN_STOK, BELUM_BERES, KATEGORI_STOK, ajukanRetur, hargaStok, hitungStokAda, kueriStok, kueriStokAda, namaStok, nilaiAmbil, nilaiKeluar, nilaiSisa, returMenunggu, sisaStok, totalPakai, totalRetur } from '@/lib/stok'
@@ -52,7 +52,7 @@ const Isian = ({ label, children }) => (
 function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
   const [isian, setF] = useState(() => b
     ? { nama: b.stokNama || b.keterangan || '', beliDi: b.beliDi || '', qty: b.stokQty || '', sisa: b.stokQty ? sisaStok(b) : '' }
-    : { nama: '', beliDi: '', qty: '', total: '', dibayar: 'pusat', tanggal: tanggalWIB(), toko: toko || '' })
+    : { nama: '', beliDi: '', qty: '', total: '', dibayar: bisaUbah ? 'pusat' : 'toko', tanggal: tanggalWIB(), toko: toko || '' })
   const f = !b && !isian.toko && daftarToko.length === 1 ? { ...isian, toko: daftarToko[0] } : isian
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
@@ -72,7 +72,7 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
   const qty = angka(f.qty)
   const keluar = b ? qty - terpakai - (f.sisa === '' ? qty - terpakai : angka(f.sisa)) : 0
   const salah = !b || !qty ? '' : qty < terpakai ? `Sudah dipakai / diretur ${terpakai}.` : keluar < 0 ? `Sisa paling banyak ${qty - terpakai}.` : ''
-  const bisa = f.nama.trim() && qty > 0 && !salah && !sibuk && (b || (angka(f.total) > 0 && (lama || beliDi) && f.tanggal && f.toko && (saldoDipilih || !f.dibayar.startsWith('saldo:'))))
+  const bisa = f.nama.trim() && qty > 0 && !salah && !sibuk && (b || (angka(f.total) > 0 && (lama || beliDi) && f.tanggal && (bisaUbah || f.tanggal >= `${MULAI_OPERASIONAL}-01`) && f.toko && (saldoDipilih || !f.dibayar.startsWith('saldo:'))))
 
   const simpan = async () => {
     if (!bisa) return
@@ -88,7 +88,7 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
       else {
         await simpanBiaya(null, {
           ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: totalHarga, keterangan: f.nama.trim(), tanggal: f.tanggal,
-          stokNama: f.nama.trim(), beliDi, ...f.barang, stokQty: qty, ...(saldoDipilih ? { ...isiDibayar(f.kurang || 'pusat', kurangSaldo), saldo: dariSaldo, saldoToko: saldoDipilih[0] } : isiDibayar(f.dibayar, totalHarga)), ...(lama ? { stokAwal: true, nonTunai: true } : {}),
+          stokNama: f.nama.trim(), beliDi, ...f.barang, stokQty: qty, ...(saldoDipilih ? { ...isiDibayar(f.kurang || 'pusat', kurangSaldo), saldo: dariSaldo, saldoToko: saldoDipilih[0] } : isiDibayar(f.dibayar, totalHarga)), ...(lama ? { stokAwal: true, nonTunai: true } : {}), ...(bisaUbah ? {} : { olehToko: true }),
         })
       }
       // Mendata stok lama biasanya banyak sekaligus: lanjut ke barang berikutnya.
@@ -111,7 +111,8 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
     <>
     <Lembar judul={b ? namaStok(b) : 'Belanja Stok'} onTutup={() => !sibuk && onTutup()}>
       {b && <p className="-mt-2 mb-3 text-[13px] text-gray-500">{b.stokAwal ? 'Didata' : 'Dibeli'} {tgl(b.tanggal)} · {formatRp(b.jumlah)} · {namaToko(b.kodeToko)}{!bisaUbah && b.beliDi && ` · ${b.beliDi}`}</p>}
-      {bisaUbah && (
+      {/* Akun toko: hanya mencatat belanja baru dari Cash O&S. */}
+      {(bisaUbah || !b) && (
         <div className="flex flex-col gap-3">
           {b?.stokCek && <p className="px-3 py-2 rounded-lg bg-amber-50 text-[13px] text-amber-800">Cocokkan dengan barang aslinya, lalu simpan.</p>}
           {!b && daftarToko.length > 1 && (
@@ -132,7 +133,8 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
             {isiAngka('qty', b ? 'Jumlah dibeli' : 'Jumlah barang')}
             {b ? isiAngka('sisa', 'Sisa sekarang') : isiAngka('total', lama ? 'Harga per barang (Rp)' : 'Total harga (Rp)')}
           </div>
-          {!b && (
+          {!b && !bisaUbah && <p className="-mt-1 text-[13px] text-gray-500">Dibayar dari Cash O&S.</p>}
+          {!b && bisaUbah && (
             <div role="radiogroup" aria-label="Dibayar dari" className="flex flex-wrap gap-1.5">
               <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
               {[...Object.entries(DIBAYAR), ['lama', 'Stok lama'], ...daftarSaldo.map(([t, n]) => [`saldo:${t}`, `Saldo ${t} (${n.toLocaleString('id-ID')})`])].map(([k, label]) => (
@@ -155,7 +157,7 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
                 <span className={`flex-1 min-w-0 truncate ${beliDi ? '' : 'text-gray-400'}`}>{beliDi || 'Pilih'}</span><span aria-hidden="true" className="text-gray-400">›</span>
               </button>
             </div>
-            {!b && !lama && <Isian label="Tanggal"><input type="date" aria-label="Tanggal" value={f.tanggal} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} /></Isian>}
+            {!b && !lama && <Isian label="Tanggal"><input type="date" aria-label="Tanggal" value={f.tanggal} min={bisaUbah ? undefined : `${MULAI_OPERASIONAL}-01`} max={tanggalWIB()} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} /></Isian>}
           </div>
           {salah && <p className="text-[13px] text-red-600">{salah}</p>}
           {!salah && keluar > 0 && <p className="text-[13px] text-gray-500">{keluar} keluar di luar transaksi (rusak, hilang, latihan) dihitung sebagai beban {formatRp(nilaiKeluar({ ...b, stokQty: qty, stokKeluar: keluar }))}.</p>}
@@ -403,10 +405,13 @@ export default function Stok() {
     if (!owner) return
     getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
     const lepas = onSnapshot(collection(db, 'saldoSparepart'), (s) => setSaldo(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), () => {})
+    return lepas
+  }, [owner])
+  useEffect(() => {
     const buka = () => setLembar('baru')
     window.addEventListener('erp:stok-baru', buka)
-    return () => { lepas(); window.removeEventListener('erp:stok-baru', buka) }
-  }, [owner])
+    return () => window.removeEventListener('erp:stok-baru', buka)
+  }, [])
 
   // O&S = toko sparepart dengan bayar tempo (permintaan owner, 2 Jan 2027): teknisi
   // ambil barang dulu, dibayar dari uang pelanggan saat unitnya diambil. Uangnya
@@ -559,7 +564,7 @@ export default function Stok() {
       {pilihRetur && (pilihRetur.r.status === 'diajukan' ? <LembarKeputusan key={lembar.rid} b={pilihRetur.b} r={pilihRetur.r} onTutup={() => setLembar(null)} />
         : <LembarRetur key={`${lembar.rid}-hasil`} b={pilihRetur.b} r={pilihRetur.r} bisaUbah={owner} onTutup={() => setLembar(null)} />)}
       {lembar?.saldo && <LembarSaldo kode={lembar.kode} nama={lembar.saldo} d={saldo[lembar.kode]} onTutup={() => setLembar(null)} />}
-      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={masihBuka(toko) ? toko : ''} daftarToko={tokoUntukIsi(daftarToko)} saldo={saldo} bisaUbah={owner} onTutup={() => setLembar(null)} />}
+      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={masihBuka(toko) ? toko : ''} daftarToko={tokoSendiri ? [tokoSendiri] : tokoUntukIsi(daftarToko)} saldo={saldo} bisaUbah={owner} onTutup={() => setLembar(null)} />}
     </div>
   )
 }

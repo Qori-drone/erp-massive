@@ -570,7 +570,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
               <option value="">{f.stok.length ? '+ Tambah barang' : 'Pilih dari stok'}</option>
               {bisaDipilih.map((b) => <option key={b.id} value={b.id}>{namaStok(b)} · sisa {sisaStok(b, idPekerjaan)} · {formatRp(hargaStok(b))}</option>)}
             </select>
-          ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : `${cari ? `${cari} belum ada di stok` : 'Stok kosong'}. Catat dulu belanjanya di Operasional, kategori Stok Sparepart.`}</p>}
+          ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : `${cari ? `${cari} belum ada di stok` : 'Stok kosong'}. Catat dulu belanjanya di O&S, tab Stok.`}</p>}
         </Isian>
         {partLama.length > 0 && <Isian label="Sparepart lama" div atas>
           {partLama.map((x) => <PilihRetur key={x.kunci} part={x} dipilih={dilepas.includes(x.kunci)}

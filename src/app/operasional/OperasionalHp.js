@@ -14,7 +14,6 @@ import { namaToko } from '@/lib/tim'
 import { tokoBerlaku, tokoDiPeriode, tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { useRouter } from 'next/navigation'
 import { arrayUnion, deleteField, doc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import PilihUnit from '@/components/PilihUnit'
@@ -92,7 +91,6 @@ const judulBiaya = (b) => (b.returDari && b.keterangan) || b.stokNama || b.sub |
 const keteranganBiaya = (b) => (b.returDari || b.stokNama ? '' : b.keterangan)
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
-  const router = useRouter()
   const tokoIsi = tokoUntukIsi(daftarToko.map((t) => t.kode), awal.id && awal.kodeToko)
   const [isian, setF] = useState(awal)
   // Tinggal satu toko yang buka: langsung terisi, tidak perlu dipilih.
@@ -158,8 +156,6 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   const katIni = daftarKategori.find((k) => k.nama === f.kategori)
   // Pilih kategori (sekalian sub-nya kalau diketuk dari hasil pencarian).
   const pilih = (k, sub) => {
-    // Langganan dicatat di tabnya sendiri (lama, tanggal habis, jatah bulanan).
-    if (k.nama === KATEGORI_LANGGANAN && !awal.id) { router.push('/langganan'); return }
     const ganti = k.nama !== f.kategori
     ubah({
       sub: sub ?? (ganti ? '' : f.sub || ''),
@@ -201,12 +197,13 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   }
   if (langkah) {
     const q = cari.trim().toLowerCase()
-    // Bunga KUR dicatat otomatis dari Angsuran KUR, jadi tidak dipilih sendiri.
-    const urut = urutkanKategori(daftarKategori.filter((k) => k.nama !== KATEGORI_BUNGA_KUR || f.kategori === k.nama))
-    // Sub belanja stok tidak dipilih di sini (lewat PilihUnit), tapi tetap bisa dicari.
-    const belanjaStok = (k) => akunBawaan(k) === AKUN_STOK
-    const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup} ${belanjaStok(k) ? (k.sub || []).join(' ') : ''}`.toLowerCase().includes(q))
-    const cocokSub = q ? urut.filter((k) => !belanjaStok(k)).flatMap((k) => (k.sub || []).filter((s) => s.toLowerCase().includes(q)).map((s) => [k, s])) : []
+    // Satu pintu (owner, 2 Jan 2027): belanja stok & langganan hanya dicatat di tabnya
+    // sendiri. Bunga KUR dicatat otomatis dari Angsuran KUR. Hanya tampil kalau
+    // catatan yang sedang diubah memang memakainya.
+    const punyaTab = (k) => k.nama === KATEGORI_LANGGANAN || akunBawaan(k) === AKUN_STOK
+    const urut = urutkanKategori(daftarKategori.filter((k) => f.kategori === k.nama || (k.nama !== KATEGORI_BUNGA_KUR && !punyaTab(k))))
+    const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup}`.toLowerCase().includes(q))
+    const cocokSub = q ? urut.flatMap((k) => (k.sub || []).filter((s) => s.toLowerCase().includes(q)).map((s) => [k, s])) : []
     const perGrup = {}
     cocok.forEach((k) => { (perGrup[k.grup] ||= []).push(k) })
     return (
@@ -232,6 +229,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
             </div>
           ))}
           {cocok.length + cocokSub.length === 0 && <p className="py-10 text-center text-sm text-gray-400">Kategori tidak ditemukan.</p>}
+          <p data-satu-pintu className="px-1 pt-4 pb-2 text-[13px] text-gray-400">Sparepart dicatat di tab Stok, langganan di tab Langganan.</p>
         </div>
       </Lembar>
     )
