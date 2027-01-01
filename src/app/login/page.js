@@ -76,7 +76,7 @@ export default function Login() {
           <p className="text-sm text-gray-500 mt-4">Silakan masuk untuk melanjutkan</p>
         </div>
         <div className="max-md:hidden text-center mb-8">
-          <h1 className="text-2xl font-bold text-gray-800">MASSIVE SERVICE</h1>
+          <h1 className="text-2xl font-bold text-gray-800">MASSIVE INDONESIA</h1>
           <p className="text-sm text-gray-400 mt-1">Enterprise Resource Planning</p>
         </div>
 
