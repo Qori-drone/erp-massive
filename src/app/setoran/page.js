@@ -4,7 +4,7 @@ import { masihBuka } from '@/lib/tokoAktif'
 import { TOKO_REKAP } from '@/app/_gaji/umum'
 import { angka } from '@/app/pribadi/_ui/umum'
 import { PECAHAN, PetakIsian, hitung, kelasInput, kunci } from '@/app/pribadi/_ui/kas'
-import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID } from '@/lib/tanggal'
+import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID, jamDicatat } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
@@ -491,7 +491,7 @@ export default function SetoranPusat() {
     ...daftarModalPusat
       .filter((x) => x.kodeToko === kodeToko && x.statusTerima === 'Sudah Diterima' && !x.dicatatToko && (x.tanggal || '').startsWith(String(tahunHp)))
       .map((x) => ({ ...x, tipe: 'modal' })),
-  ].sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.jam || '').localeCompare(a.jam || ''))
+  ].sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || (b.dicatat || b.jam || '').localeCompare(a.dicatat || a.jam || ''))
 
   return (
     // HP (< 768px): dua panel disusun ke bawah dan halaman bisa digulir
@@ -706,6 +706,7 @@ export default function SetoranPusat() {
                         <span className="text-[13px] text-gray-400 tabular-nums">{Number((r.tanggal || '').slice(8, 10)) || '-'}</span>
                         <span className="min-w-0 text-[14px] text-gray-800 truncate">
                           {labelJenis(r.jenis)}
+                          {jamDicatat(r) && <span className="text-[12px] text-gray-400 tabular-nums"> · {jamDicatat(r)}</span>}
                           {catatanStatus && <span className={`text-[12px] ${catatanStatus.warna}`}> · {catatanStatus.teks}</span>}
                           {ket && <span className="block text-[12px] text-gray-400 truncate">{ket}</span>}
                         </span>

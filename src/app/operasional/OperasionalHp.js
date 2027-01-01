@@ -25,7 +25,7 @@ import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, sim
 import { KATEGORI_LANGGANAN } from '@/lib/langganan'
 import { muatCatatan } from '@/lib/operasionalBulanan'
 import { ANGSURAN_KUR, KATEGORI_BUNGA_KUR, KATEGORI_KUR, jadwalKur } from '@/lib/kur'
-import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
+import { bulanWIB, jamDicatat, tanggalWIB } from '@/lib/tanggal'
 
 const BULAN_AWAL = '2025-01'
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -372,7 +372,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
     .sort((a, b) => b[0].localeCompare(a[0]))
     // Dalam satu hari: urut waktu pencatatannya, dari yang pertama.
     .map(([tgl, baris]) => ({ tgl, baris: [...baris].sort((a, b) => (a.dicatat || '').localeCompare(b.dicatat || '')), total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
-  const ket = (b) => (tokoSendiri ? [(b.sub || b.stokNama) && b.kategori, keteranganBiaya(b)].filter(Boolean).join(' · ') : [b.stokNama ? '' : b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', keteranganBiaya(b)].filter(Boolean).join(' · '))
+  const ket = (b) => (tokoSendiri ? [jamDicatat(b), (b.sub || b.stokNama) && b.kategori, keteranganBiaya(b)].filter(Boolean).join(' · ') : [jamDicatat(b), b.stokNama ? '' : b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', keteranganBiaya(b)].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 

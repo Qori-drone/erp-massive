@@ -9,7 +9,8 @@
 //
 // Omset non-cash & modal TF tidak punya jam/tanggal uangnya bergerak, jadi
 // nilainya disimpan di catatan kas saat disimpan (`tokoRekap`). Sisanya dihitung
-// dari tanggalnya, jadi catatan yang disusulkan tetap masuk di harinya.
+// dari tanggalnya (dan jamnya, kalau dicatat di hari yang sama), jadi catatan yang
+// disusulkan tetap masuk di harinya.
 //
 // Hemat read: gaji hanya didengarkan bulan ini + bulan lalu.
 // Bulan yang lebih lama diringkas sekali ke `pribadiToko/bulanan`. Nilai rekap
@@ -18,7 +19,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, where } from 'firebase/firestore'
-import { bulanWIB } from '@/lib/tanggal'
+import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { waktuCatatan } from '@/lib/kasPribadi'
 import { KATEGORI_KUR, sisaKur } from '@/lib/kur'
 
@@ -50,11 +51,14 @@ export const uraiBertanggal = ({ ambilGaji }) => [
 const isiRekap = (k, dok, awal) => dok.filter((d) => d.kodeToko === TOKO).flatMap((d) => Object.entries(d)
   .filter(([id, v]) => id !== 'total' && v && typeof v === 'object')
   .map(([id, v]) => ({ k, bulan: d.bulan, tanggal: v.tanggalDiambil || '', n: angka(v.nominal) - angka(awal?.[id]), nama: id.split('-').slice(3).join('-') })).filter((x) => x.n))
+// Jam uangnya berpindah: dipakai hanya kalau dicatat di hari yang sama. Catatan susulan
+// (atau lama, tanpa jam) berlaku sejak awal harinya.
+const jamDicatat = (v) => (v.dicatat && tanggalWIB(new Date(v.dicatat)) === v.tanggal ? Date.parse(v.dicatat) : undefined)
 const isiSetoran = (k, dok) => dok.filter((d) => d.kodeToko === TOKO).flatMap((d) => Object.values(d)
-  .filter((v) => v && typeof v === 'object').map((v) => ({ k, bulan: d.bulan, tanggal: v.tanggal, n: angka(v.nominal) })))
+  .filter((v) => v && typeof v === 'object').map((v) => ({ k, bulan: d.bulan, tanggal: v.tanggal, n: angka(v.nominal), t: jamDicatat(v) })))
 
 const isiOperasional = (dok) => dok.filter((d) => d.kodeToko === TOKO).flatMap((d) => Object.values(d)
-  .filter((v) => v?.pusat).map((v) => ({ k: 'operasional', bulan: d.bulan, tanggal: v.tanggal, n: angka(v.pusat), nama: v.kategori })))
+  .filter((v) => v?.pusat).map((v) => ({ k: 'operasional', bulan: d.bulan, tanggal: v.tanggal, n: angka(v.pusat), nama: v.kategori, t: jamDicatat(v) })))
 
 // data: { omsetTF, modalTF, setoran, susuk, belanja, tutupBuku, operasional, ambilGaji, awal, bulanan }
 export const hitungUangToko = (data, bulanIni) => {

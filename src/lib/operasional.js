@@ -83,7 +83,7 @@ export async function simpanBanyakBiaya(daftar, ikut) {
         const cash = bagianCash(baru)
         rekap[idRekap(baru)] = {
           ...rekap[idRekap(baru)], kodeToko: baru.kodeToko, bulan: baru.tanggal.slice(0, 7),
-          [ref.id]: { tanggal: baru.tanggal, cash, pusat: angka(baru.jumlah) - cash - angka(baru.saldo) - angka(baru.tukar), kategori: baru.kategori || '' },
+          [ref.id]: { tanggal: baru.tanggal, cash, pusat: angka(baru.jumlah) - cash - angka(baru.saldo) - angka(baru.tukar), kategori: baru.kategori || '', ...(baru.dicatat ? { dicatat: baru.dicatat } : {}) },
         }
       }
       if (lama?.saldo) delete saldo[lama.kodeToko].catatan[ref.id]

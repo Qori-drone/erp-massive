@@ -58,3 +58,10 @@ export const formatTanggalID = (str, opsi) => {
   if (isNaN(d.getTime())) return s
   return d.toLocaleDateString('id-ID', { ...opsi, timeZone: ZONA_WIB })
 }
+
+// Jam sebuah catatan, mis. "22.15". Dicatat di hari lain (susulan): "dicatat 2 Jan 08.10".
+export const jamDicatat = (b) => {
+  if (!b?.dicatat) return ''
+  const waktu = new Date(b.dicatat), jam = waktuWIB(waktu, { hour: '2-digit', minute: '2-digit' })
+  return tanggalWIB(waktu) === b.tanggal ? jam : `dicatat ${waktuWIB(waktu, { day: 'numeric', month: 'short' })} ${jam}`
+}
