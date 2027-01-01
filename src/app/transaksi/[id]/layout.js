@@ -8,7 +8,7 @@ import { dbCold } from '@/lib/firebase-cold'
 import { tanggalWIB, bulanWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { nomorWA } from '@/lib/nomorWA'
-import { pembayaranTanpaVia } from '@/lib/aksiTransaksiHot'
+import { pembayaranTanpaVia, teknisiBawaan } from '@/lib/aksiTransaksiHot'
 import { tandaiDiambil } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import {
@@ -605,7 +605,7 @@ function TransaksiLayoutInner() {
     if (p) {
       setEditPekerjaanId(p.id)
       setForm({
-        teknisi: cocokkanTeknisi(p.teknisi || ''),
+        teknisi: cocokkanTeknisi(p.teknisi || '') || teknisiBawaan(daftarKaryawan),
         kategori: p.kategori || '',
         subKategori: p.subKategori || '',
         rincian: p.rincian || '',
@@ -620,7 +620,7 @@ function TransaksiLayoutInner() {
       setEditPekerjaanId(null)
       setForm({
         ...formPekerjaanKosong,
-        teknisi: daftarKaryawan[0] ? labelTeknisi(daftarKaryawan[0]) : '',
+        teknisi: teknisiBawaan(daftarKaryawan),
         kategori: kategoriList[0] || '',
       })
     }

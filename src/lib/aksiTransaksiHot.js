@@ -54,6 +54,14 @@ const formatEstimasiBiaya = (trx) => {
 
 // ---------- Teknisi ----------
 export const labelTeknisi = (k) => `${k.jabatan || ''} ${k.namaPanggilan || k.nama || ''}`.trim()
+// Teknisi yang langsung terpilih di formulir pekerjaan: Afif (permintaan owner,
+// 1 Jan 2027). Kalau Afif tidak aktif lagi: teknisi aktif lain.
+const TEKNISI_BAWAAN = 'Afif'
+export const teknisiBawaan = (daftarKaryawan) => {
+  const aktif = daftarKaryawan.filter((k) => k.statusAktif)
+  const k = aktif.find((x) => x.namaPanggilan?.trim() === TEKNISI_BAWAAN) || aktif.find((x) => x.jabatan === 'Teknisi') || aktif[0]
+  return k ? labelTeknisi(k) : ''
+}
 export const cocokkanTeknisi = (namaTersimpan, daftarKaryawan) => {
   if (!namaTersimpan) return namaTersimpan
   const normal = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ')

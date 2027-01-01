@@ -9,7 +9,7 @@ import { db } from '@/lib/firebase'
 import { doc, updateDoc, collection, getDoc, getDocs, query, where } from 'firebase/firestore'
 import {
   parseAngka, formatAngka, CATATAN_DONASI_DEFAULT,
-  labelTeknisi, cocokkanTeknisi, formPekerjaanKosong,
+  labelTeknisi, cocokkanTeknisi, teknisiBawaan, formPekerjaanKosong,
   simpanPekerjaanHot, hapusPekerjaanHot,
   migrasiPembayaran, hitungPembayaran, simpanPembayaranHot, pembayaranTanpaVia,
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
@@ -370,7 +370,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
   const karyawanAktif = daftarKaryawan.filter((k) => k.statusAktif)
   const [daftarKategori, setDaftarKategori] = useState(null)
   const [f, setF] = useState(() => pekerjaanLama ? {
-    teknisi: cocokkanTeknisi(pekerjaanLama.teknisi || '', karyawanAktif),
+    teknisi: cocokkanTeknisi(pekerjaanLama.teknisi || '', karyawanAktif) || teknisiBawaan(daftarKaryawan),
     kategori: pekerjaanLama.kategori || '',
     subKategori: pekerjaanLama.subKategori || '',
     rincian: pekerjaanLama.rincian || '',
@@ -383,7 +383,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
     stok: (pekerjaanLama.stokDipakai || []).map((x) => ({ id: x.id, qty: x.qty })), cacat: [],
   } : {
     ...formPekerjaanKosong,
-    teknisi: karyawanAktif[0] ? labelTeknisi(karyawanAktif[0]) : '',
+    teknisi: teknisiBawaan(daftarKaryawan),
   })
   // Sparepart hanya dari stok (satu pintu lewat O&S, lihat lib/stok.js). Modal TF /
   // cash tinggal untuk biaya mitra / jasa; di transaksi sebelum 2027 isinya
