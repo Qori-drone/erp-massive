@@ -1,6 +1,6 @@
 'use client'
 
-// Kekayaan Toko (owner): aset, liabilitas & ekuitas saat ini. Rumus: lib/neraca.js.
+// Kekayaan Massive Indonesia (owner): aset, liabilitas & ekuitas saat ini. Rumus: lib/neraca.js.
 // Hemat read: rekap bulanan, stok yang masih ada, dan daftar inventaris.
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -56,7 +56,7 @@ export default function KekayaanTokoPage() {
   const alih = (k) => setBuka(buka === k ? '' : k)
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
-      <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Kekayaan Toko</h1>
+      <h1 className="hidden md:block mb-5 text-2xl font-bold text-gray-900">Kekayaan Massive Indonesia</h1>
       <div className="bg-white rounded-xl px-3.5 py-3.5">
         <p className="text-xs text-gray-400">Ekuitas (kekayaan bersih)</p>
         <p data-ekuitas className={`text-[28px] leading-9 font-bold tabular-nums ${h?.ekuitas < 0 ? 'text-red-600' : 'text-gray-900'}`}>{h ? rupiah(h.ekuitas) : gagal || gagalKas ? 'Gagal dimuat' : '…'}</p>
@@ -64,7 +64,7 @@ export default function KekayaanTokoPage() {
       </div>
       {h && (
         <>
-          <Bagian judul="Uang toko" total={h.totalUang} baris={h.uang} buka={buka} onAlih={alih} />
+          <Bagian judul="Uang Massive" total={h.totalUang} baris={h.uang} buka={buka} onAlih={alih} />
           <Bagian judul="Stok milik Massive" total={h.totalStok} baris={h.stokPusat} buka={buka} onAlih={alih} />
           <Bagian judul="Aset lancar lain" total={h.totalLancar} baris={h.lancar} buka={buka} onAlih={alih} />
           <Bagian judul="Alat milik Massive" total={h.totalTetap} baris={h.tetap} buka={buka} onAlih={alih} />

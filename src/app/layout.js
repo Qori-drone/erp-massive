@@ -12,9 +12,10 @@ import { DESKTOP_NONAKTIF, fiturNonaktif } from '@/lib/fiturNonaktif'
 import { kueriLangganan, perluDiperpanjang, susunLangganan } from '@/lib/langganan'
 import { getDocs } from 'firebase/firestore'
 
+// Grup TOKO hanya penanda hak akses (lihat menuManajemen); judulnya tidak ditampilkan.
 const menuOwner = [
   { label: 'Dashboard', icon: '🏠', href: '/', grup: null },
-  { label: 'Transaksi', icon: '📋', href: '/transaksi', grup: 'TOKO' },
+  { label: 'Toko', icon: '🏪', href: '/transaksi', grup: 'TOKO' },
   { label: 'Pendapatan', icon: '💹', href: '/pendapatan', grup: 'TOKO' },
   { label: 'Profit Massive Indonesia', icon: '📊', href: '/profit', grup: 'TOKO' },
   { label: 'Prestasi', icon: '🏆', href: '/prestasi', grup: 'TOKO' },
@@ -26,7 +27,7 @@ const menuOwner = [
   { label: 'Stok', labelHp: 'O&S', icon: '📦', href: '/stok', grup: 'TOKO' },
   { label: 'Langganan', labelHp: 'O&S', icon: '🔁', href: '/langganan', grup: 'TOKO' },
   { label: 'Arus Kas', icon: '💧', href: '/arus-kas', grup: 'TOKO' },
-  { label: 'Kekayaan Toko', icon: '⚖️', href: '/kekayaan-toko', grup: 'TOKO' },
+  { label: 'Kekayaan Massive Indonesia', icon: '⚖️', href: '/kekayaan-toko', grup: 'TOKO' },
   { label: 'Kas Terkini', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
@@ -275,7 +276,7 @@ const NAV_KEUANGAN = [
   { href: '/pendapatan', label: 'Pendapatan', ikon: 'M4 20h16M6 20v-6h3v6M11 20V9h3v11M16 20V4h3v16' },
   { href: '/arus-kas', label: 'Arus Kas', ikon: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4' },
   { href: '/profit', label: 'Profit Massive Indonesia', labelBar: 'Profit', ikon: 'M3 17l6-6 4 4 8-9M15 6h6v6' },
-  { href: '/kekayaan-toko', label: 'Kekayaan Toko', labelBar: 'Kekayaan', ikon: 'M12 4v16M8 20h8M5 7h14M5 7l-3 6h6L5 7zM19 7l-3 6h6l-3-6z' },
+  { href: '/kekayaan-toko', label: 'Kekayaan Massive Indonesia', labelBar: 'Kekayaan', ikon: 'M12 4v16M8 20h8M5 7h14M5 7l-3 6h6L5 7zM19 7l-3 6h6l-3-6z' },
 ]
 // Tombol untuk bagian yang sedang dibuka; kosong = halaman ini tanpa tombol.
 const navBagian = (menu, pathname) => {
@@ -484,7 +485,7 @@ function SidebarOwner({ user, onLogout, pathname, menu, expanded, setExpanded })
 
       <nav style={{ flex: 1, padding: '8px 4px' }}>
         {menu.map((item) => {
-          const tampilGrup = item.grup && item.grup !== grupSebelumnya
+          const tampilGrup = item.grup && item.grup !== 'TOKO' && item.grup !== grupSebelumnya
           if (item.grup) grupSebelumnya = item.grup
           const aktif = pathname === item.href
           return (

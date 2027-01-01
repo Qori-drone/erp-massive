@@ -35,7 +35,7 @@ export const hitungNeraca = ({ saldo, kur, ditahan, kas, stok, tempo = 0, saldoT
   const titip = posisiTitipan({ saldo, kur, ditahan })
   // Uang yang bisa dipakai hari ini dipisah dari aset lancar lain (owner, 1 Jan 2027).
   const uang = [
-    baris('Di tangan Anda', [['Uang toko', Math.max(0, saldo)]]),
+    baris('Di tangan Anda', [['Uang Massive', Math.max(0, saldo)]]),
     baris('Di laci toko', [['Kas susuk', kas.susuk], ['Cash O&S (titipan Massive)', kas.belanja]]),
   ]
   // Stok dibeli & dimiliki pusat lewat O&S; toko memakai dulu, dibayar saat setoran
@@ -56,7 +56,7 @@ export const hitungNeraca = ({ saldo, kur, ditahan, kas, stok, tempo = 0, saldoT
   const tetap = [baris('Inventaris', Object.entries(perGrup).sort((a, b) => b[1] - a[1]))]
   const liabilitas = [
     baris('Sisa hutang KUR', [['KUR BRI', kur]]),
-    baris('Hutang ke Anda', [['Toko memakai uang Anda', Math.max(0, -saldo)]]),
+    baris('Hutang ke Anda', [['Massive memakai uang Anda', Math.max(0, -saldo)]]),
     baris('Pembayaran unit belum diambil', [['Cash', dp[0]], ['Non-cash', dp[1]]]),
   ]
   const total = (l) => l.reduce((s, b) => s + b.nilai, 0)
