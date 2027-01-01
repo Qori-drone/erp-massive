@@ -12,7 +12,8 @@ import { db } from '@/lib/firebase'
 import { useAuth } from '@/lib/auth'
 import PilihUnit from '@/components/PilihUnit'
 import PilihTokoSparepart from '@/components/PilihTokoSparepart'
-import { collection, deleteField, doc, getDocs, onSnapshot, updateDoc } from 'firebase/firestore'
+import { collection, deleteField, doc, getDocs, onSnapshot, writeBatch } from 'firebase/firestore'
+import { tulisBulanan } from '@/lib/operasionalBulanan'
 import { DIBAYAR, isiDibayar, saldoPerToko, simpanBiaya } from '@/lib/operasional'
 import { tanggalWIB } from '@/lib/tanggal'
 import { AKUN_STOK, KATEGORI_STOK, ajukanRetur, hargaStok, hitungStokAda, kueriStok, kueriStokAda, namaStok, nilaiAmbil, nilaiKeluar, nilaiSisa, returMenunggu, sisaStok, totalPakai, totalRetur } from '@/lib/stok'
@@ -75,7 +76,13 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
     if (!bisa) return
     setSibuk(true)
     try {
-      if (b) await updateDoc(doc(db, 'biayaOperasional', b.id), { stokNama: f.nama.trim(), beliDi: f.beliDi, ...f.barang, stokQty: qty, stokKeluar: keluar, stokCek: deleteField(), stokAda: hitungStokAda({ ...b, stokQty: qty, stokKeluar: keluar }) })
+      if (b) {
+        const isi = { stokNama: f.nama.trim(), beliDi: f.beliDi, ...f.barang, stokQty: qty, stokKeluar: keluar, stokAda: hitungStokAda({ ...b, stokQty: qty, stokKeluar: keluar }) }
+        const tulis = writeBatch(db)
+        tulis.update(doc(db, 'biayaOperasional', b.id), { ...isi, stokCek: deleteField() })
+        tulisBulanan(tulis, [{ id: b.id, lama: b, baru: { ...b, ...isi, stokCek: undefined } }])
+        await tulis.commit()
+      }
       else {
         await simpanBiaya(null, {
           ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: totalHarga, keterangan: f.nama.trim(), tanggal: f.tanggal,

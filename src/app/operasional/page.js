@@ -1,5 +1,6 @@
 'use client'
 
+import { isiBulanan, kueriBulanan } from '@/lib/operasionalBulanan'
 import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
@@ -20,7 +21,6 @@ import {
   updateDoc,
   query,
   orderBy,
-  where,
   writeBatch
 } from 'firebase/firestore'
 
@@ -99,17 +99,14 @@ function OperasionalOwner() {
     return () => { unsubToko(); unsubKat() }
   }, [])
 
-  // Hemat read: hanya bulan yang sedang dilihat (dulu semua catatan sejak awal).
+  // Hemat read: satu dokumen per toko untuk bulan yang sedang dilihat.
   useEffect(() => {
     if (!filterBulan) return
-    return onSnapshot(
-      query(collection(db, 'biayaOperasional'), where('tanggal', '>=', `${filterBulan}-01`), where('tanggal', '<=', `${filterBulan}-31`), orderBy('tanggal', 'desc')),
-      (snap) => {
-        // Stok lama yang didata ulang bukan pengeluaran: hanya tampil di halaman Stok.
-        setDaftarBiaya(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokAwal))
-        setBiayaTermuat(filterBulan)
-      }
-    )
+    return onSnapshot(kueriBulanan(filterBulan), (snap) => {
+      // Stok lama yang didata ulang bukan pengeluaran: hanya tampil di halaman Stok.
+      setDaftarBiaya(isiBulanan(snap).filter((b) => !b.stokAwal))
+      setBiayaTermuat(filterBulan)
+    })
   }, [filterBulan])
 
 const importDefault = async () => {

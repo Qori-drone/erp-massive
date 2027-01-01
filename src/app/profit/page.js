@@ -8,6 +8,7 @@ import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firesto
 import { bulanWIB } from '@/lib/tanggal'
 import { gabungProfit, hitungProfit } from '@/lib/profit'
 import { geserBulan, labelBulan, useKhususOwner } from '../pribadi/_ui/umum'
+import { isiBulanan, kueriBulanan } from '@/lib/operasionalBulanan'
 import { BULAN_AWAL, BarisRinci, JudulGeser, TOKO_REKAP, rupiah, susunBarisGaji } from '../_gaji/umum'
 
 const bulanSetahun = (tahun) => Array.from({ length: 12 }, (_, i) => `${tahun}-${String(i + 1).padStart(2, '0')}`).filter((b) => b >= BULAN_AWAL && b <= bulanWIB())
@@ -20,7 +21,7 @@ const muatBulan = async (bulan, karyawan) => {
     Promise.all(TOKO_REKAP.map((t) => isiDok(`rekapMargin/${t}_${bulan}`))),
     Promise.all(TOKO_REKAP.map((t) => isiDok(`rekapModalStok/${t}_${bulan}`))),
     isiKueri(query(collection(db, 'ambilGaji'), where('bulan', '==', bulan))),
-    isiKueri(query(collection(db, 'biayaOperasional'), where('tanggal', '>=', `${bulan}-01`), where('tanggal', '<=', `${bulan}-31`))),
+    getDocs(kueriBulanan(bulan)).then(isiBulanan),
   ])
   return hitungProfit({ rekapMargin: rekap, rekapModalStok, biaya, ambil, barisGaji: susunBarisGaji({ karyawan, bulan, presensi, gaji, gajiLalu, rekap, ambil }) })
 }

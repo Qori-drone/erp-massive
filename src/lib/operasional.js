@@ -11,8 +11,10 @@
 // Rekapnya `rekapOperasional/{kodeToko}_{YYYY-MM}`: { kodeToko, bulan, [id]:
 // { tanggal, cash, pusat, kategori } }, mulai Jan 2027, ditulis dalam transaction
 // yang sama dengan catatannya. Jadi hitungan kas cukup membaca 1 dokumen sebulan.
+// Salinan lengkapnya per bulan: lib/operasionalBulanan.js.
 import { db } from '@/lib/firebase'
 import { AKUN_STOK, hitungStokAda } from '@/lib/stok'
+import { tulisBulanan } from '@/lib/operasionalBulanan'
 import { collection, doc, runTransaction } from 'firebase/firestore'
 
 export const MULAI_OPERASIONAL = '2027-01'
@@ -95,6 +97,7 @@ export async function simpanBanyakBiaya(daftar, ikut) {
       else if (lama) tx.update(ref, tulis)
       else tx.set(ref, tulis)
     })
+    tulisBulanan(tx, isian.map(({ lama, baru, ref }) => ({ id: ref.id, lama, baru })))
     if (isiIkut) tx.update(ikut.ref, isiIkut)
     Object.entries(rekap).forEach(([id, d]) => tx.set(doc(db, 'rekapOperasional', id), d))
     Object.entries(saldo).forEach(([id, d]) => tx.set(doc(db, 'saldoSparepart', id), d))

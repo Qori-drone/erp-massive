@@ -23,6 +23,7 @@ import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, AKUN_DIMUKA, akunBawaan, bagianAkun, labe
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { KATEGORI_LANGGANAN } from '@/lib/langganan'
+import { muatCatatan } from '@/lib/operasionalBulanan'
 import { ANGSURAN_KUR, KATEGORI_BUNGA_KUR, KATEGORI_KUR, jadwalKur } from '@/lib/kur'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 
@@ -375,6 +376,14 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
 
+  // Belanja stok: pemakaiannya hanya ada di catatan aslinya (lib/operasionalBulanan.js).
+  const bukaCatatan = async (b) => {
+    try {
+      const isi = b.akun === AKUN_STOK ? await muatCatatan(b.id) : b
+      if (isi) setLembar({ ...isi, keterangan: isi.keterangan || '' })
+      else alert('Catatan ini sudah dihapus.')
+    } catch { alert('Catatannya gagal dimuat. Periksa koneksi, lalu coba lagi.') }
+  }
   const barisRingkas = (kunci, label, nilai) => {
     const aktif = grupAktif === kunci
     return (
@@ -464,7 +473,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                     <ul className="bg-gray-50 py-1">
                       {k.baris.map((b) => (
                         <li key={b.id}>
-                          <button type="button" onClick={() => (b.langgananKode ? alert('Catatan langganan. Mengubahnya lewat tab Langganan.') : b.returDari || b.tukarDari ? alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.') : setLembar({ ...b, keterangan: b.keterangan || '' }))}
+                          <button type="button" onClick={() => (b.langgananKode ? alert('Catatan langganan. Mengubahnya lewat tab Langganan.') : b.returDari || b.tukarDari ? alert('Catatan retur / hangus. Mengubahnya lewat halaman Stok.') : bukaCatatan(b))}
                             className="w-full pl-9 pr-9 py-1.5 flex items-center justify-between gap-3 text-left active:bg-gray-100">
                             <span className="min-w-0">
                               <span className="block text-[13px] text-gray-600 truncate">{judulBiaya(b)}</span>
