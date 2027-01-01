@@ -21,6 +21,7 @@ import { batalBekas, bukaKlaim, catatFullRefund, returBekas, siapkanRefund } fro
 import { tanggalWIB } from '@/lib/tanggal'
 import { saranStok } from '@/lib/saranStok'
 import PilihUnit from '@/components/PilihUnit'
+import PilihSubKategori from '@/components/PilihSubKategori'
 import { hargaStok, kueriStokAda, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
 import { useAuth } from '@/lib/auth'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
@@ -377,6 +378,7 @@ function PopupHasilAnalisa({ trx, onTutup }) {
 function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah }) {
   const karyawanAktif = daftarKaryawan.filter((k) => k.statusAktif)
   const [daftarKategori, setDaftarKategori] = useState(null)
+  const [pilihSub, setPilihSub] = useState(false)
   const [f, setF] = useState(() => pekerjaanLama ? {
     teknisi: cocokkanTeknisi(pekerjaanLama.teknisi || '', karyawanAktif) || teknisiBawaan(daftarKaryawan),
     kategori: pekerjaanLama.kategori || '',
@@ -512,14 +514,13 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
             {kategoriList.map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
         </Isian>
-        <Isian label="Sub kategori">
-          <select value={f.subKategori} onChange={set('subKategori')} className={kelasInput}>
-            <option value="">-- Pilih --</option>
-            {f.subKategori && !subKategoriList.some((k) => k.subKategori === f.subKategori) && (
-              <option value={f.subKategori}>{f.subKategori}</option>
-            )}
-            {subKategoriList.map((k) => <option key={k.id} value={k.subKategori}>{k.subKategori}</option>)}
-          </select>
+        <Isian label="Sub kategori" div>
+          <button type="button" aria-label="Sub kategori" disabled={daftarKategori === null} onClick={() => setPilihSub(true)} className={`${kelasInput} flex items-center gap-2 text-left`}>
+            <span className={`flex-1 min-w-0 break-words ${f.subKategori ? '' : 'text-gray-400'}`}>{f.subKategori || (daftarKategori === null ? 'Memuat…' : 'Pilih')}</span>
+            <span aria-hidden="true" className="text-gray-400">›</span>
+          </button>
+          {pilihSub && <PilihSubKategori kategori={f.kategori} nilai={f.subKategori} onPilih={(v) => setF((x) => ({ ...x, subKategori: v }))} onTutup={() => setPilihSub(false)}
+            daftar={[...new Set([...subKategoriList.map((k) => k.subKategori), f.subKategori].filter(Boolean))]} />}
         </Isian>
       <Isian label="Keterangan">
         <input value={f.rincian} onChange={set('rincian')} placeholder="LCD ORI, part baru, dll" className={kelasInput} />
