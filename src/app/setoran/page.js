@@ -102,28 +102,28 @@ const JENIS_SETORAN = [
     value: 'Setoran',
     label: 'Setoran',
     arah: 'keluar',
-    desc: 'Menyetor uang hasil penjualan ke Massive',
+    desc: 'Menyetor uang hasil penjualan ke pusat',
     color: 'bg-green-100 text-green-700',
   },
   {
     value: 'Tutup Buku MBS',
     label: 'Tutup Buku Ops & Stok',
     arah: 'keluar',
-    desc: 'Menyetor sisa Operasional dan Stok ke Massive saat tutup buku',
+    desc: 'Menyetor sisa Operasional dan Stok ke pusat saat tutup buku',
     color: 'bg-orange-100 text-orange-700',
   },
   {
     value: 'Modal Susuk',
     label: 'Modal Susuk',
     arah: 'masuk',
-    desc: 'Menerima modal susuk (kembalian) dari Massive',
+    desc: 'Menerima modal susuk (kembalian) dari pusat',
     color: 'bg-blue-100 text-blue-700',
   },
   {
     value: 'MBS',
     label: 'Operasional dan Stok',
     arah: 'masuk',
-    desc: 'Menerima titipan Operasional dan Stok dari Massive',
+    desc: 'Menerima titipan Operasional dan Stok dari pusat',
     color: 'bg-purple-100 text-purple-700',
   },
 ]
@@ -134,10 +134,10 @@ const labelJenis = (jenis) => JENIS_SETORAN.find((j) => j.value === jenis)?.labe
 // Pilihan jenis dikelompokkan: uang keluar ke pusat / uang masuk dari pusat.
 const OpsiJenis = () => (
   <>
-    <optgroup label="Keluar ke Massive">
+    <optgroup label="Keluar ke pusat">
       {JENIS_SETORAN.filter((j) => j.arah === 'keluar').map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
     </optgroup>
-    <optgroup label="Masuk dari Massive">
+    <optgroup label="Masuk dari pusat">
       {JENIS_SETORAN.filter((j) => j.arah === 'masuk').map((j) => <option key={j.value} value={j.value}>{j.label}</option>)}
     </optgroup>
   </>
@@ -183,7 +183,7 @@ function LembarSetoranHp({ judul, subjudul, nilai, ubah, daftarKaryawan, onTutup
             const dipilih = nilai.jenis === j.value
             return (
               <button key={j.value} type="button" role="radio" aria-checked={dipilih}
-                aria-label={`${j.label} (${j.arah === 'masuk' ? 'masuk dari Massive' : 'keluar ke Massive'})`}
+                aria-label={`${j.label} (${j.arah === 'masuk' ? 'masuk dari pusat' : 'keluar ke pusat'})`}
                 onClick={() => ubah({ jenis: j.value })}
                 className={`h-9 rounded-full text-[13px] font-medium [-webkit-tap-highlight-color:transparent] transition-colors ${dipilih
                   ? 'bg-blue-600 text-white'
@@ -725,7 +725,7 @@ export default function SetoranPusat() {
                     // "dari pusat": modal lama kiriman pusat — yang sudah disalin jadi
                     // catatan toko (dariModalPusat) tetap bertanda, tapi bisa diedit.
                     const catatanStatus = ditolak ? { teks: 'ditolak', warna: 'text-red-600' }
-                      : (!setoran || r.dariModalPusat) ? { teks: 'dari Massive', warna: 'text-gray-400' } : null
+                      : (!setoran || r.dariModalPusat) ? { teks: 'dari pusat', warna: 'text-gray-400' } : null
                     const ket = !setoran && r.keterangan && !/^import dari/i.test(r.keterangan.trim()) ? r.keterangan : ''
                     return (
                       <div key={`${r.tipe}-${r.id}`} role="listitem"
@@ -774,7 +774,7 @@ export default function SetoranPusat() {
         {/* Modal dari Pusat (desktop; di HP digabung ke tabel di atas) */}
         <div className="flex-1 flex flex-col overflow-hidden bg-white rounded-xl shadow-sm min-h-0 min-w-0 max-md:hidden">
           <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b shrink-0 flex-wrap">
-            <p className="font-semibold text-sm">Modal dari Massive <span className="font-normal text-gray-400">(catatan lama, hanya dibaca)</span></p>
+            <p className="font-semibold text-sm">Modal dari Pusat <span className="font-normal text-gray-400">(catatan lama, hanya dibaca)</span></p>
             <div className="flex items-center gap-1.5">
               <select value={rentang} onChange={(e) => setRentang(e.target.value)}
                 className="border rounded px-2 py-1 text-xs bg-white">
@@ -791,7 +791,7 @@ export default function SetoranPusat() {
           <div className="flex-1 overflow-y-auto p-2.5">
             {riwayatModalPusat.length === 0 ? (
               <div className="bg-white shadow rounded-lg p-8 text-center text-gray-400 text-sm">
-                Tidak ada catatan lama modal dari Massive di rentang ini.
+                Tidak ada catatan lama modal dari pusat di rentang ini.
               </div>
             ) : (
               <div className="flex flex-col gap-2">

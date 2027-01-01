@@ -289,7 +289,7 @@ function LembarRetur({ b, r, bisaUbah, onTutup }) {
   const lain = hasil === 'tukar' && !sama
   const perluVia = refund || (lain && harga > 0 && selisih !== 0)
   // Sisa yang tidak kembali hanya untuk barang pengganti yang lebih murah.
-  const jalur = lain && selisih > 0 ? { toko: 'Cash O&S', pusat: 'Massive' } : { ...(lain ? { toko: 'Cash O&S', pusat: 'Massive', saldo: 'Nyaldo', hilang: 'Rugi' } : bisaUbah ? VIA : { toko: VIA.toko }) }
+  const jalur = lain && selisih > 0 ? { toko: 'Cash O&S', pusat: 'Pusat' } : { ...(lain ? { toko: 'Cash O&S', pusat: 'Pusat', saldo: 'Nyaldo', hilang: 'Rugi' } : bisaUbah ? VIA : { toko: VIA.toko }) }
   const viaIni = jalur[via] ? via : 'pusat'
   const salah = refund && nominal > r.nilai ? `Paling banyak ${formatRp(r.nilai)}.` : ''
   const bisa = !sibuk && !salah && tanggal && (refund ? nominal > 0 : !lain || (barang && harga > 0)) && (!perluVia || viaIni !== 'saldo' || saldoToko)
@@ -332,7 +332,7 @@ function LembarRetur({ b, r, bisaUbah, onTutup }) {
             {bisaUbah ? <Isian label="Uang kembali (Rp)"><input aria-label="Uang kembali (Rp)" inputMode="numeric" value={nominal ? nominal.toLocaleString('id-ID') : ''} placeholder="0" onChange={(e) => setNominal(angka(e.target.value))} className={kelasInput} /></Isian>
               : <p className="text-[15px] text-gray-900">Uang cash {formatRp(r.nilai)} masuk ke kas O&S.</p>}
             {bisaUbah && pilihVia('Kembali lewat')}
-            {bisaUbah && <p className="-mt-1 text-[13px] text-gray-500">{{ toko: 'Masuk ke Cash O&S.', pusat: 'Masuk ke Massive.', saldo: 'Uang Massive yang dititipkan di toko sparepart.' }[viaIni]}</p>}
+            {bisaUbah && <p className="-mt-1 text-[13px] text-gray-500">{{ toko: 'Masuk ke Cash O&S.', pusat: 'Masuk ke Pusat.', saldo: 'Uang pusat yang dititipkan di toko sparepart.' }[viaIni]}</p>}
             {tanggalDanToko}
             {salah ? <p className="text-[13px] text-red-600">{salah}</p> : bisaUbah ? nominal > 0 && nominal < r.nilai && <p className="text-[13px] text-gray-500">Selisih {formatRp(r.nilai - nominal)} jadi rugi.</p>
               : <p className="text-[13px] text-gray-500">Kalau lewat TF, nyaldo, atau uangnya tidak penuh, biar owner yang mencatat.</p>}

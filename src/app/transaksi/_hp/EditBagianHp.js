@@ -598,7 +598,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
         </Isian>
       {modalTF > 0 && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-2.5">
-          <Isian label="Tgl TF dari Massive">
+          <Isian label="Tgl TF dari pusat">
             <input type="date" value={f.tanggalTF} onChange={set('tanggalTF')} className={kelasInput} />
           </Isian>
         </div>
@@ -883,7 +883,7 @@ function PopupRefund({ trx, onTutup }) {
     if (!data || data.gagal) return
     if (!via) { alert('Pilih dulu uangnya dikembalikan lewat apa.'); return }
     if (terpakai.length && !confirm(`Masih ada sparepart pengganti yang tercatat dipakai: ${terpakai.map((x) => x.nama).join(', ')}.\n\nKalau tidak jadi dipasang, batalkan dulu di bagian Pekerjaan.\n\nTetap lanjut?`)) return
-    if (!confirm(`Kembalikan ${formatRp(data.nominal)} ${via === 'Cash' ? 'cash dari Kas Susuk' : 'lewat transfer dari Massive'}?\n\nGaransinya berakhir dan klaim ini selesai.`)) return
+    if (!confirm(`Kembalikan ${formatRp(data.nominal)} ${via === 'Cash' ? 'cash dari Kas Susuk' : 'lewat transfer dari Pusat'}?\n\nGaransinya berakhir dan klaim ini selesai.`)) return
     const baru = await catatFullRefund({ trx, via, kunciRetur: retur })
     const hasil = await ubahStatusHot({ trx: baru, statusBaru: 'Selesai' })
     if (!hasil.ok) { alert(hasil.pesan); return }
@@ -895,7 +895,7 @@ function PopupRefund({ trx, onTutup }) {
         {!data ? <p className="text-sm text-gray-400">Memuat…</p> : data.gagal ? <p className="text-sm text-red-600">{data.gagal}</p> : <>
           <div className="flex items-baseline justify-between"><span className="text-[14px] text-gray-500">Uang kembali</span><span className="text-[20px] font-bold tabular-nums">{formatRp(data.nominal)}</span></div>
           <div role="radiogroup" aria-label="Dikembalikan lewat" className="grid grid-cols-2 gap-2">
-            {[['Cash', 'Cash', 'dari Kas Susuk'], ['TF', 'Transfer', 'dari Massive']].map(([k, label, ket]) => (
+            {[['Cash', 'Cash', 'dari Kas Susuk'], ['TF', 'Transfer', 'dari Pusat']].map(([k, label, ket]) => (
               <button key={k} type="button" role="radio" aria-checked={via === k} onClick={() => setVia(k)}
                 className={`py-1.5 rounded-lg border text-[14px] font-medium ${via === k ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700'}`}>{label}<span className="block text-[12px] font-normal text-gray-500">{ket}</span></button>
             ))}
