@@ -5,6 +5,7 @@
 // Sub baru bisa ditambah langsung dari formulir biaya atau Kelola Kategori.
 // Nama toko / motor / rekening tidak lagi memakai kurung siku di nama kategori.
 const H = 'Harian / Dadakan', B = 'Rutin Bulanan', T = 'Rutin Tahunan'
+const RINCIAN_MOTOR = ['Bensin', 'Ganti Oli', 'Servis', 'Tambal / Pompa Ban', 'Ganti Ban', 'Rantai & Gir', 'Busi & Kelistrikan', 'Rem', 'STNK & Plat']
 
 const DAFTAR = {
   'Bahan & Alat Service': [
@@ -38,11 +39,8 @@ const DAFTAR = {
     ['Pajak', T, []],
   ],
   'Motor': [
-    ['Bensin Revo', H, ['Bensin SPBU', 'Bensin Eceran']],
-    ['Bensin Supra', H, ['Bensin SPBU', 'Bensin Eceran']],
-    ['Servis Revo', H, ['Ganti Oli', 'Tambal / Pompa Ban', 'Ganti Ban', 'Rantai & Gir', 'Busi & Kelistrikan', 'Rem', 'Servis Mesin']],
-    ['Servis Supra', H, ['Ganti Oli', 'Tambal / Pompa Ban', 'Ganti Ban', 'Rantai & Gir', 'Busi & Kelistrikan', 'Rem', 'Servis Mesin']],
-    ['STNK & Plat', T, ['STNK Revo', 'STNK Supra', 'Plat Revo', 'Plat Supra']],
+    ['Revo', H, RINCIAN_MOTOR],
+    ['Supra', H, RINCIAN_MOTOR],
   ],
   'Pemasaran': [
     ['Iklan Online', H, ['Instagram Ads', 'Facebook Ads']],

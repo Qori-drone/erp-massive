@@ -28,8 +28,9 @@ export const dibayarDari = (b) => {
   return cash && !pusat ? 'toko' : pusat && !cash ? 'pusat' : ''
 }
 export const isiDibayar = (dari, jumlah) => ({ cash: dari === 'toko' ? jumlah : 0, tfPusat: dari === 'pusat' ? jumlah : 0 })
+export const SUB_STNK = 'STNK & Plat' // tagihan tahunan motor, dibayar pusat
 // Tebakan awal menurut kategorinya: tagihan rutin & rekening biasanya dari pusat.
-export const dibayarBawaan = (k) => (k?.frekuensi && k.frekuensi !== 'Harian / Dadakan') || k?.grup === 'Keuangan' || ['Stok Sparepart', 'Iklan Online'].includes(k?.nama || k?.kategori) ? 'pusat' : 'toko'
+export const dibayarBawaan = (k) => (k?.frekuensi && k.frekuensi !== 'Harian / Dadakan') || k?.grup === 'Keuangan' || ['Stok Sparepart', 'Iklan Online'].includes(k?.nama || k?.kategori) || k?.sub === SUB_STNK ? 'pusat' : 'toko'
 
 // Kategori yang boleh dicatat akun toko: bukan urusan rekening & tagihan tahunan owner.
 export const kategoriToko = (k) => k.grup !== 'Keuangan' && k.frekuensi !== 'Rutin Tahunan'

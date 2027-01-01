@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { collection, onSnapshot, query, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { bulanWIB } from '@/lib/tanggal'
-import { MULAI_OPERASIONAL, NAMA_KAS_OPS, dibayarDari, kategoriToko } from '@/lib/operasional'
+import { MULAI_OPERASIONAL, NAMA_KAS_OPS, SUB_STNK, dibayarDari, kategoriToko } from '@/lib/operasional'
 import OperasionalHp from './OperasionalHp'
 
 const TANPA_TOKO = []
@@ -21,7 +21,7 @@ export default function OperasionalToko({ toko }) {
 
   useEffect(() => {
     if (!mulai) return
-    return onSnapshot(collection(db, 'kategoriOperasional'), (s) => setKategori(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter(kategoriToko)), () => setGagal(true))
+    return onSnapshot(collection(db, 'kategoriOperasional'), (s) => setKategori(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter(kategoriToko).map((k) => ({ ...k, sub: (k.sub || []).filter((n) => n !== SUB_STNK) }))), () => setGagal(true))
   }, [mulai])
   // Hemat read: hanya bulan yang sedang dilihat.
   useEffect(() => {
