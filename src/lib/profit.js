@@ -16,7 +16,7 @@
 //   luar karyawan (Keluarga Qori) — sama seperti "Gaji Semua Tim" di sheet.
 //
 // Fungsi murni (tanpa Firestore) supaya bisa diuji.
-import { AKUN_STOK, labelAkun, ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_STOK, akunBiaya, bagianAkun, labelAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { marginPerTeknisi } from '@/lib/gaji'
 import { timDari } from '@/lib/tim'
 
@@ -24,6 +24,13 @@ const jumlah = (l) => l.reduce((s, [, n]) => s + n, 0)
 const angka = (x) => Number(x) || 0
 // Di biaya operasional akun ini isinya konsumsi & acara, bukan gaji.
 const namaAkun = (a) => (a === 'Gaji & kesejahteraan' ? 'Konsumsi & kesejahteraan' : labelAkun(a))
+
+// Langganan selain ruko disebut namanya (Wifi, Shopee VIP), supaya jelas itu langganan apa.
+const rinciLangganan = (biaya) => Object.entries(biaya.filter((b) => akunBiaya(b) === 'Langganan').reduce((m, b) => {
+  const nama = `Langganan ${b.sub || 'lain'}`
+  m[nama] = (m[nama] || 0) + jumlah(bagianAkun(b))
+  return m
+}, {}))
 
 export const hitungProfit = ({ rekapMargin, rekapModalStok = [], biaya, barisGaji, ambil }) => {
   const margin = rekapMargin.reduce((s, d) => s + angka(d?.total), 0)
@@ -40,7 +47,7 @@ export const hitungProfit = ({ rekapMargin, rekapModalStok = [], biaya, barisGaj
   const perToko = hitungPerToko(rekapMargin, barisGaji.filter((k) => timDari(k) === 'toko'))
   const ada = (l) => l.filter(([, n]) => n)
   return rapikan({
-    margin, operasional: beban.map(([a, n]) => [namaAkun(a), n]), lain, perToko,
+    margin, operasional: beban.flatMap(([a, n]) => (a === 'Langganan' ? rinciLangganan(biaya) : [[namaAkun(a), n]])), lain, perToko,
     gajiTeknisi: ada(gajiTim('toko')), gajiPusat: ada([...gajiTim('pusat'), ...Object.entries(luar)]),
   })
 }

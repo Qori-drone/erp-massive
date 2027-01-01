@@ -9,6 +9,7 @@
 // seharusnya, selisih }, belanja: { ...sama } }. `seharusnya` adalah posisi saat
 // disimpan, jadi catatan lama tidak ikut berubah. Boleh disimpan walau ada
 // selisih, supaya selisihnya tercatat. Menghapus catatan: khusus owner.
+import { namaToko } from '@/lib/tim'
 import { masihBuka } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -138,10 +139,10 @@ export default function KasOpnamePage() {
     if (!confirm(`Hapus catatan kas ${labelWaktu(lihat.dicatatPada)}?`)) return
     try { await deleteDoc(doc(db, 'kasOpname', lihat.id)); setLihat(null) } catch (e) { alert('Gagal menghapus: ' + e.message) }
   }
-  const pilihToko = (kelas) => TOKO_REKAP.filter(masihBuka).length === 1 ? <span className={kelas}>Toko {toko}</span> : (
+  const pilihToko = (kelas) => TOKO_REKAP.filter(masihBuka).length === 1 ? <span className={kelas}>{namaToko(toko)}</span> : (
     <span className="relative inline-flex items-center">
       <select value={toko} onChange={(e) => setPilihan(e.target.value)} aria-label="Pilih toko" className={`appearance-none [field-sizing:content] bg-transparent pr-4 outline-none ${kelas}`}>
-        {TOKO_REKAP.filter(masihBuka).map((t) => <option key={t} value={t} className="text-gray-800">Toko {t}</option>)}
+        {TOKO_REKAP.filter(masihBuka).map((t) => <option key={t} value={t} className="text-gray-800">{namaToko(t)}</option>)}
       </select>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className={`pointer-events-none absolute right-0 w-3 h-3 ${kelas}`}><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </span>

@@ -1,5 +1,6 @@
 'use client'
 
+import { namaToko } from '@/lib/tim'
 import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
@@ -2240,9 +2241,9 @@ export default function Transaksi() {
           bar atas — dikirim lewat portal ke slot di layout. */}
       {slotSubjudul && !isRoleToko && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          {tokoBuka.length === 1 ? <span className="subjudul-hp text-blue-100">{tokoBuka[0].nama || `Toko ${tokoBuka[0].kode}`}</span>
+          {tokoBuka.length === 1 ? <span className="subjudul-hp text-blue-100">{namaToko(tokoBuka[0].kode)}</span>
             : <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
-              opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...tokoBuka.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />}
+              opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...tokoBuka.map((t) => ({ value: t.kode, label: namaToko(t.kode) }))]} />}
         </div>,
         slotSubjudul,
       )}
@@ -2262,7 +2263,7 @@ export default function Transaksi() {
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)} aria-label="Filter toko"
               className="h-9 rounded-lg bg-transparent px-2 text-[13px] text-gray-600 outline-none hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-400">
               <option value="Semua">Semua Toko</option>
-              {tokoBuka.map((t) => <option key={t.id} value={t.kode}>Toko {t.kode}</option>)}
+              {tokoBuka.map((t) => <option key={t.id} value={t.kode}>{namaToko(t.kode)}</option>)}
             </select>
           )}
           <button type="button" onClick={() => setShowForm(true)}

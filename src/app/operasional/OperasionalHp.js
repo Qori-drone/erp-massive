@@ -10,6 +10,7 @@
 // Akun toko (prop `tokoSendiri`, lihat OperasionalToko.js) memakai tampilan yang
 // sama di HP & desktop, tapi hanya untuk biaya yang dibayar dari kas Operasional
 // dan Stok tokonya sendiri: pilihan toko, asal uang, dan akun tidak ditampilkan.
+import { namaToko } from '@/lib/tim'
 import { tokoBerlaku, tokoDiPeriode, tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -244,7 +245,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
           {tokoIsi.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kodeToko === k} onClick={() => ubah({ kodeToko: k })}
               className={`flex-1 h-10 rounded-xl text-sm ${f.kodeToko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>
-              Toko {k}
+              {namaToko(k)}
             </button>
           ))}
         </div>}
@@ -414,12 +415,12 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
           <button type="button" onClick={() => window.dispatchEvent(new Event('erp:operasional-baru'))} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Biaya Baru</button>
         </div>
       )}
-      {!tokoSendiri && slotSubjudul && createPortal(tokoAda.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">Toko {toko}</span> :
+      {!tokoSendiri && slotSubjudul && createPortal(tokoAda.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">{namaToko(toko)}</span> :
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={toko} onChange={(e) => { setToko(e.target.value); setGrup(SEMUA); tutupSemua() }} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
             <option value="Semua" className="text-gray-800">Semua Toko</option>
-            {tokoAda.map((k) => <option key={k} value={k} className="text-gray-800">Toko {k}</option>)}
+            {tokoAda.map((k) => <option key={k} value={k} className="text-gray-800">{namaToko(k)}</option>)}
           </select>
           <Ikon d="M5 8l5 5 5-5" className="pointer-events-none absolute right-0 w-3 h-3 text-blue-100" />
         </span>,

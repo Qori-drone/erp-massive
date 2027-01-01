@@ -4,6 +4,7 @@
 // bulan atau setahun. Dibaca dari rekapMargin (1 dokumen per toko per bulan)
 // yang sudah memuat teknisi1/marginTeknisi1 dst. — lihat lib/rincianMargin.js.
 // Bulan = bulan unit diambil; yang belum diambil tidak dihitung.
+import { NAMA_TOKO, namaToko } from '@/lib/tim'
 import { tokoBerlaku, tokoDiPeriode } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -121,8 +122,8 @@ export default function PrestasiPage() {
   const urutan = setahun(periode) ? semuaTahun : semuaBulan
   const posisi = urutan.indexOf(periode)
 
-  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...tokoAda.map((k) => ({ value: k, label: `Toko ${k}` }))]
-  const pilihToko = (kelas) => tokoAda.length === 1 ? <span className={kelas}>Toko {toko}</span> : (
+  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...tokoAda.map((k) => ({ value: k, label: namaToko(k) }))]
+  const pilihToko = (kelas) => tokoAda.length === 1 ? <span className={kelas}>{NAMA_TOKO[toko] || toko}</span> : (
     <span className="relative inline-flex items-center max-w-full">
       <select value={toko} onChange={(e) => { setToko(e.target.value); setTerbuka(null) }} aria-label="Filter toko"
         className={`appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 outline-none truncate ${kelas}`}>

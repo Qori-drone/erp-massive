@@ -98,6 +98,8 @@ body {
     font-size: 11px !important;
     line-height: 14px;
   }
+  /* Nama toko tunggal (bukan dropdown): posisinya sama di semua halaman. */
+  span.subjudul-hp { display: block; }
 }
 
 /* Titik tiga di layar pembuka HP (LayarPembuka di layout.js). */

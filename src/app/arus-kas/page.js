@@ -2,6 +2,7 @@
 
 // Arus Kas (owner): kas susuk & Operasional dan Stok yang SEHARUSNYA ada di laci toko,
 // per bulan. Rumus: lib/arusKas.js.
+import { namaToko } from '@/lib/tim'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
@@ -67,10 +68,10 @@ export default function ArusKasPage() {
   }) : null
   const waktu = bulan === bulanIni ? 'sekarang' : `akhir ${labelBulan(bulan)}`
   const alih = (k) => setBuka(buka === k ? '' : k)
-  const pilihToko = (kelas) => tokoAda.length === 1 ? <span className={kelas}>Toko {toko}</span> : (
+  const pilihToko = (kelas) => tokoAda.length === 1 ? <span className={kelas}>{namaToko(toko)}</span> : (
     <span className="relative inline-flex items-center">
       <select value={toko} onChange={(e) => { setToko(e.target.value); setBuka('') }} aria-label="Pilih toko" className={`appearance-none [field-sizing:content] bg-transparent pr-4 outline-none ${kelas}`}>
-        {tokoAda.map((t) => <option key={t} value={t} className="text-gray-800">Toko {t}</option>)}
+        {tokoAda.map((t) => <option key={t} value={t} className="text-gray-800">{namaToko(t)}</option>)}
       </select>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className={`pointer-events-none absolute right-0 w-3 h-3 ${kelas}`}><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </span>

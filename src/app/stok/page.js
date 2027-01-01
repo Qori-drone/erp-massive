@@ -5,6 +5,7 @@
 // transaksi. Owner bisa menambah belanja, mendata stok lama & mencocokkan sisa;
 // akun toko melihat, meretur, dan mencatat refund cash / tukar barang yang sama.
 // Hasil retur lainnya & hangus dicatat owner (lib/retur.js).
+import { namaToko } from '@/lib/tim'
 import { masihBuka, tokoBerlaku, tokoUntukIsi } from '@/lib/tokoAktif'
 import { Fragment, useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -109,7 +110,7 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
   return (
     <>
     <Lembar judul={b ? namaStok(b) : 'Belanja Stok'} onTutup={() => !sibuk && onTutup()}>
-      {b && <p className="-mt-2 mb-3 text-[13px] text-gray-500">{b.stokAwal ? 'Didata' : 'Dibeli'} {tgl(b.tanggal)} · {formatRp(b.jumlah)} · Toko {b.kodeToko}{!bisaUbah && b.beliDi && ` · ${b.beliDi}`}</p>}
+      {b && <p className="-mt-2 mb-3 text-[13px] text-gray-500">{b.stokAwal ? 'Didata' : 'Dibeli'} {tgl(b.tanggal)} · {formatRp(b.jumlah)} · {namaToko(b.kodeToko)}{!bisaUbah && b.beliDi && ` · ${b.beliDi}`}</p>}
       {bisaUbah && (
         <div className="flex flex-col gap-3">
           {b?.stokCek && <p className="px-3 py-2 rounded-lg bg-amber-50 text-[13px] text-amber-800">Cocokkan dengan barang aslinya, lalu simpan.</p>}
@@ -117,7 +118,7 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
             <div role="radiogroup" aria-label="Toko" className="flex gap-1.5">
               {daftarToko.map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={f.toko === k} onClick={() => ubah({ toko: k })}
-                  className={`flex-1 h-10 rounded-xl text-sm ${f.toko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>Toko {k}</button>
+                  className={`flex-1 h-10 rounded-xl text-sm ${f.toko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>{namaToko(k)}</button>
               ))}
             </div>
           )}
@@ -363,7 +364,7 @@ function LembarSaldo({ kode, nama, d, onTutup }) {
   const isi = Object.entries(d?.catatan || {}).filter(([, x]) => x.toko === nama).sort((x, y) => (y[1].tanggal || '').localeCompare(x[1].tanggal || '') || (y[1].dicatat || '').localeCompare(x[1].dicatat || ''))
   return (
     <Lembar judul={`Saldo ${nama}`} onTutup={onTutup}>
-      <p className="-mt-2 mb-2 text-[13px] text-gray-500">Toko {kode} · {formatRp(saldoPerToko(d)[nama])}</p>
+      <p className="-mt-2 mb-2 text-[13px] text-gray-500">{namaToko(kode)} · {formatRp(saldoPerToko(d)[nama])}</p>
       <ul className="divide-y divide-gray-100">
         {isi.map(([id, x]) => (
           <li key={id} className="py-2 flex items-center justify-between gap-3 text-sm">
@@ -461,12 +462,12 @@ export default function Stok() {
   )
   const opsiToko = (kelas) => <>
     <option value="" className={kelas}>Semua Toko</option>
-    {tokoBuka.map((k) => <option key={k} value={k} className={kelas}>Toko {k}</option>)}
+    {tokoBuka.map((k) => <option key={k} value={k} className={kelas}>{namaToko(k)}</option>)}
   </>
 
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-3xl md:mx-auto">
-      {owner && slotSubjudul && createPortal(tokoBuka.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">Toko {toko}</span> :
+      {owner && slotSubjudul && createPortal(tokoBuka.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">{namaToko(toko)}</span> :
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={pilihToko} onChange={(e) => setPilihToko(e.target.value)} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">{opsiToko('text-gray-800')}</select>

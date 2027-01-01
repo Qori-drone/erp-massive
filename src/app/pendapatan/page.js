@@ -5,6 +5,7 @@
 // rangkuman bulanan (lihat src/lib/rekapBulanan.js) — 1 dokumen per toko per
 // bulan, jadi satu bulan cukup membaca 5 dokumen per toko, BUKAN ribuan
 // transaksi. Bulan = bulan unit diambil; "Blm diambil" = belum diambil.
+import { namaToko } from '@/lib/tim'
 import { tokoBerlaku, tokoDiPeriode } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -160,8 +161,8 @@ export default function PendapatanPage() {
       <span className={`shrink-0 text-[13px] tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-600'}`}>{formatRp(x.nilai)}</span>
     </li>
   )
-  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...tokoAda.map((k) => ({ value: k, label: `Toko ${k}` }))]
-  const pilihToko = (kelas, tebal = 'font-medium') => tokoAda.length === 1 ? <span className={`${tebal} ${kelas}`}>Toko {toko}</span> : (
+  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...tokoAda.map((k) => ({ value: k, label: namaToko(k) }))]
+  const pilihToko = (kelas, tebal = 'font-medium') => tokoAda.length === 1 ? <span className={`${tebal} ${kelas}`}>{namaToko(toko)}</span> : (
     <span className="relative inline-flex items-center max-w-full">
       <select value={toko} onChange={(e) => { setToko(e.target.value); tutupSemua() }} aria-label="Filter toko"
         className={`appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 outline-none truncate ${tebal} ${kelas}`}>

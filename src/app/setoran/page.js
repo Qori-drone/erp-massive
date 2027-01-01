@@ -1,5 +1,6 @@
 'use client'
 
+import SubjudulToko from '@/components/SubjudulToko'
 import { masihBuka, tokoDiPeriode } from '@/lib/tokoAktif'
 import { TOKO_REKAP } from '@/app/_gaji/umum'
 import { angka } from '@/app/pribadi/_ui/umum'
@@ -522,6 +523,7 @@ export default function SetoranPusat() {
     // HP (< 768px): dua panel disusun ke bawah dan halaman bisa digulir
     // biasa; desktop tetap dua panel berdampingan setinggi layar.
     <div className="h-[calc(var(--layar)-52px)] flex flex-col overflow-hidden bg-gray-100 max-md:h-auto max-md:overflow-visible">
+      {!tokoLogin && <SubjudulToko kode={kodeToko} />}
       <div className="flex-1 overflow-hidden flex gap-3 p-2 max-md:flex-col max-md:overflow-visible">
 
         {/* Setoran ke Pusat (desktop; di HP input lewat popup dari tombol + di bar atas) */}
