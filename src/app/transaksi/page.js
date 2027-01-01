@@ -11,6 +11,7 @@ import PilihUnit from '@/components/PilihUnit'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot, hitungPembayaran, migrasiPembayaran } from '@/lib/aksiTransaksiHot'
 import { hitungGaransiHinggaTanggal, sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
+import { HASIL_KLAIM, daftarKlaim, klaimBerjalan, sudahRefund } from '@/lib/klaim'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
@@ -89,7 +90,8 @@ const kueriAwalan = (kolom, awal) => query(collection(dbWarm, 'transaksi'),
 // jadi urutannya diambil dari kode service (TOKO-YYYYMMDD-NNN-…: tanggal dibuat
 // + nomor urut hari itu); tanpa kode yang sesuai, pakai tanggal masuk.
 const kunciDibuat = (t) => {
-  const m = /-(\d{8})-(\d{3,})/.exec(t.kodeService || t.id || '')
+  // Klaim memakai kode transaksi lamanya, jadi urutannya ikut tanggal klaimnya.
+  const m = !t.klaimDari && /-(\d{8})-(\d{3,})/.exec(t.kodeService || t.id || '')
   return m ? `${m[1]}-${m[2].padStart(4, '0')}` : `${(t.tanggalMasuk || '').replace(/-/g, '')}-0000`
 }
 const urutTerbaruDibuat = (list) => [...list].sort((a, b) => kunciDibuat(b).localeCompare(kunciDibuat(a)))
@@ -168,7 +170,7 @@ const tambahHari = (s, n) => tambahHariTanggal(s, n)
 // Daftar pembayaran sebuah transaksi (skema baru pembayaranSlot, atau data lama).
 const daftarPembayaran = (trx) => {
   if (Array.isArray(trx.pembayaranSlot) && trx.pembayaranSlot.length > 0) {
-    return trx.pembayaranSlot.filter((s) => Number(s.nominal) > 0)
+    return trx.pembayaranSlot.filter((s) => Number(s.nominal))
       .map((s) => ({ nominal: Number(s.nominal), via: s.via || '-', tanggal: s.tanggal || '' }))
   }
   const hasil = []
@@ -235,10 +237,14 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
   const sisaGaransi = ['Selesai', 'Batal'].includes(trx.status) && trx.garansiHinggaTanggal
     ? sisaHariGaransi(trx.garansiHinggaTanggal) : null
   const pillStatus = (
-    <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
-      {trx.status}
+    <span className="shrink-0 flex gap-1">
+      {trx.klaimDari && <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor['Klaim Garansi']}`}>Klaim</span>}
+      <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[trx.status] || 'bg-gray-100 text-gray-600'}`}>
+        {trx.status}
+      </span>
     </span>
   )
+  const riwayatKlaim = daftarKlaim(trx)
   const badgeHari = hari !== null && (
     <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${warnaLamaHari(hari)}`}>⏳ {formatLamaHari(hari)}</span>
   )
@@ -332,7 +338,11 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
         <BarisHp label="Tgl masuk">{tglIndo(trx.tanggalMasuk)}</BarisHp>
         <BarisHp label="Kode service">{trx.kodeService || '-'}</BarisHp>
         <BarisHp label="PIC">{trx.karyawan || '-'}</BarisHp>
+        {trx.klaimDari && <BarisHp label="Klaim dari">{trx.klaimDari} · dulu dibayar {formatRp(trx.klaimDibayar)}</BarisHp>}
       </BagianHp>
+      {riwayatKlaim.length > 0 && <BagianHp judul="Riwayat klaim">
+        {riwayatKlaim.map((k) => <BarisHp key={k.ke} label={tglIndo(k.tanggal)}>{k.keluhan} · <b>{HASIL_KLAIM[k.hasil]}</b></BarisHp>)}
+      </BagianHp>}
       <BagianHp judul="Pemilik" aksi={pensil('pemilik', 'Ubah pemilik')}>
         <BarisHp label="Nama"><b className="text-gray-900">{nama}</b></BarisHp>
         <BarisHp label="Alamat">{alamat || '-'}</BarisHp>
@@ -382,8 +392,9 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
                 <BarisHp label="Teknisi">{p.teknisi || '-'}</BarisHp>
                 {p.modalCash > 0 && <BarisHp label={trx.tanggalMasuk >= '2027-01-01' ? 'Mitra cash' : 'Modal cash'}>{formatRp(p.modalCash)}</BarisHp>}
                 {p.modalTF > 0 && <BarisHp label={trx.tanggalMasuk >= '2027-01-01' ? 'Mitra TF' : 'Modal TF'}>{formatRp(p.modalTF)}</BarisHp>}
-                {!(p.modalCash > 0 || p.modalTF > 0 || p.modalStok > 0) && <BarisHp label="Sparepart">-</BarisHp>}
+                {!(p.modalCash > 0 || p.modalTF > 0 || p.stokDipakai?.length || p.bekas?.length) && <BarisHp label="Sparepart">-</BarisHp>}
                 {(p.stokDipakai || []).length > 0 && <BarisHp label="Sparepart">{formatRp(p.stokDipakai.reduce((n, x) => n + x.nilai, 0))} · {p.stokDipakai.map((x) => `${x.nama} ×${x.qty}`).join(', ')}</BarisHp>}
+                {(p.bekas || []).length > 0 && <BarisHp label="Diretur ke O&S">{formatRp(p.bekas.reduce((n, x) => n + x.nilai, 0))} · {p.bekas.map((x) => `${x.nama} ×${x.qty}`).join(', ')}</BarisHp>}
               </div>
             ))}
             <div className="flex justify-between text-xs font-semibold text-gray-900 pt-0.5">
@@ -399,7 +410,7 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
         {pembayaran.length === 0 ? (
           <span className="text-xs text-gray-400">Belum ada pembayaran</span>
         ) : pembayaran.map((p, i) => (
-          <BarisHp key={i} label={`Payment ${i + 1}`}>
+          <BarisHp key={i} label={p.nominal < 0 ? 'Refund' : `Payment ${i + 1}`}>
             {formatRp(p.nominal)} · {p.via}{p.tanggal ? ` · ${tglIndo(p.tanggal)}` : ''}
           </BarisHp>
         ))}
@@ -411,7 +422,10 @@ function IsiKartuHp({ trx, ringkasan, isExpand, onEditBagian, ringkas = false })
             : '📦 Belum diambil'}
         </BarisHp>
         <BarisHp label="Garansi habis">
-          {!garansi ? 'Tidak ada garansi'
+          {sudahRefund(trx) ? 'Berakhir, sudah full refund'
+            : trx.refund ? 'Berakhir, uang sudah dikembalikan'
+            : trx.klaimDari && !garansi ? (trx.klaimGaransi ? `${tglIndo(trx.klaimGaransi)} (ikut transaksi awal)` : 'Tidak ada garansi')
+            : !garansi ? 'Tidak ada garansi'
             : sudahDiambil ? `${tglIndo(tambahHari(trx.tanggalDiambil, garansi.hari))} (garansi ${garansi.label})`
             : `Belum berjalan — garansi terlama ${garansi.label}, dihitung sejak diambil`}
         </BarisHp>
@@ -1078,7 +1092,7 @@ function PilihTampilanDesktop({ ringkas, onRingkas }) {
 
 // Pop up rincian satu kartu (HP & desktop). Desktop: ada judul di atas, dua
 // kolom, dan bisa ditutup dengan Esc (kecuali popup edit sedang terbuka).
-function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi, onHapus, sedangEdit }) {
+function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaim, onRefund, onBukaLagi, onHapus, sedangEdit }) {
   const refTutup = useRef(onTutup)
   useEffect(() => { refTutup.current = onTutup })
   useEffect(() => {
@@ -1088,10 +1102,11 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi,
     return () => window.removeEventListener('keydown', tombol)
   }, [sedangEdit])
   const [klaimProses, setKlaimProses] = useState(false)
-  const klaim = async () => {
+  const bukaLagi = async () => {
     setKlaimProses(true)
-    try { await onKlaimGaransi() } finally { setKlaimProses(false) }
+    try { await onBukaLagi() } finally { setKlaimProses(false) }
   }
+  const berjalan = klaimBerjalan(trx)
   return (
     <div className="fixed inset-0 z-50 bg-black/60 md:bg-black/40 flex items-center justify-center px-3 py-6"
       onClick={onTutup}>
@@ -1112,11 +1127,19 @@ function PopupRincianHp({ trx, ringkasan, onTutup, onEditBagian, onKlaimGaransi,
         </div>
         <IsiKartuHp trx={trx} ringkasan={ringkasan} isExpand onEditBagian={onEditBagian} />
         <div className="md:flex md:items-center md:gap-2 md:px-6 md:py-3 md:border-t md:border-gray-200">
-        {onKlaimGaransi && (
+        {(onKlaim || onRefund) && (
           <div className="px-4 pb-4 md:p-0">
-            <button onClick={klaim} disabled={klaimProses}
-              className="w-full md:px-4 md:hover:bg-gray-50 flex h-10 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-gray-700 active:bg-gray-50 disabled:text-gray-400">
-              {klaimProses ? 'Memproses…' : '🛠️ Klaim Garansi / Ulangi Proses'}
+            {onRefund ? <button onClick={onRefund}
+              className="w-full md:px-4 flex h-10 items-center justify-center rounded-lg border border-red-200 text-sm font-medium text-red-600 active:bg-red-50">Full refund</button>
+              : berjalan ? <p className="text-center text-[13px] text-gray-500">Klaimnya sedang diproses di Transaksi Aktif.</p>
+              : <button onClick={onKlaim} disabled={klaimProses || !ringkasan}
+                className="w-full md:px-4 md:hover:bg-gray-50 flex h-10 items-center justify-center rounded-lg border border-gray-300 text-sm font-medium text-gray-700 active:bg-gray-50 disabled:text-gray-400">🛠️ Klaim Garansi</button>}
+          </div>
+        )}
+        {onBukaLagi && (
+          <div className="px-4 pb-3 -mt-1 md:p-0 md:mt-0">
+            <button onClick={bukaLagi} disabled={klaimProses} className="w-full h-10 rounded-lg text-[13px] text-gray-600 active:bg-gray-50 disabled:text-gray-300">
+              {klaimProses ? 'Memproses…' : 'Salah tandai diambil? Buka lagi'}
             </button>
           </div>
         )}
@@ -1972,13 +1995,13 @@ export default function Transaksi() {
     }
   }
   const trxEditBagianHp = editBagianHp && trxRincianHp?.id === editBagianHp.trxId ? trxRincianHp : null
-  // HP: Klaim Garansi / Ulangi Proses dari arsip (Garansi berjalan / habis):
-  // transaksi kembali ke Hot berstatus "Masih Proses", rincian tetap terbuka
+  // HP: salah menandai diambil (Garansi berjalan / habis). Bukan untuk klaim —
+  // klaim jadi transaksi sendiri (lib/klaim.js). Di sini transaksi kembali ke Hot berstatus "Masih Proses", rincian tetap terbuka
   // dan langsung bisa diedit (pensil per bagian muncul).
-  const klaimGaransiHp = async () => {
+  const bukaLagiHp = async () => {
     const t = trxRincianHp
     if (!t) return
-    if (!confirm('Klaim garansi / ulangi proses?\n\nTransaksi kembali ke Transaksi Aktif dengan status "Masih Proses" dan rinciannya bisa diedit lagi.')) return
+    if (!confirm('Buka lagi transaksi ini?\n\nHanya untuk yang salah ditandai diambil. Statusnya kembali "Masih Proses" dan omsetnya keluar dulu dari bulan ini atau bulan saat diambil.\n\nKalau pelanggan datang lagi karena garansi, pakai Klaim Garansi.')) return
     refKlaimHp.current = t.id
     try {
       let dataHot
@@ -1997,10 +2020,18 @@ export default function Transaksi() {
       setHasilCariArsip((prev) => (prev ? prev.filter((x) => x.id !== t.id) : prev))
       muatUlangPekerjaanHp(t.id)
     } catch (e) {
-      alert('Gagal klaim garansi / ulangi proses: ' + e.message + '\n\nSilakan coba lagi.')
+      alert('Gagal membuka lagi: ' + e.message + '\n\nSilakan coba lagi.')
     } finally {
       refKlaimHp.current = null
     }
+  }
+
+  // Klaim baru: langsung buka rincian klaimnya di Masih Proses.
+  const klaimDibuka = (id) => {
+    setEditBagianHp(null)
+    setRincianLangsung(null)
+    setKelompokHp(0)
+    setRincianHp({ id, filter: filterStatus, statusAwal: 'Masih Proses', sumber: 'hot' })
   }
 
   // HP: setelah transaksi dihapus dari rincian — tutup popup & beri tahu.
@@ -2284,7 +2315,7 @@ export default function Transaksi() {
                       className="w-full text-left px-4 py-2.5 md:hover:bg-gray-50 active:bg-gray-50">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-sm text-gray-900 truncate">{namaDenganSapaan(t.sapaan, t.namaPelanggan)}</span>
-                        <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[t.status] || 'bg-gray-100 text-gray-600'}`}>{t.status}</span>
+                        <span className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusColor[t.status] || 'bg-gray-100 text-gray-600'}`}>{t.klaimDari ? (t.refund ? 'Klaim · refund' : `Klaim · ${t.status}`) : t.status}</span>
                       </div>
                       <div className="text-xs text-gray-600 truncate">
                         <span className="font-medium text-gray-700">{t.merk || '-'}</span>{t.kerusakan ? ` • ${t.kerusakan}` : ''}
@@ -2292,7 +2323,7 @@ export default function Transaksi() {
                       <div className="text-[11px] leading-snug text-gray-400">
                         {t.kodeService}
                         {t.tanggalDiambil ? ` · Diambil ${tglIndo(t.tanggalDiambil)}` : ''}
-                        {t.garansiHinggaTanggal ? ` · Garansi habis ${tglIndo(t.garansiHinggaTanggal)}` : ' · Tanpa garansi'}
+                        {t.garansiHinggaTanggal ? ` · Garansi habis ${tglIndo(t.garansiHinggaTanggal)}` : sudahRefund(t) ? ' · Sudah full refund' : t.klaimDari ? '' : ' · Tanpa garansi'}
                       </div>
                     </button>
                   ))}
@@ -2354,7 +2385,10 @@ export default function Transaksi() {
           // Arsip (sudah diambil) hanya dibaca; untuk mengubah, tekan
           // "Klaim Garansi / Ulangi Proses" (kembali ke Hot, lalu bisa diedit).
           onEditBagian={rincianArsip ? undefined : (jenis, pekerjaan) => setEditBagianHp({ jenis, trxId: trxRincianHp.id, pekerjaanId: pekerjaan?.id })}
-          onKlaimGaransi={rincianArsip ? klaimGaransiHp : undefined}
+          onKlaim={rincianArsip && trxRincianHp.status === 'Selesai' && !trxRincianHp.refund && !sudahRefund(trxRincianHp) && (!trxRincianHp.klaimDari || trxRincianHp.garansiHinggaTanggal)
+            ? () => setEditBagianHp({ jenis: 'klaim', trxId: trxRincianHp.id }) : undefined}
+          onRefund={!rincianArsip && trxRincianHp.klaimDari ? () => setEditBagianHp({ jenis: 'refund', trxId: trxRincianHp.id }) : undefined}
+          onBukaLagi={rincianArsip && !trxRincianHp.refund && !daftarKlaim(trxRincianHp).length ? bukaLagiHp : undefined}
           onHapus={() => setEditBagianHp({ jenis: 'hapus', trxId: trxRincianHp.id })} />
       )}
       {toastHp && (
@@ -2369,7 +2403,7 @@ export default function Transaksi() {
       )}
       {trxEditBagianHp && (
         <EditBagianHp key={`${editBagianHp.jenis}-${editBagianHp.trxId}-${editBagianHp.pekerjaanId || ''}`}
-          edit={editBagianHp} trx={trxEditBagianHp} ringkasan={ringkasanPekerjaan[trxEditBagianHp.id]}
+          edit={editBagianHp} trx={trxEditBagianHp} ringkasan={(rincianArsip ? ringkasanWarm : ringkasanPekerjaan)[trxEditBagianHp.id]} onKlaimDibuka={klaimDibuka}
           daftarKaryawan={daftarKaryawan}
           sumber={rincianWarm ? 'warm' : 'hot'} onTerhapus={selesaiHapusHp}
           onTutup={() => setEditBagianHp(null)}

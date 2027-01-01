@@ -15,6 +15,7 @@ import { tanggalWIB } from '@/lib/tanggal'
 import { tandaiDiambil } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
 import { kembalikanStok, pindahkanStok } from '@/lib/stok'
+import { batalSemuaBekas, nilaiBekas, tandaiKlaim } from '@/lib/klaim'
 import { nomorWA } from '@/lib/nomorWA'
 import {
   catatSelisihBucket, bucketDariSlotPembayaran, catatDeltaKeuangan, catatDeltaMargin,
@@ -94,7 +95,7 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
     subKategori: form.subKategori, rincian: form.rincian,
     garansi: form.garansi, tanggalSelesai: form.tanggalSelesai || '',
     modalTF, tanggalTF: modalTF > 0 ? (form.tanggalTF || '') : '',
-    modalCash, biayaDeal, margin: biayaDeal - modalTF - modalCash,
+    modalCash, biayaDeal, margin: biayaDeal - modalTF - modalCash + nilaiBekas(pekerjaanLama),
   }
   const tglModalCash = trx.tanggalMasuk
   const bucketSesudah = {}
@@ -121,8 +122,9 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
     // barang terakhir yang sama.
     const ref = pekerjaanLama ? doc(db, 'transaksi', id, 'pekerjaan', pekerjaanLama.id) : doc(collection(db, 'transaksi', id, 'pekerjaan'))
     await runTransaction(db, async (tx) => {
-      const stok = await pindahkanStok(tx, { idPekerjaan: ref.id, trx, lama: stokLama, pilihan: pilihanStok, cacat, tanggal: tanggalWIB() })
-      const isi = { ...data, ...stok, margin: data.margin - stok.modalStok }
+      const stok = await pindahkanStok(tx, { idPekerjaan: ref.id, trx, lama: stokLama, pilihan: pilihanStok, cacat, kerja: { teknisi: data.teknisi, kategori: data.kategori }, tanggal: tanggalWIB() })
+      // Sparepart lama yang diretur dari klaim ikut mengurangi modalnya.
+      const isi = { ...data, ...stok, modalStok: stok.modalStok - nilaiBekas(pekerjaanLama), margin: data.margin - stok.modalStok }
       if (pekerjaanLama) tx.update(ref, isi)
       else tx.set(ref, isi)
     })
@@ -141,6 +143,7 @@ export async function simpanPekerjaanHot({ trx, pekerjaanLama, form }) {
 
 export async function hapusPekerjaanHot({ trx, pekerjaan }) {
   const lama = pekerjaan
+  await batalSemuaBekas([lama])
   await deleteDoc(doc(db, 'transaksi', trx.id, 'pekerjaan', lama.id))
   if (trx.kodeToko) {
     const tglModalCash = trx.tanggalMasuk
@@ -257,6 +260,7 @@ export async function ubahStatusHot({ trx, statusBaru }) {
 
   if (statusBaru === 'Selesai' || statusBaru === 'Batal') {
     try {
+      if (trx.klaimDari) await tandaiKlaim(trx, trx.refund ? 'refund' : statusBaru === 'Batal' ? 'batal' : 'selesai')
       const lokasi = await tandaiDiambil(trx, updateData)
       return { ok: true, lokasi }
     } catch (e) {
@@ -272,6 +276,7 @@ export const STATUS_BISA_ULANG = ['Selesai', 'Batal', 'Selesai (Blm Diambil)', '
 
 export async function ulangStatusHot({ trx }) {
   if (!STATUS_BISA_ULANG.includes(trx.status)) return
+  if (trx.klaimDari && trx.tanggalDiambil) await tandaiKlaim(trx, 'proses')
   if ((trx.status === 'Selesai' || trx.status === 'Batal') && trx.tanggalDiambil) {
     const snapPekerjaan = await getDocs(collection(db, 'transaksi', trx.id, 'pekerjaan'))
     let modalTF = 0, modalCash = 0, modalStok = 0
@@ -309,6 +314,7 @@ export async function bukaLagiDariWarmHot({ id }) {
   const snapTrx = await getDoc(doc(dbWarm, 'transaksi', id))
   if (!snapTrx.exists()) throw new Error('Transaksi tidak ditemukan di arsip.')
   const lama = snapTrx.data()
+  if (lama.klaimDari) await tandaiKlaim({ ...lama, id }, 'proses')
   const snapPekerjaan = await getDocs(collection(dbWarm, 'transaksi', id, 'pekerjaan'))
   const dataHot = { ...lama, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '', garansiHinggaTanggal: '' }
 

@@ -14,7 +14,8 @@
 //   stokCek   — true: sisanya belum pernah dicocokkan dengan barang aslinya
 //   stokRetur — { [id]: { qty, nilai, tanggal, alasan, trx?, nama?, merk?, status,
 //               kembali?, via?, biaya?, barangBaru? } } barang diretur. alasan: cacat |
-//               batal. status: menunggu | uang (refund) | tukar (jadi barang lain) |
+//               batal. status: diajukan (dari pekerjaan, O&S belum memutuskan) |
+//               ditolak (jadi biaya pekerjaan) | menunggu (diterima O&S) | uang (refund) | tukar (jadi barang lain) |
 //               ganti (ditukar barang sama, tetap stok) | rugi (hangus). Lihat lib/retur.js
 //   stokAda   — lihat hitungStokAda di bawah
 //   stokAwal  — true: stok lama yang didata ulang, tidak ada uang keluar (nonTunai)
@@ -47,7 +48,9 @@ export const totalPakai = (b, kecuali) => Object.entries(b.stokPakai || {}).redu
 // Barang cacat yang tidak ada di rak; yang sudah diganti kembali jadi stok.
 export const totalRetur = (b) => Object.values(b.stokRetur || {}).reduce((s, r) => (
   r.status === 'ganti' ? s : { qty: s.qty + angka(r.qty), nilai: s.nilai + angka(r.nilai) }), { qty: 0, nilai: 0 })
-export const returMenunggu = (b) => Object.entries(b.stokRetur || {}).filter(([, r]) => r.status === 'menunggu').map(([rid, r]) => ({ rid, ...r }))
+// Retur yang belum ada hasilnya: menunggu keputusan O&S, atau menunggu toko sparepart.
+export const BELUM_BERES = ['diajukan', 'menunggu']
+export const returMenunggu = (b) => Object.entries(b.stokRetur || {}).filter(([, r]) => BELUM_BERES.includes(r.status)).map(([rid, r]) => ({ rid, ...r }))
 export const sisaStok = (b, kecuali) => Math.max(0, angka(b.stokQty) - angka(b.stokKeluar) - totalPakai(b, kecuali).qty - totalRetur(b).qty)
 export const nilaiKeluar = (b) => (angka(b.stokQty) ? Math.round(angka(b.jumlah) * angka(b.stokKeluar) / angka(b.stokQty)) : 0)
 export const nilaiSisa = (b, kecuali) => {
@@ -91,7 +94,7 @@ export const ajukanRetur = (id, qty, alasan) => runTransaction(db, async (tx) =>
 // Dipanggil di dalam runTransaction (Hot) saat pekerjaan disimpan: mengurangi /
 // mengembalikan stok sekaligus, lalu mengembalikan field untuk pekerjaannya.
 // SEMUA pembacaan dilakukan sebelum penulisan pertama (syarat Firestore).
-export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat = [], tanggal }) {
+export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat = [], kerja = {}, tanggal }) {
   const mau = Object.fromEntries((pilihan || []).filter((x) => x.qty > 0).map((x) => [x.id, x.qty]))
   const rusak = Object.fromEntries(cacat.filter((x) => x.qty > 0).map((x) => [x.id, x.qty]))
   const idLama = (lama || []).map((x) => x.id)
@@ -116,7 +119,7 @@ export async function pindahkanStok(tx, { idPekerjaan, trx, lama, pilihan, cacat
     if (n) {
       if (n + qty > sisaStok(b, idPekerjaan)) throw new Error(`Stok ${namaStok(b)} tinggal ${sisaStok(b, idPekerjaan)}.`)
       const rid = idRetur()
-      isi[`stokRetur.${rid}`] = { ...siapa, qty: n, nilai: nilaiAmbil(b, n, idPekerjaan), tanggal, alasan: 'cacat', status: 'menunggu' }
+      isi[`stokRetur.${rid}`] = { ...siapa, qty: n, nilai: nilaiAmbil(b, n, idPekerjaan), tanggal, alasan: 'cacat', status: 'diajukan', kerja: { id: trx.id, jenisUnit: trx.jenisUnit || '', ...kerja } }
       baru = { ...b, stokRetur: { ...b.stokRetur, [rid]: isi[`stokRetur.${rid}`] } }
     }
     const pakai = { ...b.stokPakai }

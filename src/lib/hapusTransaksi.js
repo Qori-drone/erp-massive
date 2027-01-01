@@ -13,6 +13,7 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { bucketDariSlotPembayaran, catatSelisihBucket, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { sinkronRekapBulanan, bucketRekap, nilaiRekap, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
 import { kembalikanStok } from '@/lib/stok'
+import { batalSemuaBekas, daftarKlaim, hapusTandaKlaim } from '@/lib/klaim'
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch } from 'firebase/firestore'
 
 // Bucket "tanggal -> kolom" keuangan harian milik satu transaksi.
@@ -49,6 +50,10 @@ export async function hapusTransaksi({ id, sumber, oleh }) {
   const snapPekerjaan = await getDocs(collection(dbAsal, 'transaksi', id, 'pekerjaan'))
   const pekerjaan = snapPekerjaan.docs.map((p) => ({ id: p.id, ...p.data() }))
 
+  if (daftarKlaim(trx).length) throw new Error('Transaksi ini punya klaim garansi. Hapus klaimnya dulu.')
+  // Yang returnya sudah ada hasilnya menggagalkan penghapusan sebelum ada yang berubah.
+  await batalSemuaBekas(pekerjaan)
+
   const waktu = new Date().toISOString()
   await setDoc(doc(db, 'transaksiDihapus', `${id}_${waktu.replace(/\D/g, '')}`), {
     transaksi: trx, pekerjaan, idTransaksi: id, sumber: sumber === 'warm' ? 'warm' : 'hot',
@@ -70,6 +75,7 @@ export async function hapusTransaksi({ id, sumber, oleh }) {
     // Nilai 0 = field transaksinya dihapus dari semua dokumen rekap.
     sinkronRekapBulanan({ id, trx: { ...trx, bayarCash: 0, nominalTF: 0 }, pekerjaan: [] }),
     ...pekerjaan.map(kembalikanStok),
+    trx.klaimDari ? hapusTandaKlaim(trx) : null,
   ])
   return { angkaBeres: hasil.every((h) => h.status === 'fulfilled') }
 }

@@ -13,7 +13,7 @@
 // yang sama dengan catatannya. Jadi hitungan kas cukup membaca 1 dokumen sebulan.
 // Salinan lengkapnya per bulan: lib/operasionalBulanan.js.
 import { db } from '@/lib/firebase'
-import { AKUN_STOK, hitungStokAda } from '@/lib/stok'
+import { AKUN_STOK, BELUM_BERES, hitungStokAda } from '@/lib/stok'
 import { tulisBulanan } from '@/lib/operasionalBulanan'
 import { collection, doc, runTransaction } from 'firebase/firestore'
 
@@ -64,7 +64,9 @@ export async function simpanBanyakBiaya(daftar, ikut) {
     for (const x of isian) {
       const stok = x.baru?.akun === AKUN_STOK || x.lama?.akun === AKUN_STOK
       const terkini = stok && x.lama ? (await tx.get(x.ref)).data() : null
-      if (!x.data && terkini && (Object.keys(terkini.stokPakai || {}).length || Object.keys(terkini.stokRetur || {}).length)) throw new Error('Barangnya sudah dipakai atau diretur, jadi tidak bisa dibatalkan.')
+      // Sparepart lama dari klaim yang masih menunggu retur boleh dibatalkan (lib/klaim.js).
+      const batalKlaim = Object.values(terkini?.stokRetur || {}).every((r) => r.klaim && BELUM_BERES.includes(r.status))
+      if (!x.data && terkini && (Object.keys(terkini.stokPakai || {}).length || !batalKlaim)) throw new Error('Barangnya sudah dipakai atau diretur, jadi tidak bisa dibatalkan.')
       x.tulis = stok && x.data ? { ...x.data, stokAda: x.baru.akun === AKUN_STOK && hitungStokAda({ ...terkini, ...x.data }) } : x.data
       for (const id of [idRekap(x.lama), idRekap(x.baru)]) {
         if (!id || rekap[id]) continue

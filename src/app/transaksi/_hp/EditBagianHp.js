@@ -14,7 +14,10 @@ import {
   migrasiPembayaran, hitungPembayaran, simpanPembayaranHot, pembayaranTanpaVia,
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
+import { catatRekap } from '@/lib/rekapBulanan'
 import { hapusTransaksi } from '@/lib/hapusTransaksi'
+import { batalBekas, bukaKlaim, catatFullRefund, returBekas, siapkanRefund } from '@/lib/klaim'
+import { tanggalWIB } from '@/lib/tanggal'
 import { saranStok } from '@/lib/saranStok'
 import PilihUnit from '@/components/PilihUnit'
 import { hargaStok, kueriStokAda, namaStok, nilaiAmbil, sisaStok } from '@/lib/stok'
@@ -391,6 +394,10 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
   const transaksiLama = (trx.tanggalMasuk || '') < '2027-01-01' && !!pekerjaanLama && (pekerjaanLama.modalTF > 0 || pekerjaanLama.modalCash > 0)
   const [adaMitra, setAdaMitra] = useState((pekerjaanLama?.modalTF || 0) + (pekerjaanLama?.modalCash || 0) > 0)
   const [daftarStok, setDaftarStok] = useState(null)
+  // Klaim garansi: sparepart lama yang dilepas & diretur ke O&S (lib/klaim.js).
+  const partLama = pekerjaanLama?.partLama || []
+  const bekasLama = pekerjaanLama?.bekas || []
+  const [dilepas, setDilepas] = useState(() => bekasLama.map((x) => x.kunci))
   const [menyimpan, jalankan] = useSimpan()
 
   // Stok toko ini yang masih ada, ditambah barang yang sudah dipakai pekerjaan ini
@@ -454,13 +461,18 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
       stok: x.stok.flatMap((s) => (s.id !== id ? [s] : s.qty > 1 ? [{ ...s, qty: s.qty - 1 }] : [])),
     }
   })
-  const margin = biayaDeal - modalTF - modalCash - modalStok
+  const margin = biayaDeal - modalTF - modalCash - modalStok + partLama.filter((x) => dilepas.includes(x.kunci)).reduce((s, x) => s + x.nilai, 0)
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   const setAngka = (k) => (e) => setF((x) => ({ ...x, [k]: parseAngka(e.target.value) }))
 
   const simpan = () => jalankan(async () => {
     const ok = await simpanPekerjaanHot({ trx, pekerjaanLama, form: f })
     if (!ok) { alert('Teknisi dan kategori wajib diisi.'); return }
+    for (const x of bekasLama.filter((y) => !dilepas.includes(y.kunci))) await batalBekas({ idTrx: trx.id, pekerjaan: pekerjaanLama, bekas: x })
+    for (const x of partLama.filter((y) => dilepas.includes(y.kunci) && !bekasLama.some((z) => z.kunci === y.kunci))) {
+      await returBekas({ trx, pekerjaan: { ...pekerjaanLama, teknisi: f.teknisi, kategori: f.kategori }, part: x })
+    }
+    if (trx.klaimDari) catatRekap({ id: trx.id, trx })
     onBerubah()
     onTutup()
   })
@@ -536,7 +548,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
           ))}
           {f.cacat.map((c) => (
             <p key={c.id} data-cacat={c.id} className="mb-1.5 pl-3 pr-1.5 rounded-lg bg-red-50 flex items-center gap-2 text-[13px] text-red-700">
-              <span className="flex-1 min-w-0 py-1.5 break-words">{daftarStok?.find((b) => b.id === c.id) ? namaStok(daftarStok.find((b) => b.id === c.id)) : 'Barang'} ×{c.qty} cacat, menunggu retur</span>
+              <span className="flex-1 min-w-0 py-1.5 break-words">{daftarStok?.find((b) => b.id === c.id) ? namaStok(daftarStok.find((b) => b.id === c.id)) : 'Barang'} ×{c.qty} cacat, diretur ke O&S</span>
               <button type="button" onClick={() => setF((x) => ({ ...x, cacat: x.cacat.filter((y) => y.id !== c.id) }))} className="shrink-0 h-8 px-1.5 text-gray-600">Urungkan</button>
             </p>
           ))}
@@ -560,6 +572,11 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
             </select>
           ) : <p className="py-2 text-[13px] text-gray-400">{f.stok.length ? 'Tidak ada stok lain.' : `${cari ? `${cari} belum ada di stok` : 'Stok kosong'}. Catat dulu belanjanya di Operasional, kategori Stok Sparepart.`}</p>}
         </Isian>
+        {partLama.length > 0 && <Isian label="Sparepart lama" div atas>
+          {partLama.map((x) => <PilihRetur key={x.kunci} part={x} dipilih={dilepas.includes(x.kunci)}
+            onUbah={() => setDilepas((d) => (d.includes(x.kunci) ? d.filter((k) => k !== x.kunci) : [...d, x.kunci]))} />)}
+          <p className="text-[12px] text-gray-500">Centang kalau dilepas dan diretur ke O&S. Kalau O&S menolak, harganya jadi biaya pekerjaan ini.</p>
+        </Isian>}
         {adaMitra ? (<>
         <Isian label={transaksiLama ? 'Modal TF' : 'Mitra TF'}>
           <input value={formatAngka(f.modalTF)} onChange={setAngka('modalTF')} aria-label={transaksiLama ? 'Modal TF' : 'Biaya mitra TF'} inputMode="numeric" placeholder="0" className={kelasInput} />
@@ -580,7 +597,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
           </Isian>
         </div>
       )}
-      {biayaDeal > 0 && (
+      {(biayaDeal > 0 || !!trx.klaimDari) && (
         <div className={`rounded-lg px-3 py-2 text-sm flex justify-between items-center ${margin >= 0 ? 'bg-green-50' : 'bg-red-50'}`}>
           <span className="text-gray-500">Margin</span>
           <span className={`font-bold ${margin >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatRp(margin)}</span>
@@ -719,6 +736,7 @@ function PopupPengambilan({ trx, pekerjaan, onTutup, onNotaSelesai }) {
   const bisaDiambil = ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)'].includes(trx.status)
   const totalBiaya = pekerjaan.reduce((s, x) => s + (x.biayaDeal || 0), 0)
   const { totalBayar, biayaAkhir, sisaBayar } = hitungPembayaran(migrasiPembayaran(trx), totalBiaya)
+  const klaimGratis = !!trx.klaimDari && totalBiaya === 0 // tidak ada yang dinotakan
 
   const simpan = () => jalankan(async () => {
     const statusBaru = trx.status === 'Batal (Blm Diambil)' ? 'Batal' : 'Selesai'
@@ -726,7 +744,7 @@ function PopupPengambilan({ trx, pekerjaan, onTutup, onNotaSelesai }) {
     if (!hasil.ok) { alert(hasil.pesan); return }
     onTutup()
     // Selesai & diambil: nota langsung dibuat & siap dikirim ke pelanggan.
-    if (statusBaru === 'Selesai') onNotaSelesai?.(trx.id, hasil.lokasi)
+    if (statusBaru === 'Selesai' && !klaimGratis) onNotaSelesai?.(trx.id, hasil.lokasi)
   })
 
   if (!bisaDiambil) {
@@ -760,7 +778,8 @@ function PopupPengambilan({ trx, pekerjaan, onTutup, onNotaSelesai }) {
       <p className="text-sm text-gray-600 leading-relaxed">
         Unit akan ditandai diambil <b>hari ini</b> dengan status akhir <b>{trx.status === 'Batal (Blm Diambil)' ? 'Batal' : 'Selesai'}</b>.
         Transaksi dipindah ke arsip, tercatat di Margin Toko, dan hilang dari daftar Transaksi Service.
-        {trx.status !== 'Batal (Blm Diambil)' && <> Setelah itu <b>nota langsung muncul</b>, siap dikirim ke pelanggan.</>}
+        {trx.klaimDari && <> Garansinya tetap ikut transaksi awal.</>}
+        {trx.status !== 'Batal (Blm Diambil)' && !klaimGratis && <> Setelah itu <b>nota langsung muncul</b>, siap dikirim ke pelanggan.</>}
       </p>
     </LembarEdit>
   )
@@ -789,6 +808,97 @@ function PopupWA({ trx, onTutup }) {
         <a href={link} target="_blank" rel="noopener noreferrer" onClick={onTutup}
           className="flex-1 h-11 rounded-lg bg-green-500 text-white text-sm font-semibold flex items-center justify-center">📤 Buka WhatsApp</a>
         <button onClick={salin} className="flex-1 h-11 rounded-lg bg-gray-100 text-gray-700 text-sm font-medium">🔗 {labelSalin || 'Salin link'}</button>
+      </div>
+    </LembarEdit>
+  )
+}
+
+// ---------- Klaim garansi (lib/klaim.js) ----------
+// Satu sparepart dengan centang "diretur".
+function PilihRetur({ part, dipilih, onUbah }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={dipilih} aria-label={`Retur ${part.nama}`} onClick={onUbah}
+      className={`mb-1.5 w-full px-3 py-2 border rounded-lg flex items-center gap-2.5 text-left ${dipilih ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
+      <span aria-hidden="true" className={`shrink-0 w-5 h-5 rounded border flex items-center justify-center text-[12px] ${dipilih ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 text-transparent'}`}>✓</span>
+      <span className="flex-1 min-w-0">
+        <span className="block break-words text-[14px] leading-snug text-gray-900">{part.nama}{part.qty > 1 && ` ×${part.qty}`}</span>
+        <span className="block text-[12px] text-gray-500 tabular-nums">{formatRp(part.nilai)}</span>
+      </span>
+    </button>
+  )
+}
+
+function PopupKlaim({ trx, pekerjaan, onTutup, onDibuka }) {
+  const [keluhan, setKeluhan] = useState('')
+  const [pilih, setPilih] = useState(pekerjaan[0]?.id)
+  const [menyimpan, jalankan] = useSimpan('Gagal membuka klaim')
+  const habis = trx.garansiHinggaTanggal
+  const masih = habis && habis >= tanggalWIB()
+  const simpan = () => jalankan(async () => {
+    if (!keluhan.trim()) { alert('Isi dulu keluhannya.'); return }
+    onDibuka(await bukaKlaim({ id: trx.id, keluhan: keluhan.trim(), idPekerjaan: pilih }))
+  })
+  return (
+    <LembarEdit judul="Klaim garansi" onTutup={onTutup} onSimpan={simpan} labelSimpan="Buka klaim" labelProses="Membuka…" menyimpan={menyimpan}>
+      <p className={`text-[13px] ${masih ? 'text-gray-500' : 'text-amber-700'}`}>
+        {masih ? `Garansi sampai ${habis.split('-').reverse().join('/')}.` : 'Garansinya sudah habis atau tidak ada. Lanjutkan hanya kalau memang mau ditanggung toko.'}
+      </p>
+      <Isian label="Keluhan" atas>
+        <textarea value={keluhan} onChange={(e) => setKeluhan(capitalizeFirst(e.target.value))} rows={3} placeholder="LCD bergaris lagi" className={`${kelasInput} resize-none`} />
+      </Isian>
+      {pekerjaan.length > 1 && <Isian label="Pekerjaan yang diklaim" atas div>
+        <div role="radiogroup" aria-label="Pekerjaan yang diklaim" className="flex flex-col gap-1.5">
+          {pekerjaan.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={pilih === p.id} onClick={() => setPilih(p.id)}
+              className={`px-3 py-2 rounded-lg border text-left text-[14px] ${pilih === p.id ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-900'}`}>
+              {p.subKategori || p.kategori || 'Pekerjaan'} <span className="text-[12px] text-gray-500">· {p.teknisi || '-'}</span>
+            </button>
+          ))}
+        </div>
+      </Isian>}
+    </LembarEdit>
+  )
+}
+
+function PopupRefund({ trx, onTutup }) {
+  const [data, setData] = useState(null)
+  const [via, setVia] = useState('')
+  const [retur, setRetur] = useState([])
+  const [menyimpan, jalankan] = useSimpan('Gagal mencatat refund')
+  useEffect(() => {
+    let batal = false
+    siapkanRefund(trx).then((d) => { if (!batal) { setData(d); setRetur(d.part.map((x) => x.kunci)) } }).catch((e) => { if (!batal) setData({ gagal: e.message }) })
+    return () => { batal = true }
+  // Dibaca sekali saat popup dibuka.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trx.id])
+  const terpakai = (data?.klaim || []).flatMap((p) => p.stokDipakai || [])
+  const simpan = () => jalankan(async () => {
+    if (!data || data.gagal) return
+    if (!via) { alert('Pilih dulu uangnya dikembalikan lewat apa.'); return }
+    if (terpakai.length && !confirm(`Masih ada sparepart pengganti yang tercatat dipakai: ${terpakai.map((x) => x.nama).join(', ')}.\n\nKalau tidak jadi dipasang, batalkan dulu di bagian Pekerjaan.\n\nTetap lanjut?`)) return
+    if (!confirm(`Kembalikan ${formatRp(data.nominal)} ${via === 'Cash' ? 'cash dari Kas Susuk' : 'lewat transfer dari Pusat'}?\n\nGaransinya berakhir dan klaim ini selesai.`)) return
+    const baru = await catatFullRefund({ trx, via, kunciRetur: retur })
+    const hasil = await ubahStatusHot({ trx: baru, statusBaru: 'Selesai' })
+    if (!hasil.ok) { alert(hasil.pesan); return }
+    onTutup()
+  })
+  return (
+    <LembarEdit judul="Full refund" onTutup={onTutup} onSimpan={simpan} labelSimpan="Kembalikan uang" warnaSimpan="bg-red-600" menyimpan={menyimpan}>
+      <div className="min-h-[17rem] flex flex-col gap-3">
+        {!data ? <p className="text-sm text-gray-400">Memuat…</p> : data.gagal ? <p className="text-sm text-red-600">{data.gagal}</p> : <>
+          <div className="flex items-baseline justify-between"><span className="text-[14px] text-gray-500">Uang kembali</span><span className="text-[20px] font-bold tabular-nums">{formatRp(data.nominal)}</span></div>
+          <div role="radiogroup" aria-label="Dikembalikan lewat" className="grid grid-cols-2 gap-2">
+            {[['Cash', 'Cash', 'dari Kas Susuk'], ['TF', 'Transfer', 'dari Pusat']].map(([k, label, ket]) => (
+              <button key={k} type="button" role="radio" aria-checked={via === k} onClick={() => setVia(k)}
+                className={`py-1.5 rounded-lg border text-[14px] font-medium ${via === k ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700'}`}>{label}<span className="block text-[12px] font-normal text-gray-500">{ket}</span></button>
+            ))}
+          </div>
+          {data.part.length > 0 && <Isian label="Sparepart dilepas & diretur ke O&S" atas div>
+            {data.part.map((x) => <PilihRetur key={x.kunci} part={x} dipilih={retur.includes(x.kunci)} onUbah={() => setRetur((d) => (d.includes(x.kunci) ? d.filter((k) => k !== x.kunci) : [...d, x.kunci]))} />)}
+          </Isian>}
+          <p className="text-[13px] text-gray-500">Mengurangi margin dan poin teknisi yang dulu mengerjakan, di bulan ini.</p>
+        </>}
       </div>
     </LembarEdit>
   )
@@ -828,7 +938,7 @@ function PopupHapus({ trx, sumber, onTutup, onTerhapus }) {
 
 // ---------- Pemilih popup ----------
 // edit = { jenis: 'pemilik' | 'unit' | 'pekerjaan' | 'pembayaran' | 'pengambilan' | 'wa' | 'hapus', pekerjaanId? }
-export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah, onNotaSelesai, sumber, onTerhapus }) {
+export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onTutup, onPekerjaanBerubah, onNotaSelesai, sumber, onTerhapus, onKlaimDibuka }) {
   const pekerjaan = ringkasan?.pekerjaan || []
   if (edit.jenis === 'pemilik') return <PopupPemilik trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'unit') return <PopupUnit trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
@@ -843,6 +953,8 @@ export default function EditBagianHp({ edit, trx, ringkasan, daftarKaryawan, onT
   if (edit.jenis === 'pembayaran') return <PopupPembayaran trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} />
   if (edit.jenis === 'pengambilan') return <PopupPengambilan trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} onNotaSelesai={onNotaSelesai} />
   if (edit.jenis === 'hapus') return <PopupHapus trx={trx} sumber={sumber} onTutup={onTutup} onTerhapus={onTerhapus} />
+  if (edit.jenis === 'klaim') return <PopupKlaim trx={trx} pekerjaan={pekerjaan} onTutup={onTutup} onDibuka={onKlaimDibuka} />
+  if (edit.jenis === 'refund') return <PopupRefund trx={trx} onTutup={onTutup} />
   if (edit.jenis === 'wa') return <PopupWA trx={trx} onTutup={onTutup} />
   return null
 }
