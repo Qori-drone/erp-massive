@@ -13,6 +13,7 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { bucketDariSlotPembayaran, catatSelisihBucket, catatDeltaMargin } from '@/lib/keuanganHarian'
 import { sinkronRekapBulanan, bucketRekap, nilaiRekap, BUCKET_BLM_DIAMBIL } from '@/lib/rekapBulanan'
 import { kembalikanStok } from '@/lib/stok'
+import { segarkanRingkas } from '@/lib/daftarRingkas'
 import { batalSemuaBekas, daftarKlaim, hapusTandaKlaim } from '@/lib/klaim'
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch } from 'firebase/firestore'
 
@@ -64,6 +65,7 @@ export async function hapusTransaksi({ id, sumber, oleh }) {
   snapPekerjaan.docs.forEach((p) => batch.delete(doc(dbAsal, 'transaksi', id, 'pekerjaan', p.id)))
   batch.delete(refTrx)
   await batch.commit()
+  if (sumber !== 'warm') await segarkanRingkas({ ...trx, id })
 
   const nilai = nilaiRekap(trx, pekerjaan)
   const sudahDiambil = bucketRekap(trx) !== BUCKET_BLM_DIAMBIL

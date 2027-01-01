@@ -14,6 +14,7 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { tanggalWIB } from '@/lib/tanggal'
 import { tandaiDiambil } from '@/lib/simpanArsip'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
+import { segarkanRingkas } from '@/lib/daftarRingkas'
 import { kembalikanStok, pindahkanStok } from '@/lib/stok'
 import { batalSemuaBekas, nilaiBekas, tandaiKlaim } from '@/lib/klaim'
 import { nomorWA } from '@/lib/nomorWA'
@@ -156,6 +157,7 @@ export async function hapusPekerjaanHot({ trx, pekerjaan }) {
   }
   catatRekap({ id: trx.id, trx })
   await kembalikanStok(lama)
+  await segarkanRingkas(trx)
 }
 
 // ---------- Pembayaran ----------
@@ -243,6 +245,7 @@ export async function simpanPembayaranHot({ trx, pembayaran, totalBiaya }) {
     catatSelisihBucket(trx.kodeToko, bucketSebelum, bucketSesudah).catch(() => {})
   }
   catatRekap({ id: trx.id, trx: { ...trx, bayarCash, nominalTF } })
+  await segarkanRingkas(trx)
 }
 
 // ---------- Status ----------
@@ -262,6 +265,7 @@ export async function ubahStatusHot({ trx, statusBaru }) {
     try {
       if (trx.klaimDari) await tandaiKlaim(trx, trx.refund ? 'refund' : statusBaru === 'Batal' ? 'batal' : 'selesai')
       const lokasi = await tandaiDiambil(trx, updateData)
+      await segarkanRingkas(trx, { statusBaru })
       return { ok: true, lokasi }
     } catch (e) {
       return { ok: false, pesan: 'Gagal memindahkan transaksi ke Warm: ' + e.message + '\n\nStatus TIDAK diubah, silakan coba lagi.' }
@@ -269,6 +273,7 @@ export async function ubahStatusHot({ trx, statusBaru }) {
   }
 
   await updateDoc(doc(db, 'transaksi', trx.id), updateData)
+  await segarkanRingkas(trx, { statusBaru })
   return { ok: true }
 }
 
@@ -301,6 +306,7 @@ export async function ulangStatusHot({ trx }) {
     garansiHinggaTanggal: '',
   })
   catatRekap({ id: trx.id, trx: { ...trx, status: 'Masih Proses', tanggalDone: '', tanggalDiambil: '' }, bucketLama: bucketRekap(trx) })
+  await segarkanRingkas(trx)
 }
 
 // Klaim Garansi / Ulangi Proses dari arsip Warm (HP): kebalikan pindahKeWarm.

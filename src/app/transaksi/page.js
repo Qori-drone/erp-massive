@@ -2,7 +2,7 @@
 
 import { namaToko } from '@/lib/tim'
 import { tokoUntukIsi } from '@/lib/tokoAktif'
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
+import { useState, useEffect, useMemo, useLayoutEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
 import { gabungCeritaRusak } from '@/lib/ceritaRusak'
@@ -14,6 +14,7 @@ import { STATUS_NOTA_TINGGAL, bukaLagiDariWarmHot, ulangStatusHot, hitungPembaya
 import { hitungGaransiHinggaTanggal, sapuGaransiHabisKeWarm } from '@/lib/simpanArsip'
 import { HASIL_KLAIM, daftarKlaim, klaimBerjalan, sudahRefund } from '@/lib/klaim'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
+import { STATUS_BLM_DIAMBIL, cocokkanRingkas, cocokkanUnit, kueriRingkas, segarkanRingkas, uraiRingkas } from '@/lib/daftarRingkas'
 import { db } from '@/lib/firebase'
 import { dbWarm } from '@/lib/firebase-warm'
 import NotaModal from '@/components/NotaModal'
@@ -100,8 +101,7 @@ const urutTerbaruDibuat = (list) => [...list].sort((a, b) => kunciDibuat(b).loca
 const sisaHariGaransi = (tgl) =>
   Math.round((Date.parse(`${tgl}T00:00:00Z`) - Date.parse(`${tanggalWIB()}T00:00:00Z`)) / 86400000)
 // HP: Selesai/Batal blm diambil ikut tampil di mode Aktif sebagai tombol kelompok.
-const STATUS_BLM_DIAMBIL = ['Selesai (Blm Diambil)', 'Batal (Blm Diambil)']
-const STATUS_AKTIF_HP = [...STATUS_AKTIF_DEFAULT, ...STATUS_BLM_DIAMBIL]
+// Datanya dari satu dokumen daftar, bukan satu per satu (lib/daftarRingkas.js).
 // Judul kelompok HP untuk sebuah status (dipakai di pemberitahuan "pindah ke …").
 const judulKelompokHp = (s) =>
   ['Diterima', 'Masih Proses', 'Klaim Garansi'].includes(s) ? 'Masih Proses'
@@ -1261,10 +1261,20 @@ function PilihanHp({ value, onChange, opsi, ariaLabel }) {
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
 
+const hitungRingkasan = (pekerjaan) => ({
+  jumlah: pekerjaan.length,
+  totalBiaya: pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0),
+  totalMargin: pekerjaan.reduce((s, p) => s + (p.margin || 0), 0),
+  adaRejected: pekerjaan.some((p) => p.statusApproval === 'Rejected'),
+  adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
+  pekerjaan,
+})
+
 export default function Transaksi() {
   const { user } = useAuth()
-  const [daftarTransaksi, setDaftarTransaksi] = useState([])
-  const [ringkasanPekerjaan, setRingkasanPekerjaan] = useState({})
+  const [daftarBerjalan, setDaftarBerjalan] = useState([])
+  const [diam, setDiam] = useState(null) // unit belum diambil { daftar, pekerjaan }
+  const [ringkasanBerjalan, setRingkasanPekerjaan] = useState({})
   const [daftarToko, setDaftarToko] = useState([])
   const [daftarKaryawan, setDaftarKaryawan] = useState([])
   const [form, setForm] = useState(() => ({ ...formKosong, tanggalMasuk: tanggalLokal() }))
@@ -1406,11 +1416,16 @@ export default function Transaksi() {
   useEffect(() => {
     if (!modeDiambil) return
     const hariIni = tanggalWIB()
-    const qHot = query(collection(db, 'transaksi'), where('garansiHinggaTanggal', '>=', hariIni))
     const qWarm = query(collection(dbWarm, 'transaksi'), where('garansiHinggaTanggal', '>=', hariIni))
     const ambil = (snap, sumber) => snap.docs.map((d) => ({ id: d.id, ...d.data(), _sumber: sumber }))
       .filter((t) => t.status === 'Selesai')
-    const unsubHot = onSnapshot(qHot, (snap) => setDiambilHot(ambil(snap, 'hot')), () => setDiambilHot([]))
+    let dicek = false
+    const unsubHot = onSnapshot(kueriRingkas('garansi'), (snap) => {
+      const r = uraiRingkas(snap)
+      setDiambilHot(r.daftar.map((t) => ({ ...t, _sumber: 'hot' })))
+      setRingkasanWarm((p) => ({ ...p, ...Object.fromEntries(Object.entries(r.pekerjaan).map(([id, l]) => [id, hitungRingkasan(l)])) }))
+      if (!dicek && !snap.metadata?.fromCache) { dicek = true; cocokkanRingkas('garansi', r.daftar.length).catch(() => {}) }
+    }, () => setDiambilHot([]))
     const unsubWarm = onSnapshot(qWarm, (snap) => setDiambilWarm(ambil(snap, 'warm')), () => setDiambilWarm([]))
     return () => { unsubHot(); unsubWarm() }
   }, [modeDiambil])
@@ -1457,32 +1472,40 @@ export default function Transaksi() {
   // sebelumnya (urutTanggalMasuk / .sort() di bawah).
   useEffect(() => {
     const queryTransaksi = filterStatus === 'Aktif'
-      ? query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_HP))
+      ? query(collection(db, 'transaksi'), where('status', 'in', STATUS_AKTIF_DEFAULT))
       : query(collection(db, 'transaksi'), where('status', '==', filterStatus))
 
     const unsubTransaksi = onSnapshot(queryTransaksi, (snapshot) => {
-      setDaftarTransaksi(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
+      setDaftarBerjalan(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })))
     })
 
     return () => unsubTransaksi()
   }, [filterStatus])
+  // Unit yang belum diambil: 1 dokumen per toko. Jumlahnya dicocokkan sekali saat dibuka.
+  useEffect(() => {
+    if (filterStatus !== 'Aktif') return
+    let dicek = false
+    return onSnapshot(kueriRingkas('blmDiambil'), (snap) => {
+      const r = uraiRingkas(snap)
+      setDiam({ daftar: r.daftar, pekerjaan: Object.fromEntries(Object.entries(r.pekerjaan).map(([id, l]) => [id, hitungRingkasan(l)])) })
+      if (!dicek && !snap.metadata?.fromCache) { dicek = true; cocokkanRingkas('blmDiambil', r.daftar.length).catch(() => {}) }
+    }, () => {})
+  }, [filterStatus])
+  const daftarTransaksi = useMemo(() => (filterStatus === 'Aktif' && diam
+    ? [...daftarBerjalan, ...diam.daftar.filter((t) => !daftarBerjalan.some((x) => x.id === t.id))] : daftarBerjalan), [filterStatus, diam, daftarBerjalan])
+  const ringkasanPekerjaan = useMemo(() => {
+    const berjalan = new Set(daftarBerjalan.map((t) => t.id))
+    return { ...ringkasanBerjalan, ...Object.fromEntries(Object.entries(diam?.pekerjaan || {}).filter(([id]) => !berjalan.has(id))) }
+  }, [ringkasanBerjalan, diam, daftarBerjalan])
 
-  const hitungRingkasan = (pekerjaan) => ({
-    jumlah: pekerjaan.length,
-    totalBiaya: pekerjaan.reduce((s, p) => s + (p.biayaDeal || 0), 0),
-    totalMargin: pekerjaan.reduce((s, p) => s + (p.margin || 0), 0),
-    adaRejected: pekerjaan.some((p) => p.statusApproval === 'Rejected'),
-    adaMenunggu: pekerjaan.some((p) => p.modalTF > 0 && (p.statusApproval || 'Menunggu Approval') === 'Menunggu Approval'),
-    pekerjaan,
-  })
 
   // Pekerjaan transaksi arsip dimuat saat kartunya (atau tetangganya) fokus saja.
   const muatRingkasanWarm = (ids) => {
     ids.forEach((id) => {
-      if (refMuatWarm.current.has(id)) return
+      // Yang di Hot pekerjaannya sudah ikut di daftar ringkas.
+      if (refMuatWarm.current.has(id) || (diambilHot || []).some((t) => t.id === id)) return
       refMuatWarm.current.add(id)
-      const dariHot = (diambilHot || []).some((t) => t.id === id)
-      getDocs(collection(dariHot ? db : dbWarm, 'transaksi', id, 'pekerjaan'))
+      getDocs(collection(dbWarm, 'transaksi', id, 'pekerjaan'))
         .then((snap) => {
           const r = hitungRingkasan(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
           setRingkasanWarm((prev) => ({ ...prev, [id]: r }))
@@ -1636,6 +1659,7 @@ export default function Transaksi() {
       // data dasar garapan seperti biasa, tidak menyentuh kodeService/status/
       // pembayaran/dsb yang sudah berjalan.
       await updateDoc(doc(db, 'transaksi', editingTrxId), dataUpdate)
+      if (trxAsli) await segarkanRingkas(trxAsli)
     } else {
       const tanggalMasuk = form.tanggalMasuk || tanggalLokal()
       const kodeService = await generateKodeService(form.kodeToko, tanggalMasuk, form.namaPelanggan)
@@ -1825,6 +1849,7 @@ export default function Transaksi() {
       updateData.garansiHinggaTanggal = hitungGaransiHinggaTanggal(snapPekerjaan.docs.map((p) => p.data()), updateData.tanggalDiambil)
     }
     await updateDoc(doc(db, 'transaksi', trx.id), updateData)
+    await segarkanRingkas(trx, { statusBaru })
     // Catat Margin Toko: hanya di sini (status baru saja jadi 'Selesai'),
     // dikunci ke tanggalDiambil (bukan tanggal transaksi berjalan). Ambil
     // rincian pekerjaan untuk menjumlahkan modalTF/modalCash.
@@ -1980,6 +2005,20 @@ export default function Transaksi() {
   const trxRincianHp = rincianHp && rincianHp.filter === filterStatus
     ? (rincianLangsung?.id === rincianHp.id ? rincianLangsung.trx : trxRincianDiDaftar) || null
     : null
+  // Rincian unit diam dibuka: salinannya di daftar ringkas dicocokkan dengan aslinya.
+  const refCocok = useRef('')
+  useEffect(() => {
+    if (!idRincianHp) { refCocok.current = ''; return }
+    const asli = rincianLangsung?.trx
+    if (rincianWarm || asli?.id !== idRincianHp || refCocok.current === idRincianHp) return
+    refCocok.current = idRincianHp
+    const salinan = (rincianArsip ? diambilHot : diam?.daftar)?.find((t) => t.id === idRincianHp)
+    if (!salinan) return
+    const polos = { ...salinan }
+    delete polos._sumber
+    cocokkanUnit({ trx: asli, salinan: polos, pekerjaan: (rincianArsip ? ringkasanWarm[idRincianHp] : diam?.pekerjaan[idRincianHp])?.pekerjaan }).catch(() => {})
+  }, [idRincianHp, rincianLangsung, rincianWarm, rincianArsip, diambilHot, diam, ringkasanWarm])
+
   // Tutup rincian; kalau transaksinya sudah keluar dari tab ini (statusnya
   // berubah), beri tahu ke mana pindahnya.
   const tutupRincianHp = () => {

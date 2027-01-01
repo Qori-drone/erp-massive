@@ -15,6 +15,7 @@ import {
   ubahStatusHot, ulangStatusHot, buatPesanNotaTinggal,
 } from '@/lib/aksiTransaksiHot'
 import { catatRekap } from '@/lib/rekapBulanan'
+import { segarkanRingkas } from '@/lib/daftarRingkas'
 import { hapusTransaksi } from '@/lib/hapusTransaksi'
 import { batalBekas, bukaKlaim, catatFullRefund, returBekas, siapkanRefund } from '@/lib/klaim'
 import { tanggalWIB } from '@/lib/tanggal'
@@ -134,6 +135,7 @@ function PopupPemilik({ trx, onTutup }) {
     await updateDoc(doc(db, 'transaksi', trx.id), {
       sapaan: f.sapaan, noHp: rapikanNoHp(f.noHp), alamat: f.alamat, kecamatan: f.kecamatan, kabupaten: f.kabupaten,
     })
+    await segarkanRingkas(trx)
     onTutup()
   })
 
@@ -228,6 +230,7 @@ function PopupUnit({ trx, pekerjaan, onTutup }) {
       merk: f.merk,
       kelengkapan: f.kelengkapan || '',
     })
+    await segarkanRingkas(trx)
     const o = opsi.find((x) => x.kunci === pilihStatus)
     if (o && !o.sekarang) {
       if (o.ulang) await ulangStatusHot({ trx })
@@ -288,6 +291,7 @@ function PopupKeluhan({ trx, onTutup }) {
       riwayatKerusakan: '',
       riwayatService: f.riwayatService,
     })
+    await segarkanRingkas(trx)
     onTutup()
   })
   return (
@@ -337,6 +341,7 @@ function PopupHasilAnalisa({ trx, onTutup }) {
       estimasiBiayaMin,
       estimasiBiayaMax,
     })
+    await segarkanRingkas(trx)
     onTutup()
   })
   return (
@@ -473,6 +478,7 @@ function PopupPekerjaan({ trx, pekerjaanLama, daftarKaryawan, onTutup, onBerubah
       await returBekas({ trx, pekerjaan: { ...pekerjaanLama, teknisi: f.teknisi, kategori: f.kategori }, part: x })
     }
     if (trx.klaimDari) catatRekap({ id: trx.id, trx })
+    await segarkanRingkas(trx)
     onBerubah()
     onTutup()
   })

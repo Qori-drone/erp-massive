@@ -1,5 +1,6 @@
 'use client'
 
+import { segarkanRingkas } from '@/lib/daftarRingkas'
 import { tanggalWIB } from '@/lib/tanggal'
 import { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
@@ -130,6 +131,7 @@ export default function GaransiBerjalanPage() {
   const toggleDicek = async (t) => {
     try {
       await updateDoc(doc(dbDari(t), 'transaksi', t.id), { dicekGaransi: !t.dicekGaransi })
+      if (dbDari(t) === db) await segarkanRingkas(t)
     } catch (e) {
       alert(`Gagal menandai: ${e.message}`)
     }

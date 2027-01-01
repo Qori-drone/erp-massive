@@ -22,6 +22,7 @@ import { dbWarm } from '@/lib/firebase-warm'
 import { tanggalWIB, tambahHariTanggal } from '@/lib/tanggal'
 import { catatDeltaMargin } from '@/lib/keuanganHarian'
 import { catatRekap, bucketRekap } from '@/lib/rekapBulanan'
+import { segarkanRingkas } from '@/lib/daftarRingkas'
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
 } from 'firebase/firestore'
@@ -80,6 +81,7 @@ export async function arsipkanKeWarm(id, data) {
     await deleteDoc(doc(db, 'transaksi', id, 'pekerjaan', p.id))
   }
   await deleteDoc(doc(db, 'transaksi', id))
+  await segarkanRingkas({ id, kodeToko: data.kodeToko }, { statusBaru: 'Selesai' })
 }
 
 // Unit diambil (status jadi 'Selesai' / 'Batal') untuk transaksi yang ada di

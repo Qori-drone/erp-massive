@@ -26,6 +26,7 @@ import { namaSparepart } from '@/lib/daftarUnit'
 import { bucketDariSlotPembayaran, catatSelisihBucket } from '@/lib/keuanganHarian'
 import { catatRekap } from '@/lib/rekapBulanan'
 import { arsipkanKeWarm } from '@/lib/simpanArsip'
+import { segarkanRingkas } from '@/lib/daftarRingkas'
 import { tanggalWIB } from '@/lib/tanggal'
 
 const angka = (n) => Number(n) || 0
@@ -88,6 +89,7 @@ export async function bukaKlaim({ id, keluhan, idPekerjaan }) {
   if (a.sumber === 'hot') batch.update(a.ref, penanda)
   else await updateDoc(a.ref, penanda)
   await batch.commit()
+  if (a.sumber === 'hot') await segarkanRingkas({ ...t, id })
   return idKlaim
 }
 
@@ -113,7 +115,7 @@ export async function tandaiKlaim(trx, hasil) {
   if (hasil === 'refund') {
     await updateDoc(a.ref, { garansiHinggaTanggal: '' })
     if (a.sumber === 'hot') await arsipkanKeWarm(trx.klaimDari, (await getDoc(a.ref)).data())
-  }
+  } else if (a.sumber === 'hot') await segarkanRingkas({ ...a.data, id: trx.klaimDari })
 }
 
 // Transaksi klaimnya dihapus: penandanya hilang, garansinya kembali seperti semula.
@@ -122,6 +124,7 @@ export async function hapusTandaKlaim(trx) {
   if (!a) return
   const refund = a.data.klaim?.[trx.klaimKe]?.hasil === 'refund'
   await updateDoc(a.ref, { [`klaim.${trx.klaimKe}`]: deleteField(), ...(refund ? { garansiHinggaTanggal: trx.klaimGaransi || '' } : {}) })
+  if (a.sumber === 'hot') await segarkanRingkas({ ...a.data, id: trx.klaimDari })
 }
 
 // ---------- Sparepart lama yang dilepas ----------
