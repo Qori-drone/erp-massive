@@ -9,12 +9,12 @@
 //   luar karyawan (Keluarga Qori) — sama seperti "Gaji Semua Tim" di sheet.
 //
 // Fungsi murni (tanpa Firestore) supaya bisa diuji.
-import { AKUN_STOK, ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_STOK, labelAkun, ringkasAkun } from '@/lib/akunOperasional'
 
 const jumlah = (l) => l.reduce((s, [, n]) => s + n, 0)
 const angka = (x) => Number(x) || 0
 // Di biaya operasional akun ini isinya konsumsi & acara, bukan gaji.
-const namaAkun = (a) => (a === 'Gaji & kesejahteraan' ? 'Konsumsi & kesejahteraan' : a)
+const namaAkun = (a) => (a === 'Gaji & kesejahteraan' ? 'Konsumsi & kesejahteraan' : labelAkun(a))
 
 export const hitungProfit = ({ rekapMargin, rekapModalStok = [], biaya, barisGaji, ambil }) => {
   const margin = rekapMargin.reduce((s, d) => s + angka(d?.total), 0)

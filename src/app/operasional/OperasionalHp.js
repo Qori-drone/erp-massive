@@ -19,7 +19,7 @@ import { db } from '@/lib/firebase'
 import PilihUnit from '@/components/PilihUnit'
 import PilihTokoSparepart from '@/components/PilihTokoSparepart'
 import { urutkanKategori } from '@/lib/kategoriOperasional'
-import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, AKUN_DIMUKA, akunBawaan, bagianAkun, ringkasAkun } from '@/lib/akunOperasional'
+import { AKUN_BEBAN, AKUN_BUKAN_BEBAN, AKUN_DIMUKA, akunBawaan, bagianAkun, labelAkun, ringkasAkun } from '@/lib/akunOperasional'
 import { AKUN_STOK, adaPemakaian, totalPakai, totalRetur } from '@/lib/stok'
 import { DIBAYAR, MULAI_OPERASIONAL, dibayarBawaan, dibayarDari, isiDibayar, simpanBiaya } from '@/lib/operasional'
 import { KATEGORI_LANGGANAN } from '@/lib/langganan'
@@ -30,6 +30,8 @@ const BULAN_AWAL = '2025-01'
 const NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const NAMA_BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+// Ruko ikut dihitung sebagai Langganan di ringkasan & saringannya.
+const satukan = (b) => (b.akun === 'Sewa' ? { ...b, akun: 'Langganan' } : b)
 const SEMUA = '' // akun kosong = semua biaya
 const PERLU_CEK = '?' // hanya catatan yang masih perlu dilengkapi
 
@@ -197,7 +199,8 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   }
   if (langkah) {
     const q = cari.trim().toLowerCase()
-    const urut = urutkanKategori(daftarKategori)
+    // Bunga KUR dicatat otomatis dari Angsuran KUR, jadi tidak dipilih sendiri.
+    const urut = urutkanKategori(daftarKategori.filter((k) => k.nama !== KATEGORI_BUNGA_KUR || f.kategori === k.nama))
     // Sub belanja stok tidak dipilih di sini (lewat PilihUnit), tapi tetap bisa dicari.
     const belanjaStok = (k) => akunBawaan(k) === AKUN_STOK
     const cocok = urut.filter((k) => !q || `${k.nama} ${k.grup} ${belanjaStok(k) ? (k.sub || []).join(' ') : ''}`.toLowerCase().includes(q))
@@ -276,7 +279,7 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
               <span className="relative flex-1 min-w-0 flex items-center justify-end gap-3">
                 <select aria-label="Akun" value={f.akun || akunBawaan(f)} onChange={(e) => ubah({ akun: e.target.value })}
                   className="appearance-none min-w-0 max-w-full bg-transparent outline-none truncate text-right text-sm! text-gray-900">
-                  <optgroup label="Beban">{AKUN_BEBAN.map((a) => <option key={a} value={a}>{a}</option>)}</optgroup>
+                  <optgroup label="Beban">{AKUN_BEBAN.map((a) => <option key={a} value={a}>{labelAkun(a)}</option>)}</optgroup>
                   <optgroup label="Bukan beban">{AKUN_BUKAN_BEBAN.map((a) => <option key={a} value={a}>{a}</option>)}</optgroup>
                 </select>
                 <Ikon d="M5 8l5 5 5-5" className="pointer-events-none w-3.5 h-3.5 shrink-0 text-gray-300" />
@@ -355,7 +358,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
   // Berkurangnya langganan yang dibayar di muka tidak ditampilkan: tidak ada uang keluar.
   const akun = useMemo(() => {
-    const r = ringkasAkun(biaya)
+    const r = ringkasAkun(biaya.map(satukan))
     const bukan = r.bukan.filter(([a, n]) => a !== AKUN_DIMUKA || n > 0)
     return { ...r, bukan, totalBukan: bukan.reduce((s, [, n]) => s + n, 0) }
   }, [biaya])
@@ -363,7 +366,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
   const perluCek = tokoSendiri ? [] : biaya.filter((b) => b.perluCek)
   // Akun yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
   const grupAktif = perGrup.some(([g]) => g === grup) || (grup === PERLU_CEK && perluCek.length) ? grup : SEMUA
-  const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(b).some(([a]) => a === grupAktif))
+  const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(satukan(b)).some(([a]) => a === grupAktif))
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     // Dalam satu hari: urut waktu pencatatannya, dari yang pertama.

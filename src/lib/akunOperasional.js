@@ -13,6 +13,9 @@ export const AKUN_BEBAN = [
   'Pemasaran', 'Perlengkapan toko', 'Perbaikan & pemeliharaan', 'Pelatihan', 'Umum & iuran',
   'Penyusutan', 'Beban keuangan',
 ]
+// Sewa ruko disebut langganan (permintaan owner, 1 Jan 2027). Nama akunnya di data
+// tetap 'Sewa' supaya di profit punya baris sendiri.
+export const labelAkun = (a) => (a === 'Sewa' ? 'Langganan ruko' : a)
 export const AKUN_HANGUS = 'Hangus rugi' // otomatis, tidak dipilih sendiri
 export const AKUN_STOK = 'Persediaan sparepart' // lihat lib/stok.js
 export const AKUN_DIMUKA = 'Dibayar di muka' // langganan > 1 bulan, lihat lib/langganan.js

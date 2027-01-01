@@ -20,6 +20,7 @@ import {
   updateDoc,
   query,
   orderBy,
+  where,
   writeBatch
 } from 'firebase/firestore'
 
@@ -53,7 +54,7 @@ function OperasionalOwner() {
   const [filterBulan, setFilterBulan] = useState(bulanWIB())
   const [filterToko, setFilterToko] = useState('Semua')
   const [filterFrekuensi, setFilterFrekuensi] = useState('Semua')
-  const [biayaTermuat, setBiayaTermuat] = useState(false)
+  const [biayaTermuat, setBiayaTermuat] = useState('') // bulan yang datanya sudah datang
   const [sudahImport, setSudahImport] = useState(false)
 
   const [form, setForm] = useState({
@@ -95,17 +96,21 @@ function OperasionalOwner() {
       }
     )
 
-    const unsubBiaya = onSnapshot(
-      query(collection(db, 'biayaOperasional'), orderBy('tanggal', 'desc')),
+    return () => { unsubToko(); unsubKat() }
+  }, [])
+
+  // Hemat read: hanya bulan yang sedang dilihat (dulu semua catatan sejak awal).
+  useEffect(() => {
+    if (!filterBulan) return
+    return onSnapshot(
+      query(collection(db, 'biayaOperasional'), where('tanggal', '>=', `${filterBulan}-01`), where('tanggal', '<=', `${filterBulan}-31`), orderBy('tanggal', 'desc')),
       (snap) => {
         // Stok lama yang didata ulang bukan pengeluaran: hanya tampil di halaman Stok.
         setDaftarBiaya(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => !b.stokAwal))
-        setBiayaTermuat(true)
+        setBiayaTermuat(filterBulan)
       }
     )
-
-    return () => { unsubToko(); unsubKat(); unsubBiaya() }
-  }, [])
+  }, [filterBulan])
 
 const importDefault = async () => {
   const batch = writeBatch(db)
@@ -267,7 +272,7 @@ const tambahKategori = async () => {
     <>
     {/* HP: tampilan sendiri; "Kelola kategori" memakai tampilan di bawah. */}
     {tab !== 'kategori' && (
-      <OperasionalHp daftarBiaya={biayaTermuat ? daftarBiaya : null} daftarKategori={daftarKategori} daftarToko={daftarToko}
+      <OperasionalHp daftarBiaya={biayaTermuat === filterBulan ? daftarBiaya : null} daftarKategori={daftarKategori} daftarToko={daftarToko}
         toko={filterToko} setToko={setFilterToko} bulan={filterBulan} setBulan={setFilterBulan}
         onKelolaKategori={() => { setTab('kategori'); window.scrollTo(0, 0) }} />
     )}
