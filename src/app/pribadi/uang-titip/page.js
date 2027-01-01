@@ -2,11 +2,17 @@
 
 // Uang Titip: siapa menitip berapa, kapan, dan sudah diambil berapa. Halaman
 // utama = saldo per orang; ketuk orangnya untuk riwayat. Data: lib/titipan.js.
-// Uang toko dihitung otomatis dari catatan toko (lib/uangToko.js).
+// Uang toko dihitung otomatis dari catatan toko (lib/uangToko.js). Yang tampil di
+// daftar = posisi toko: uang di tangan owner − sisa KUR + saldo KUR yang ditahan BRI
+// (permintaan owner, 1 Jan 2027). Total di atas tetap hanya uang yang di tangan.
 import { useCallback, useEffect, useState } from 'react'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
 import { dengarTitipan, riwayatTitipan, samaNama, simpanTitipan } from '@/lib/titipan'
 import { BULAN_MULAI, NAMA_TOKO, geser, useUangToko } from '@/lib/uangToko'
+import { db } from '@/lib/firebase'
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore'
+import { hitungLiquid } from '@/lib/kasPribadi'
+import { posisiTitipan } from '@/lib/neraca'
 import { BarisRinci, JudulGeser, rupiah } from '../../_gaji/umum'
 import { Pilihan, jamSekarang, kelasInput } from '../_ui/CatatanBulanan'
 import { Lembar, angka, formatRp, labelBulan, labelTanggal, useKhususOwner } from '../_ui/umum'
@@ -109,7 +115,7 @@ function LembarOrang({ orang, onTutup, onIsi }) {
 }
 
 // Uang toko per bulan: dari mana masuknya, dipakai apa saja.
-function LembarToko({ toko, onTutup }) {
+function LembarToko({ toko, posisi, onTutup }) {
   const bulanIni = [bulanWIB(), BULAN_MULAI].sort()[1]
   const [bulan, setBulan] = useState(bulanIni)
   const [buka, setBuka] = useState('')
@@ -118,8 +124,11 @@ function LembarToko({ toko, onTutup }) {
     <Lembar judul={NAMA_TOKO} onTutup={onTutup} tinggi="h-[36rem]"
       atas={(
         <div className="shrink-0 px-4 pb-2 border-b border-gray-100">
-          <p className="text-xs text-gray-400">{toko.saldo < 0 ? 'Toko memakai uang Anda' : 'Uang toko di tangan Anda'}</p>
-          <p data-saldo className={`text-[22px] leading-7 font-semibold tabular-nums ${toko.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatRp(Math.abs(toko.saldo))}</p>
+          <p className="text-xs text-gray-400">Posisi toko</p>
+          <p data-saldo className={`text-[22px] leading-7 font-semibold tabular-nums ${posisi.total < 0 ? 'text-red-600' : 'text-gray-900'}`}>{rupiah(posisi.total)}</p>
+          {[[toko.saldo < 0 ? 'Memakai uang Anda' : 'Uang di tangan Anda', toko.saldo], posisi.kur > 0 && ['Sisa hutang KUR', -posisi.kur], posisi.ditahan > 0 && ['Saldo KUR ditahan BRI', posisi.ditahan]].filter(Boolean).map(([l, n]) => (
+            <p key={l} className="mt-1 flex justify-between gap-3 text-[13px] text-gray-500"><span>{l}</span><span className="tabular-nums">{rupiah(n)}</span></p>
+          ))}
         </div>
       )}>
       <div className="-mx-4">
@@ -129,7 +138,7 @@ function LembarToko({ toko, onTutup }) {
           <BarisRinci key={b.k} label={b.label} nilai={rupiah(b.nilai)} buka={buka === b.k} onBuka={() => setBuka(buka === b.k ? '' : b.k)}
             rincian={b.rincian.map((x) => [[x.tanggal ? labelTanggal(x.tanggal) : 'Belum diambil', x.nama].filter(Boolean).join(' · '), x.n])} />
         ))}
-        <p className="border-t border-gray-100 px-3.5 py-3 flex justify-between gap-3 text-sm font-semibold text-gray-900"><span>Sisa</span><span data-akhir className="pr-6 tabular-nums">{rupiah(h.akhir)}</span></p>
+        <p className="border-t border-gray-100 px-3.5 py-3 flex justify-between gap-3 text-sm font-semibold text-gray-900"><span>Uang di tangan Anda</span><span data-akhir className="pr-6 tabular-nums">{rupiah(h.akhir)}</span></p>
         <p className="px-3.5 pb-2 text-xs text-gray-400">Dihitung otomatis dari catatan toko, mulai 1 Januari 2027.</p>
       </div>
     </Lembar>
@@ -145,6 +154,12 @@ export default function UangTitipPage() {
   const [bukaToko, setBukaToko] = useState(false)
   const tandaiGagal = useCallback(() => setGagal(true), [])
   const toko = useUangToko(owner, tandaiGagal)
+  const [ditahan, setDitahan] = useState(null) // saldo KUR yang ditahan BRI, dari kas terakhir
+  useEffect(() => {
+    if (!owner) return
+    getDocs(query(collection(db, 'pribadiKasTerkini'), orderBy('dicatatPada', 'desc'), limit(1)))
+      .then((s) => setDitahan(s.docs[0] ? hitungLiquid(s.docs[0].data()).ditahanKur : 0)).catch(tandaiGagal)
+  }, [owner, tandaiGagal])
   useEffect(() => {
     if (!owner) return
     return dengarTitipan((d) => { setDaftar(d); setGagal(false) }, () => setGagal(true))
@@ -158,6 +173,8 @@ export default function UangTitipPage() {
   // Yang masih ada titipannya di atas.
   const urut = [...(daftar || [])].sort((a, b) => !!b.saldo - !!a.saldo || a.nama.localeCompare(b.nama))
   const total = urut.reduce((s, o) => s + (o.saldo || 0), 0) + Math.max(0, toko?.saldo || 0)
+  const kur = toko && bulanWIB() >= BULAN_MULAI ? toko.kurPada(tanggalWIB()).sisa : 0
+  const posisi = posisiTitipan({ saldo: toko?.saldo || 0, kur, ditahan: ditahan || 0 })
   const terbuka = urut.find((o) => o.id === buka)
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-2xl md:mx-auto">
@@ -166,19 +183,19 @@ export default function UangTitipPage() {
         <button type="button" onClick={() => setIsian({ jenis: 'titip' })} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Catat Titipan</button>
       </div>
       {gagal ? <p className="py-10 text-center text-sm text-red-600">Catatan gagal dimuat. Periksa koneksi lalu buka lagi.</p>
-        : daftar === null || !toko ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
+        : daftar === null || !toko || ditahan === null ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p>
           : (
             <>
               <div className="px-3.5 py-3 bg-white rounded-xl">
-                <p className="text-xs text-gray-400">Total uang titip</p>
+                <p className="text-xs text-gray-400">Uang titip di tangan Anda</p>
                 <p data-total className="text-2xl font-bold tabular-nums text-gray-900">{formatRp(total)}</p>
               </div>
               <button type="button" onClick={() => setBukaToko(true)} className="mt-3 w-full px-3.5 py-3 bg-white rounded-xl flex items-center justify-between gap-3 text-left active:bg-gray-50">
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-gray-900">{NAMA_TOKO}</span>
-                  <span className={`block text-xs ${toko.saldo < 0 ? 'text-red-600' : 'text-gray-400'}`}>{bulanWIB() < BULAN_MULAI ? 'Mulai dihitung 1 Januari 2027' : toko.saldo < 0 ? 'Memakai uang Anda' : 'Dihitung otomatis'}</span>
+                  <span className={`block text-xs ${toko.saldo < 0 ? 'text-red-600' : 'text-gray-400'}`}>{bulanWIB() < BULAN_MULAI ? 'Mulai dihitung 1 Januari 2027' : toko.saldo < 0 ? `Memakai uang Anda ${formatRp(-toko.saldo)}` : kur > 0 ? `Di tangan Anda ${formatRp(toko.saldo)} · sisanya KUR` : 'Dihitung otomatis'}</span>
                 </span>
-                <span data-toko className={`shrink-0 text-sm font-semibold tabular-nums ${toko.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`}>{rupiah(toko.saldo)}</span>
+                <span data-toko className={`shrink-0 text-sm font-semibold tabular-nums ${posisi.total < 0 ? 'text-red-600' : 'text-gray-900'}`}>{rupiah(posisi.total)}</span>
               </button>
               {urut.length === 0 ? <p className="py-10 text-center text-sm text-gray-400">Belum ada titipan orang.<br />Ketuk + di kanan atas untuk mencatat.</p> : (
                 <ul aria-label="Daftar titipan" className="mt-3 bg-white rounded-xl overflow-hidden divide-y divide-gray-100">
@@ -200,7 +217,7 @@ export default function UangTitipPage() {
               )}
             </>
           )}
-      {bukaToko && toko && <LembarToko toko={toko} onTutup={() => setBukaToko(false)} />}
+      {bukaToko && toko && <LembarToko toko={toko} posisi={posisi} onTutup={() => setBukaToko(false)} />}
       {terbuka && !isian && <LembarOrang orang={terbuka} onTutup={() => setBuka('')} onIsi={setIsian} />}
       {isian && <LembarIsi awal={isian} daftar={urut} onTutup={() => setIsian(null)} onSelesai={(id) => { setIsian(null); setBuka(id) }} />}
     </div>

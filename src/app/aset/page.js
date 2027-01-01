@@ -1,5 +1,6 @@
 'use client'
 
+import { nilaiAset as hitungNilaiSekarang } from '@/lib/neraca'
 import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { tanggalWIB, tahunWIB } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
@@ -225,16 +226,6 @@ const namaPerGrup = (grup) => {
     return true
   })
 }
-
-  const hitungNilaiSekarang = (aset) => {
-    if (!aset.nilaiBeli || !aset.umurPakai) return aset.nilaiBeli || 0
-    const tahunBerjalan = tahunWIB()
-    const tahunBeli = parseInt(aset.tahunBeli) || tahunBerjalan
-    const usia = tahunBerjalan - tahunBeli
-    const umur = parseInt(aset.umurPakai) || 1
-    const susut = Math.min(usia / umur, 1)
-    return Math.round(aset.nilaiBeli * (1 - susut))
-  }
 
   const tambahAset = async () => {
     const namaFinal = form.namaCustom || form.nama

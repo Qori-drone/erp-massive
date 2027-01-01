@@ -26,6 +26,7 @@ const menuOwner = [
   { label: 'Stok', labelHp: 'O&S', icon: '📦', href: '/stok', grup: 'TOKO' },
   { label: 'Langganan', labelHp: 'O&S', icon: '🔁', href: '/langganan', grup: 'TOKO' },
   { label: 'Arus Kas', icon: '💧', href: '/arus-kas', grup: 'TOKO' },
+  { label: 'Kekayaan Toko', icon: '⚖️', href: '/kekayaan-toko', grup: 'TOKO' },
   { label: 'Kas Terkini', icon: '💰', href: '/kas', grup: 'TOKO' },
   { label: 'Setoran & Modal', icon: '🏦', href: '/setoran', grup: 'TOKO' },
   { label: 'Kontrol TF', icon: '🔄', href: '/kontrol-tf', grup: 'OPERASIONAL' },
@@ -64,7 +65,7 @@ const menuManajemen = menuOwner
 // Prefix path yang harus diblokir untuk role manajemen, sebagai jaga-jaga kalau
 // diakses langsung lewat URL (bukan lewat klik menu).
 const pathTerlarangManajemen = [
-  '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/langganan', '/arus-kas', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
+  '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/langganan', '/arus-kas', '/kekayaan-toko', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
@@ -114,14 +115,14 @@ function TombolTambahHp({ pathname }) {
 // Kas Opname & Setoran ikut, supaya header, bar navigasi bawah, dan
 // tulisannya sama besar dengan halaman Transaksi saat berpindah halaman.
 // '/' (Dashboard) dicocokkan persis, tidak ikut halaman lain.
-const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/langganan', '/arus-kas', '/kas', '/setoran', '/pribadi']
+const HALAMAN_SIAP_HP = ['/login', '/', '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/operasional', '/stok', '/langganan', '/arus-kas', '/kekayaan-toko', '/kas', '/setoran', '/pribadi']
 // Garansi Berjalan / Garansi Habis tidak ada di menu (HP & desktop): isinya
 // sudah jadi tombol kategori di halaman Transaksi Service.
 // Laci (menu samping) HP lebih ringkas lagi (owner): Stok, Operasional, Kas Opname,
 // Setoran & Modal,
 // serta Presensi, Prestasi & gaji (lewat Staf), Arus Kas & Profit (lewat
 // Pendapatan) dibuka lewat bar navigasi bawah, tidak perlu ada di laci.
-const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/langganan', '/operasional', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji', '/arus-kas', '/profit']
+const MENU_DISEMBUNYIKAN_LACI_HP = ['/stok', '/langganan', '/operasional', '/kas', '/setoran', '/presensi', '/prestasi', '/penggajian', '/pengambilan-gaji', '/arus-kas', '/kekayaan-toko', '/profit']
 const labelMenuHp = (m) => m.labelHp || (m.href === '/transaksi' ? 'Transaksi Service' : m.label)
 
 const DURASI_MENU_JUDUL = 160
@@ -274,6 +275,7 @@ const NAV_KEUANGAN = [
   { href: '/pendapatan', label: 'Pendapatan', ikon: 'M4 20h16M6 20v-6h3v6M11 20V9h3v11M16 20V4h3v16' },
   { href: '/arus-kas', label: 'Arus Kas', ikon: 'M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4' },
   { href: '/profit', label: 'Rangkuman Profit', labelBar: 'Profit', ikon: 'M3 17l6-6 4 4 8-9M15 6h6v6' },
+  { href: '/kekayaan-toko', label: 'Kekayaan Toko', labelBar: 'Kekayaan', ikon: 'M12 4v16M8 20h8M5 7h14M5 7l-3 6h6L5 7zM19 7l-3 6h6l-3-6z' },
 ]
 // Tombol untuk bagian yang sedang dibuka; kosong = halaman ini tanpa tombol.
 const navBagian = (menu, pathname) => {

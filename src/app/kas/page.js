@@ -17,15 +17,13 @@ import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
 import { bulanWIB, tanggalWIB } from '@/lib/tanggal'
-import { hitungArusKas } from '@/lib/arusKas'
 import { NAMA_KAS_OPS } from '@/lib/operasional'
-import { dengarSetoran } from '@/lib/setoran'
+import { useSeharusnya } from '@/lib/posisiKas'
 import { Lembar, angka, geserBulan } from '../pribadi/_ui/umum'
 import { KepalaKas, PECAHAN, Petak, PetakIsian, hitung, kelasInput, kunci, labelWaktu, teksSelisih, warnaSelisih } from '../pribadi/_ui/kas'
 import { BULAN_AWAL, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
 const KAS = [['susuk', 'Kas Susuk'], ['belanja', NAMA_KAS_OPS]]
-const KOLEKSI = ['rekapOmsetCash', 'rekapModalCash', 'rekapOperasional']
 const KOSONG = { susuk: {}, belanja: {} }
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
@@ -35,27 +33,6 @@ const adaIsi = (x) => Object.values(x).some((v) => v !== '')
 const kunciDraf = (toko) => `kasOpname_draf_${toko}`
 const bacaDraf = (toko) => { try { return { ...KOSONG, ...JSON.parse(localStorage.getItem(kunciDraf(toko)) || '{}') } } catch { return KOSONG } }
 const tulisDraf = (toko, isi) => { try { if (isi) localStorage.setItem(kunciDraf(toko), JSON.stringify(isi)); else localStorage.removeItem(kunciDraf(toko)) } catch { /* penyimpanan penuh / diblokir */ } }
-
-// Uang yang seharusnya ada sekarang: { susuk, belanja } | null (memuat).
-function useSeharusnya(toko) {
-  const [data, setData] = useState({})
-  const [gagal, setGagal] = useState(false)
-  useEffect(() => {
-    if (!toko) return
-    const lepas = KOLEKSI.map((k) => onSnapshot(query(collection(db, k), where('kodeToko', '==', toko)),
-      (s) => setData((p) => ({ ...p, [`${toko}/${k}`]: s.docs.map((d) => d.data()) })), () => setGagal(true)))
-    lepas.push(dengarSetoran(toko, (l) => setData((p) => ({ ...p, [`${toko}/setoran`]: l })), () => setGagal(true)))
-    return () => lepas.forEach((u) => u())
-  }, [toko])
-  const [omsetCash, modalCash, operasional, setoran] = [...KOLEKSI, 'setoran'].map((k) => data[`${toko}/${k}`])
-  const bulan = bulanWIB()
-  const posisi = useMemo(() => {
-    if (!omsetCash || !modalCash || !operasional || !setoran) return null
-    const h = hitungArusKas({ kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni: bulan, omsetCash, modalCash, operasional, setoran, geserBulan })
-    return { susuk: h.susuk.akhir, belanja: h.belanja.akhir }
-  }, [toko, bulan, omsetCash, modalCash, operasional, setoran])
-  return { posisi, gagal }
-}
 
 const teksPas = (n) => (n === 0 ? 'Pas' : teksSelisih(n))
 const latarSelisih = (n) => (n === 0 ? 'bg-green-50' : n < 0 ? 'bg-red-50' : 'bg-amber-50')
