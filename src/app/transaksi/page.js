@@ -1897,6 +1897,8 @@ export default function Transaksi() {
     .sort((a, b) => (b.tanggalMasuk || '').localeCompare(a.tanggalMasuk || ''))
 
   const isRoleToko = user?.role === 'toko'
+  // Toko yang sudah tutup tidak jadi pilihan; arsipnya tetap ikut dalam pencarian.
+  const tokoBuka = tokoUntukIsi(daftarToko)
   const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
 
   // HP: kartu untuk tampilan slot. Mode Aktif di HP punya 3 tombol kategori —
@@ -2238,8 +2240,9 @@ export default function Transaksi() {
           bar atas — dikirim lewat portal ke slot di layout. */}
       {slotSubjudul && !isRoleToko && createPortal(
         <div className="md:hidden flex items-center gap-1.5 text-[13px] min-w-0">
-          <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
-            opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...daftarToko.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />
+          {tokoBuka.length === 1 ? <span className="subjudul-hp text-blue-100">{tokoBuka[0].nama || `Toko ${tokoBuka[0].kode}`}</span>
+            : <PilihanHp value={filterToko} onChange={setFilterToko} ariaLabel="Filter toko"
+              opsi={[{ value: 'Semua', label: 'Semua Toko' }, ...tokoBuka.map((t) => ({ value: t.kode, label: `Toko ${t.kode}` }))]} />}
         </div>,
         slotSubjudul,
       )}
@@ -2255,11 +2258,11 @@ export default function Transaksi() {
         )}
         <div className="ml-auto flex items-center gap-2">
           {!modeArsipHabis && <PilihTampilanDesktop ringkas={ringkasDesktop} onRingkas={setRingkasDesktop} />}
-          {!isRoleToko && (
+          {!isRoleToko && tokoBuka.length > 1 && (
             <select value={filterToko} onChange={(e) => setFilterToko(e.target.value)} aria-label="Filter toko"
               className="h-9 rounded-lg bg-transparent px-2 text-[13px] text-gray-600 outline-none hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-blue-400">
               <option value="Semua">Semua Toko</option>
-              {daftarToko.map((t) => <option key={t.id} value={t.kode}>Toko {t.kode}</option>)}
+              {tokoBuka.map((t) => <option key={t.id} value={t.kode}>Toko {t.kode}</option>)}
             </select>
           )}
           <button type="button" onClick={() => setShowForm(true)}
