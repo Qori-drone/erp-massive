@@ -10,7 +10,7 @@
 // Akun toko (prop `tokoSendiri`, lihat OperasionalToko.js) memakai tampilan yang
 // sama di HP & desktop, tapi hanya untuk biaya yang dibayar dari kas Operasional
 // dan Stok tokonya sendiri: pilihan toko, asal uang, dan akun tidak ditampilkan.
-import { tokoUntukIsi } from '@/lib/tokoAktif'
+import { tokoBerlaku, tokoDiPeriode, tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -334,7 +334,9 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
   )
 }
 
-export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko, toko, setToko, bulan, setBulan, onKelolaKategori, tokoSendiri }) {
+export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko, toko: pilihanToko, setToko, bulan, setBulan, onKelolaKategori, tokoSendiri }) {
+  const tokoAda = useMemo(() => tokoDiPeriode(daftarToko.map((t) => t.kode), bulan), [daftarToko, bulan])
+  const toko = tokoSendiri ? pilihanToko : tokoBerlaku(pilihanToko, tokoAda, 'Semua')
   const bulanAwal = tokoSendiri ? MULAI_OPERASIONAL : BULAN_AWAL
   const [grup, setGrup] = useState(SEMUA)
   const [terbuka, setTerbuka] = useState(() => new Set())
@@ -412,12 +414,12 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
           <button type="button" onClick={() => window.dispatchEvent(new Event('erp:operasional-baru'))} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Biaya Baru</button>
         </div>
       )}
-      {!tokoSendiri && slotSubjudul && createPortal(
+      {!tokoSendiri && slotSubjudul && createPortal(tokoAda.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">Toko {toko}</span> :
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={toko} onChange={(e) => { setToko(e.target.value); setGrup(SEMUA); tutupSemua() }} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">
             <option value="Semua" className="text-gray-800">Semua Toko</option>
-            {daftarToko.map((t) => <option key={t.id} value={t.kode} className="text-gray-800">Toko {t.kode}</option>)}
+            {tokoAda.map((k) => <option key={k} value={k} className="text-gray-800">Toko {k}</option>)}
           </select>
           <Ikon d="M5 8l5 5 5-5" className="pointer-events-none absolute right-0 w-3 h-3 text-blue-100" />
         </span>,

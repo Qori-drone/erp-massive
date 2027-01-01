@@ -28,11 +28,13 @@ const KOSONG = { susuk: {}, belanja: {} }
 const ambilSlotSubjudul = () => document.getElementById('slot-subjudul-hp')
 const tanpaLangganan = () => () => {}
 const adaIsi = (x) => Object.values(x).some((v) => v !== '')
+// Lembaran catatan terakhir jadi isian awal, jadi cukup mengubah yang berbeda.
+const salinPecahan = (r) => Object.fromEntries(KAS.map(([k]) => [k, Object.fromEntries(Object.entries(r?.[k]?.pecahan || {}).filter(([, v]) => v).map(([p, v]) => [p, String(v)]))]))
 
 // Hitungan yang belum disimpan diingat di perangkat ini (per toko).
 const kunciDraf = (toko) => `kasOpname_draf_${toko}`
 const bacaDraf = (toko) => { try { return { ...KOSONG, ...JSON.parse(localStorage.getItem(kunciDraf(toko)) || '{}') } } catch { return KOSONG } }
-const tulisDraf = (toko, isi) => { try { if (isi) localStorage.setItem(kunciDraf(toko), JSON.stringify(isi)); else localStorage.removeItem(kunciDraf(toko)) } catch { /* penyimpanan penuh / diblokir */ } }
+const tulisDraf = (toko, isi) => { try { if (isi) localStorage.setItem(kunciDraf(toko), JSON.stringify({ ...isi, pada: new Date().toISOString() })); else localStorage.removeItem(kunciDraf(toko)) } catch { /* penyimpanan penuh / diblokir */ } }
 
 const teksPas = (n) => (n === 0 ? 'Pas' : teksSelisih(n))
 const latarSelisih = (n) => (n === 0 ? 'bg-green-50' : n < 0 ? 'bg-red-50' : 'bg-amber-50')
@@ -69,6 +71,7 @@ export default function KasOpnamePage() {
   const [formulir, setFormulir] = useState(false)
   const [tab, setTab] = useState('susuk')
   const [isi, setIsi] = useState(KOSONG)
+  const [dilihat, setDilihat] = useState({}) // tab yang sudah dibuka: keduanya dicek dulu sebelum Simpan
   const [petugas, setPetugas] = useState('')
   const [keterangan, setKeterangan] = useState('')
   const [sibuk, setSibuk] = useState(false)
@@ -84,10 +87,16 @@ export default function KasOpnamePage() {
   }, [boleh])
   useEffect(() => {
     if (!toko) return
-    const buka = () => { setIsi(bacaDraf(toko)); setTab('susuk'); setFormulir(true) }
+    const buka = () => {
+      // Draf yang lebih lama dari catatan terakhir tidak dipakai lagi.
+      const { pada = '', ...draf } = bacaDraf(toko)
+      const akhir = (riwayat || []).find((r) => r.kodeToko === toko)
+      setIsi(KAS.some(([k]) => adaIsi(draf[k])) && (!akhir || pada > akhir.dicatatPada) ? draf : salinPecahan(akhir))
+      setTab('susuk'); setDilihat({ susuk: true }); setFormulir(true)
+    }
     window.addEventListener('erp:kas-opname-baru', buka)
     return () => window.removeEventListener('erp:kas-opname-baru', buka)
-  }, [toko])
+  }, [toko, riwayat])
   if (!boleh) return null
 
   const nama = (k) => k.namaPanggilan || k.nama
@@ -97,7 +106,8 @@ export default function KasOpnamePage() {
   const fisik = { susuk: hitung(isi.susuk), belanja: hitung(isi.belanja) }
   const selisih = posisi && { susuk: fisik.susuk - posisi.susuk, belanja: fisik.belanja - posisi.belanja }
   const lain = tab === 'susuk' ? 'belanja' : 'susuk'
-  const lanjut = adaIsi(isi[tab]) && !adaIsi(isi[lain]) && posisi?.[lain] !== 0
+  const lanjut = !dilihat[lain] && (posisi?.[lain] !== 0 || adaIsi(isi[lain]))
+  const pilihTab = (k) => { setTab(k); setDilihat((p) => ({ ...p, [k]: true })) }
   const ketik = (k, v) => {
     const baru = { ...isi, [tab]: { ...isi[tab], [k]: v } }
     setIsi(baru)
@@ -188,14 +198,14 @@ export default function KasOpnamePage() {
 
       {formulir && (
         <Lembar judul="Catat Kas" onTutup={() => { if (!sibuk) setFormulir(false) }} tinggi="h-[32.25rem]"
-          atas={<KepalaKas daftar={KAS} aktif={tab} onPilih={setTab} jumlah={rupiah(fisik[tab])} warna={fisik[tab] ? 'text-gray-900' : 'text-gray-300'} />}
+          atas={<KepalaKas daftar={KAS} aktif={tab} onPilih={pilihTab} jumlah={rupiah(fisik[tab])} warna={fisik[tab] ? 'text-gray-900' : 'text-gray-300'} />}
           bawah={(
             <div className="flex items-center gap-3">
               <span className="flex-1 min-w-0">
                 <span className="block truncate text-xs text-gray-400">Seharusnya {posisi ? rupiah(posisi[tab]) : '…'}</span>
                 <span data-selisih className={`block truncate text-base leading-6 font-semibold tabular-nums ${selisih && adaIsi(isi[tab]) ? warnaSelisih(selisih[tab]) : 'text-gray-300'}`}>{!selisih || !adaIsi(isi[tab]) ? 'Belum dihitung' : selisih[tab] === 0 ? 'Pas' : `Selisih ${teksSelisih(selisih[tab])}`}</span>
               </span>
-              <button type="button" onClick={lanjut ? () => setTab(lain) : simpan} disabled={!posisi || sibuk || !(adaIsi(isi.susuk) || adaIsi(isi.belanja))} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : lanjut ? 'Lanjut' : 'Simpan'}</button>
+              <button type="button" onClick={lanjut ? () => pilihTab(lain) : simpan} disabled={!posisi || sibuk || !(adaIsi(isi.susuk) || adaIsi(isi.belanja))} className="shrink-0 h-11 px-7 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:bg-gray-200 disabled:text-gray-400">{sibuk ? 'Menyimpan…' : lanjut ? 'Lanjut' : 'Simpan'}</button>
             </div>
           )}>
           <div className="grid grid-cols-3 gap-2">
@@ -203,7 +213,7 @@ export default function KasOpnamePage() {
               const k = kunci(p.bentuk, n)
               return (
                 <PetakIsian key={k} label={`${n.toLocaleString('id-ID')}${p.bentuk === 'Koin' ? ' koin' : ''}`} terisi={angka(isi[tab][k]) > 0}>
-                  <input inputMode="numeric" aria-label={`${p.bentuk} ${n}`} placeholder="0" value={isi[tab][k] ?? ''}
+                  <input inputMode="numeric" aria-label={`${p.bentuk} ${n}`} placeholder="0" value={isi[tab][k] ?? ''} onFocus={(e) => e.target.select()}
                     onChange={(e) => ketik(k, e.target.value.replace(/\D/g, '').slice(0, 5))} className={kelasInput} />
                 </PetakIsian>
               )

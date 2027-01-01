@@ -5,7 +5,7 @@
 // transaksi. Owner bisa menambah belanja, mendata stok lama & mencocokkan sisa;
 // akun toko melihat, meretur, dan mencatat refund cash / tukar barang yang sama.
 // Hasil retur lainnya & hangus dicatat owner (lib/retur.js).
-import { masihBuka, tokoUntukIsi } from '@/lib/tokoAktif'
+import { masihBuka, tokoBerlaku, tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
@@ -363,7 +363,8 @@ export default function Stok() {
   const [saldo, setSaldo] = useState({}) // { kodeToko: dokumen saldoSparepart }, owner saja
   const [lembar, setLembar] = useState(null) // 'baru' | id
   const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
-  const toko = tokoSendiri || pilihToko
+  const tokoBuka = tokoUntukIsi(daftarToko) // stok hanya ada di toko yang buka
+  const toko = tokoSendiri || tokoBerlaku(pilihToko, tokoBuka, '')
 
   useEffect(() => {
     if (!user) return
@@ -420,12 +421,12 @@ export default function Stok() {
   )
   const opsiToko = (kelas) => <>
     <option value="" className={kelas}>Semua Toko</option>
-    {daftarToko.map((k) => <option key={k} value={k} className={kelas}>Toko {k}</option>)}
+    {tokoBuka.map((k) => <option key={k} value={k} className={kelas}>Toko {k}</option>)}
   </>
 
   return (
     <div className="px-3 py-3 md:p-8 md:max-w-3xl md:mx-auto">
-      {owner && slotSubjudul && createPortal(
+      {owner && slotSubjudul && createPortal(tokoBuka.length === 1 ? <span className="md:hidden subjudul-hp text-blue-100">Toko {toko}</span> :
         <span className="md:hidden relative inline-flex items-center max-w-full">
           <select value={pilihToko} onChange={(e) => setPilihToko(e.target.value)} aria-label="Filter toko"
             className="subjudul-hp appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 font-normal text-blue-100 outline-none truncate">{opsiToko('text-gray-800')}</select>

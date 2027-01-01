@@ -5,6 +5,7 @@
 // rangkuman bulanan (lihat src/lib/rekapBulanan.js) — 1 dokumen per toko per
 // bulan, jadi satu bulan cukup membaca 5 dokumen per toko, BUKAN ribuan
 // transaksi. Bulan = bulan unit diambil; "Blm diambil" = belum diambil.
+import { tokoBerlaku, tokoDiPeriode } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -63,7 +64,7 @@ export default function PendapatanPage() {
   const router = useRouter()
   const { user } = useAuth()
   const [daftarToko, setDaftarToko] = useState(null)
-  const [toko, setToko] = useState('Semua')
+  const [pilihanToko, setToko] = useState('Semua')
   const bucketList = useMemo(() => daftarBucket(), [])
   // Urutan panah ‹ ›: Jan 2026 … bulan ini, lalu "Belum diambil".
   const urutanPanah = useMemo(() => [...bucketList.slice(1).reverse(), BUCKET_BLM_DIAMBIL], [bucketList])
@@ -90,7 +91,9 @@ export default function PendapatanPage() {
       .catch(() => setDaftarToko([]))
   }, [])
 
-  const kodeToko = toko === 'Semua' ? (daftarToko || []) : [toko]
+  const tokoAda = tokoDiPeriode(daftarToko || [], bucket === BUCKET_BLM_DIAMBIL ? '' : bucket)
+  const toko = tokoBerlaku(pilihanToko, tokoAda, 'Semua')
+  const kodeToko = toko === 'Semua' ? tokoAda : [toko]
   const kunciDok = kodeToko.flatMap((k) => Object.values(KOLEKSI_REKAP).map((kol) => `${kol}/${k}_${bucket}`))
   const kunciGabung = kunciDok.join('|')
 
@@ -157,8 +160,8 @@ export default function PendapatanPage() {
       <span className={`shrink-0 text-[13px] tabular-nums ${x.nilai < 0 ? 'text-red-600' : 'text-gray-600'}`}>{formatRp(x.nilai)}</span>
     </li>
   )
-  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...(daftarToko || []).map((k) => ({ value: k, label: `Toko ${k}` }))]
-  const pilihToko = (kelas, tebal = 'font-medium') => (
+  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...tokoAda.map((k) => ({ value: k, label: `Toko ${k}` }))]
+  const pilihToko = (kelas, tebal = 'font-medium') => tokoAda.length === 1 ? <span className={`${tebal} ${kelas}`}>Toko {toko}</span> : (
     <span className="relative inline-flex items-center max-w-full">
       <select value={toko} onChange={(e) => { setToko(e.target.value); tutupSemua() }} aria-label="Filter toko"
         className={`appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 outline-none truncate ${tebal} ${kelas}`}>

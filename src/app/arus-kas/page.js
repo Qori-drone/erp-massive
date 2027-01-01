@@ -10,6 +10,7 @@ import { bulanWIB } from '@/lib/tanggal'
 import { hitungArusKas } from '@/lib/arusKas'
 import { NAMA_KAS_OPS } from '@/lib/operasional'
 import { dengarSetoran } from '@/lib/setoran'
+import { tokoBerlaku, tokoDiPeriode } from '@/lib/tokoAktif'
 import { geserBulan, labelBulan, labelTanggal, useKhususOwner } from '../pribadi/_ui/umum'
 import { BULAN_AWAL, BarisRinci, JudulBulan, TOKO_REKAP, rupiah } from '../_gaji/umum'
 
@@ -40,7 +41,7 @@ function KartuKas({ kunci, judul, waktu, isi, gagal, buka, onAlih }) {
 
 export default function ArusKasPage() {
   const owner = useKhususOwner()
-  const [toko, setToko] = useState(TOKO_REKAP[0])
+  const [pilihan, setToko] = useState(TOKO_REKAP[0])
   const [bulan, setBulan] = useState(() => bulanWIB())
   const [data, setData] = useState({})
   const [setoran, setSetoran] = useState(null)
@@ -58,16 +59,18 @@ export default function ArusKasPage() {
   if (!owner) return null
 
   const bulanIni = bulanWIB()
+  const tokoAda = tokoDiPeriode(TOKO_REKAP, bulan)
+  const toko = tokoBerlaku(pilihan, tokoAda, TOKO_REKAP[0])
   const h = setoran && KOLEKSI.every((k) => data[k]) ? hitungArusKas({
     kodeToko: toko, bulan, bulanAwal: BULAN_AWAL, bulanIni, geserBulan,
     omsetCash: data.rekapOmsetCash, modalCash: data.rekapModalCash, setoran, operasional: data.rekapOperasional,
   }) : null
   const waktu = bulan === bulanIni ? 'sekarang' : `akhir ${labelBulan(bulan)}`
   const alih = (k) => setBuka(buka === k ? '' : k)
-  const pilihToko = (kelas) => (
+  const pilihToko = (kelas) => tokoAda.length === 1 ? <span className={kelas}>Toko {toko}</span> : (
     <span className="relative inline-flex items-center">
       <select value={toko} onChange={(e) => { setToko(e.target.value); setBuka('') }} aria-label="Pilih toko" className={`appearance-none [field-sizing:content] bg-transparent pr-4 outline-none ${kelas}`}>
-        {TOKO_REKAP.map((t) => <option key={t} value={t} className="text-gray-800">Toko {t}</option>)}
+        {tokoAda.map((t) => <option key={t} value={t} className="text-gray-800">Toko {t}</option>)}
       </select>
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className={`pointer-events-none absolute right-0 w-3 h-3 ${kelas}`}><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </span>

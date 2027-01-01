@@ -1,6 +1,6 @@
 'use client'
 
-import { masihBuka } from '@/lib/tokoAktif'
+import { masihBuka, tokoDiPeriode } from '@/lib/tokoAktif'
 import { TOKO_REKAP } from '@/app/_gaji/umum'
 import { angka } from '@/app/pribadi/_ui/umum'
 import { PECAHAN, PetakIsian, hitung, kelasInput, kunci } from '@/app/pribadi/_ui/kas'
@@ -269,6 +269,13 @@ export default function SetoranPusat() {
   const [rentang, setRentang] = useState('hari_ini')
   const [customTahun, setCustomTahun] = useState(tahunSekarang)
   const [tahunHp, setTahunHp] = useState(tahunSekarang)
+  const tokoTahunIni = tokoDiPeriode(daftarToko, tahunHp)
+  const gantiTahunHp = (th) => {
+    setTahunHp(th)
+    setBukaBulanHp({})
+    // Toko yang sudah tutup tidak ada di tahun itu: kembali ke toko yang buka.
+    if (!tokoLogin && !tokoDiPeriode([kodeToko], th).length) setKodeToko(TOKO_REKAP.find(masihBuka))
+  }
   // HP: bulan yang dibuka/ditutup manual { 'YYYY-MM': true/false }. Bawaan:
   // hanya bulan terakhir (paling atas) yang terbuka; reset saat ganti tahun.
   const [bukaBulanHp, setBukaBulanHp] = useState({})
@@ -650,13 +657,13 @@ export default function SetoranPusat() {
           <div className="pl-3.5 pr-3 py-2.5 flex items-center justify-between gap-2">
             <p className="font-semibold text-[15px]">Riwayat</p>
             <div className="flex items-center gap-1.5 shrink-0">
-              {!tokoLogin && (
+              {!tokoLogin && tokoTahunIni.length > 1 && (
                 <select value={kodeToko} onChange={(e) => setKodeToko(e.target.value)} aria-label="Toko"
                   className="border rounded-lg px-2 py-1 text-sm bg-white max-w-[7.5rem]">
-                  {daftarToko.map((t) => <option key={t.id} value={t.kode}>{t.nama}</option>)}
+                  {tokoTahunIni.map((t) => <option key={t.id} value={t.kode}>{t.nama}</option>)}
                 </select>
               )}
-              <select value={tahunHp} onChange={(e) => { setTahunHp(Number(e.target.value)); setBukaBulanHp({}) }} aria-label="Tahun riwayat"
+              <select value={tahunHp} onChange={(e) => gantiTahunHp(Number(e.target.value))} aria-label="Tahun riwayat"
                 className="border rounded-lg px-2.5 py-1 text-sm bg-white text-gray-700">
                 {DAFTAR_TAHUN_HP.map((th) => <option key={th} value={th}>{th}</option>)}
               </select>

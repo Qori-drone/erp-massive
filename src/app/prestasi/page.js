@@ -4,6 +4,7 @@
 // bulan atau setahun. Dibaca dari rekapMargin (1 dokumen per toko per bulan)
 // yang sudah memuat teknisi1/marginTeknisi1 dst. — lihat lib/rincianMargin.js.
 // Bulan = bulan unit diambil; yang belum diambil tidak dihitung.
+import { tokoBerlaku, tokoDiPeriode } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -50,7 +51,7 @@ export default function PrestasiPage() {
   const router = useRouter()
   const { user } = useAuth()
   const [daftarToko, setDaftarToko] = useState(null)
-  const [toko, setToko] = useState('Semua')
+  const [pilihanToko, setToko] = useState('Semua')
   const semuaBulan = useMemo(() => daftarBulan(), [])
   const semuaTahun = useMemo(() => [...new Set(semuaBulan.map((b) => b.slice(0, 4)))], [semuaBulan])
   const [periode, setPeriode] = useState(() => bulanWIB())
@@ -72,7 +73,9 @@ export default function PrestasiPage() {
       .catch(() => setDaftarToko([]))
   }, [])
 
-  const kodeToko = toko === 'Semua' ? (daftarToko || []) : [toko]
+  const tokoAda = useMemo(() => tokoDiPeriode(daftarToko || [], periode), [daftarToko, periode])
+  const toko = tokoBerlaku(pilihanToko, tokoAda, 'Semua')
+  const kodeToko = toko === 'Semua' ? tokoAda : [toko]
   const bulanDipakai = setahun(periode) ? semuaBulan.filter((b) => b.startsWith(periode)) : [periode]
   const kunciGabung = kodeToko.flatMap((k) => bulanDipakai.map((b) => `${k}_${b}`)).join('|')
 
@@ -118,8 +121,8 @@ export default function PrestasiPage() {
   const urutan = setahun(periode) ? semuaTahun : semuaBulan
   const posisi = urutan.indexOf(periode)
 
-  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...(daftarToko || []).map((k) => ({ value: k, label: `Toko ${k}` }))]
-  const pilihToko = (kelas) => (
+  const opsiToko = [{ value: 'Semua', label: 'Semua Toko' }, ...tokoAda.map((k) => ({ value: k, label: `Toko ${k}` }))]
+  const pilihToko = (kelas) => tokoAda.length === 1 ? <span className={kelas}>Toko {toko}</span> : (
     <span className="relative inline-flex items-center max-w-full">
       <select value={toko} onChange={(e) => { setToko(e.target.value); setTerbuka(null) }} aria-label="Filter toko"
         className={`appearance-none [field-sizing:content] max-w-full bg-transparent pr-4 outline-none truncate ${kelas}`}>
