@@ -2,6 +2,7 @@
 
 // Langganan (tab O&S): yang masih aktif, yang perlu diperpanjang, dan mencatat yang
 // baru. Aturannya di lib/langganan.js. Akun toko hanya mencatat hitungan jam.
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useState } from 'react'
 import { getDocs, collection, onSnapshot } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
@@ -64,7 +65,8 @@ function PilihNama({ bisaTambah, onPilih, onTutup }) {
 }
 
 function LembarBaru({ awal, tokoSendiri, daftarToko, onTutup }) {
-  const [f, setF] = useState({ nama: '', lama: null, harga: '', tanggal: tanggalWIB(), jam: jamWIB().replace('.', ':'), dibayar: 'pusat', keterangan: '', toko: tokoSendiri || daftarToko[0] || '', ...awal })
+  const [isian, setF] = useState({ nama: '', lama: null, harga: '', tanggal: tanggalWIB(), jam: jamWIB().replace('.', ':'), dibayar: 'pusat', keterangan: '', toko: tokoSendiri || '', ...awal })
+  const f = isian.toko ? isian : { ...isian, toko: daftarToko[0] || '' }
   const [pilihNama, setPilihNama] = useState(false)
   const [lain, setLain] = useState(null) // lama yang tidak ada di pilihan: { n, satuan }
   const [sibuk, setSibuk] = useState(false)
@@ -207,7 +209,7 @@ export default function Langganan() {
           </div>}
         </Lembar>
       )}
-      {baru && <LembarBaru awal={baru} tokoSendiri={tokoSendiri} daftarToko={daftarToko} onTutup={() => setBaru(null)} />}
+      {baru && <LembarBaru awal={baru} tokoSendiri={tokoSendiri} daftarToko={tokoUntukIsi(daftarToko)} onTutup={() => setBaru(null)} />}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import OperasionalHp from './OperasionalHp'
@@ -304,7 +305,7 @@ const tambahKategori = async () => {
                   onChange={(e) => setForm((f) => ({ ...f, kodeToko: e.target.value }))}
                   className="border rounded px-3 py-2 w-full">
                   <option value="PUSAT">PUSAT (semua toko)</option>
-                  {daftarToko.map((t) => (
+                  {tokoUntukIsi(daftarToko, form.kodeToko).map((t) => (
                     <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
                   ))}
                 </select>

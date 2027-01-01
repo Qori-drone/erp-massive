@@ -1,5 +1,6 @@
 'use client'
 
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, Fragment, useSyncExternalStore } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import EditBagianHp from './_hp/EditBagianHp'
@@ -1408,8 +1409,9 @@ export default function Transaksi() {
       const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
       setDaftarToko(data)
       if (data.length > 0) {
-        setTokoDefault(data[0].kode)
-        const kodeAwal = user?.role === 'toko' ? user.kodeToko : data[0].kode
+        const buka = (tokoUntukIsi(data)[0] || data[0]).kode
+        setTokoDefault(buka)
+        const kodeAwal = user?.role === 'toko' ? user.kodeToko : buka
         setForm((f) => ({ ...f, kodeToko: f.kodeToko === '' ? kodeAwal : f.kodeToko }))
         if (user?.role === 'toko') setFilterToko(user.kodeToko)
       }
@@ -2052,7 +2054,7 @@ export default function Transaksi() {
                   <label className="text-xs text-gray-500 mb-1 block">Toko</label>
                   <select name="kodeToko" value={form.kodeToko}
                     onChange={handleChange} className="border rounded px-2 py-1.5 w-full text-sm">
-                    {daftarToko.map((t) => (
+                    {tokoUntukIsi(daftarToko, editingTrxId && form.kodeToko).map((t) => (
                       <option key={t.id} value={t.kode}>{t.kode}</option>
                     ))}
                   </select>

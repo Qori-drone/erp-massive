@@ -10,6 +10,7 @@
 // Akun toko (prop `tokoSendiri`, lihat OperasionalToko.js) memakai tampilan yang
 // sama di HP & desktop, tapi hanya untuk biaya yang dibayar dari kas Operasional
 // dan Stok tokonya sendiri: pilihan toko, asal uang, dan akun tidak ditampilkan.
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -88,7 +89,10 @@ const keteranganBiaya = (b) => (b.returDari || b.stokNama ? '' : b.keterangan)
 // Popup input / ubah biaya. awal.id terisi = mengubah catatan yang ada.
 function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, onTersimpan }) {
   const router = useRouter()
-  const [f, setF] = useState(awal)
+  const tokoIsi = tokoUntukIsi(daftarToko.map((t) => t.kode), awal.id && awal.kodeToko)
+  const [isian, setF] = useState(awal)
+  // Tinggal satu toko yang buka: langsung terisi, tidak perlu dipilih.
+  const f = tokoSendiri || tokoIsi.includes(isian.kodeToko) ? isian : { ...isian, kodeToko: tokoIsi.length === 1 ? tokoIsi[0] : '' }
   const [langkah, setLangkah] = useState('') // '' formulir | 'kategori' | 'sub'
   const [cari, setCari] = useState('')
   const [pilihNama, setPilihNama] = useState(false)
@@ -232,8 +236,8 @@ function LembarBiaya({ awal, tokoSendiri, daftarToko, daftarKategori, onTutup, o
     <>
     <Lembar judul={awal.id ? 'Ubah Biaya' : 'Biaya Baru'} onTutup={() => !sibuk && onTutup()}>
       <div className="overflow-y-auto">
-        {!tokoSendiri && <div role="radiogroup" aria-label="Toko" className="mb-3 flex gap-1.5">
-          {daftarToko.map((t) => t.kode).map((k) => (
+        {!tokoSendiri && tokoIsi.length > 1 && <div role="radiogroup" aria-label="Toko" className="mb-3 flex gap-1.5">
+          {tokoIsi.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kodeToko === k} onClick={() => ubah({ kodeToko: k })}
               className={`flex-1 h-10 rounded-xl text-sm ${f.kodeToko === k ? 'bg-blue-600 text-white font-medium' : 'bg-gray-100 text-gray-600'}`}>
               Toko {k}

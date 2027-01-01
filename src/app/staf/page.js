@@ -3,6 +3,7 @@
 // Staf (owner): tambah staf baru, ubah identitas, nonaktifkan. Penyimpanan:
 // lib/staf.js. Gaji hanya diisi saat menambah (tarif awal); setelah itu lewat
 // Penentuan Gaji, karena tarif yang berlaku dibawa dari bulan ke bulan.
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { collection, onSnapshot } from 'firebase/firestore'
@@ -79,7 +80,7 @@ function LembarForm({ staf, semua, onTutup }) {
         {teks('tanggalMulai', 'Mulai kerja', { type: 'date' })}
         {!owner && pilih('jabatan', 'Jabatan', JABATAN)}
         {!owner && pilih('statusKerja', 'Status kerja', ['Tetap', 'Magang'])}
-        {!owner && pilih('kodeToko', 'Toko', TOKO_REKAP)}
+        {!owner && pilih('kodeToko', 'Toko', tokoUntukIsi(TOKO_REKAP, staf?.kodeToko))}
         {staf && !staf.statusAktif && teks('tanggalKeluar', 'Tanggal keluar', { type: 'date' })}
         {teks('keterangan', 'Keterangan', { placeholder: 'Opsional' }, !owner && (!staf || staf.statusAktif) ? '' : 'col-span-2')}
         {!staf && (f.statusKerja === 'Magang' ? uang('bagiHasil', 'Bagi hasil (%)') : <>{uang('gajiHarian', 'Gaji per hari')}{uang('uangMakan', 'Uang makan per hari')}</>)}

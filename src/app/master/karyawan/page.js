@@ -1,5 +1,6 @@
 'use client'
 
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -186,7 +187,7 @@ export default function MasterKaryawan() {
           </select>
           <select name="kodeToko" value={form.kodeToko}
             onChange={handleChange} className="border rounded px-3 py-2">
-            {daftarToko.map((t) => (
+            {tokoUntukIsi(daftarToko, form.kodeToko).map((t) => (
               <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
             ))}
           </select>

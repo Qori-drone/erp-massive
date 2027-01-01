@@ -94,7 +94,7 @@ body {
 /* Dropdown kecil di bawah judul bar atas HP — sengaja lebih kecil dari aturan
    16px di atas supaya tampil sebagai sub-judul. */
 @media (max-width: 767px) {
-  select.subjudul-hp {
+  select.subjudul-hp, span.subjudul-hp {
     font-size: 11px !important;
     line-height: 14px;
   }

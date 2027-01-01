@@ -1,5 +1,6 @@
 'use client'
 
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
 import {
@@ -25,7 +26,7 @@ export default function MasterUsers() {
       const data = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       setDaftarToko(data)
       if (data.length > 0 && !form.kodeToko) {
-        setForm((f) => ({ ...f, kodeToko: data[0].kode }))
+        setForm((f) => ({ ...f, kodeToko: (tokoUntukIsi(data)[0] || data[0]).kode }))
       }
     })
     return () => { unsubUsers(); unsubToko() }
@@ -40,7 +41,7 @@ export default function MasterUsers() {
       role: form.role,
       kodeToko: form.role === 'toko' ? form.kodeToko : null,
     })
-    setForm({ username: '', password: '', nama: '', role: 'toko', kodeToko: daftarToko[0]?.kode || '' })
+    setForm({ username: '', password: '', nama: '', role: 'toko', kodeToko: tokoUntukIsi(daftarToko)[0]?.kode || '' })
   }
 
   const simpanEdit = async () => {
@@ -105,7 +106,7 @@ export default function MasterUsers() {
               <select value={form.kodeToko}
                 onChange={(e) => setForm((f) => ({ ...f, kodeToko: e.target.value }))}
                 className="border rounded px-3 py-2 w-full">
-                {daftarToko.map((t) => (
+                {tokoUntukIsi(daftarToko).map((t) => (
                   <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
                 ))}
               </select>
@@ -159,7 +160,7 @@ export default function MasterUsers() {
                         <select value={editData.kodeToko || ''}
                           onChange={(e) => setEditData((d) => ({ ...d, kodeToko: e.target.value }))}
                           className="border rounded px-2 py-1 text-xs">
-                          {daftarToko.map((t) => (
+                          {tokoUntukIsi(daftarToko, editData.kodeToko).map((t) => (
                             <option key={t.id} value={t.kode}>{t.kode}</option>
                           ))}
                         </select>

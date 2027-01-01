@@ -19,6 +19,7 @@
 // Selisih dihitung dari Pemasukan Pribadi & Konsumsi, tidak disimpan (lib/kasPribadi.js).
 // Mengubah catatan: isinya dimuat ke formulir yang
 // sama; tanggal & dicatatPada tetap, ditambah diubahPada.
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { db } from '@/lib/firebase'
 import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, updateDoc, where } from 'firebase/firestore'
@@ -416,7 +417,7 @@ export default function KasTerkiniPage() {
                   <select key={j.jenis} aria-label={`Tambah deposito ${j.judul}`} value="" onChange={(e) => { if (e.target.value) ubahDeposito(j.jenis, e.target.value, '') }}
                     className="w-full h-10 px-2 appearance-none rounded-xl border border-gray-200 bg-white text-center [text-align-last:center] text-[13px]! text-blue-600 outline-none active:bg-gray-50">
                     <option value="">+ {j.judul}</option>
-                    {(j.opsi || daftarToko).filter((o) => deposito[j.jenis]?.[o] === undefined).map((o) => <option key={o} value={o}>{j.jenis === 'toko' ? `Toko ${o}` : o}</option>)}
+                    {(j.opsi || tokoUntukIsi(daftarToko)).filter((o) => deposito[j.jenis]?.[o] === undefined).map((o) => <option key={o} value={o}>{j.jenis === 'toko' ? `Toko ${o}` : o}</option>)}
                   </select>
                 ))}
               </div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { tanggalWIB, tahunWIB } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
@@ -364,7 +365,7 @@ const namaPerGrup = (grup) => {
                     onChange={(e) => setEditData((d) => ({ ...d, lokasi: e.target.value }))}
                     className="border rounded px-3 py-2 w-full">
                     <option value="PUSAT">PUSAT</option>
-                    {daftarToko.map((t) => (
+                    {tokoUntukIsi(daftarToko, editData.lokasi).map((t) => (
                       <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
                     ))}
                   </select>
@@ -465,7 +466,7 @@ const namaPerGrup = (grup) => {
                     onChange={(e) => setForm((f) => ({ ...f, lokasi: e.target.value }))}
                     className="border rounded px-3 py-2 w-full">
                     <option value="PUSAT">PUSAT</option>
-                    {daftarToko.map((t) => (
+                    {tokoUntukIsi(daftarToko).map((t) => (
                       <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
                     ))}
                   </select>

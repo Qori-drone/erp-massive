@@ -1,5 +1,7 @@
 'use client'
 
+import { masihBuka } from '@/lib/tokoAktif'
+import { TOKO_REKAP } from '@/app/_gaji/umum'
 import { tanggalWIB, tahunWIB, tanggalWIBMundur, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
@@ -254,6 +256,8 @@ export default function SetoranPusat() {
     const buka = () => {
       // Setiap dibuka mulai dari jenis "Setoran" lagi (supaya tidak salah jenis).
       setFormSetoran((f) => ({ ...f, jenis: 'Setoran', jumlah: '', keterangan: '', tanggal: tanggalLokal() }))
+      // Sedang melihat riwayat toko yang sudah tutup: catatan baru tetap ke toko yang buka.
+      setKodeToko((k) => (masihBuka(k) ? k : TOKO_REKAP.find(masihBuka)))
       setTambahHp(true)
     }
     window.addEventListener('erp:setoran-baru', buka)

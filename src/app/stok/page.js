@@ -5,6 +5,7 @@
 // transaksi. Owner bisa menambah belanja, mendata stok lama & mencocokkan sisa;
 // akun toko melihat, meretur, dan mencatat refund cash / tukar barang yang sama.
 // Hasil retur lainnya & hangus dicatat owner (lib/retur.js).
+import { masihBuka, tokoUntukIsi } from '@/lib/tokoAktif'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { db } from '@/lib/firebase'
@@ -46,9 +47,10 @@ const Isian = ({ label, children }) => (
 
 // Belanja stok baru (b kosong) atau ubah / cocokkan barang yang ada.
 function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
-  const [f, setF] = useState(() => b
+  const [isian, setF] = useState(() => b
     ? { nama: b.stokNama || b.keterangan || '', beliDi: b.beliDi || '', qty: b.stokQty || '', sisa: b.stokQty ? sisaStok(b) : '' }
-    : { nama: '', beliDi: '', qty: '', total: '', dibayar: 'pusat', tanggal: tanggalWIB(), toko: toko || (daftarToko.length === 1 ? daftarToko[0] : '') })
+    : { nama: '', beliDi: '', qty: '', total: '', dibayar: 'pusat', tanggal: tanggalWIB(), toko: toko || '' })
+  const f = !b && !isian.toko && daftarToko.length === 1 ? { ...isian, toko: daftarToko[0] } : isian
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
   const lama = !b && f.dibayar === 'lama' // stok lama didata ulang: tanpa uang keluar
@@ -501,7 +503,7 @@ export default function Stok() {
           )}
       {pilihRetur && <LembarRetur key={lembar.rid} b={pilihRetur.b} r={pilihRetur.r} bisaUbah={owner} onTutup={() => setLembar(null)} />}
       {lembar?.saldo && <LembarSaldo kode={lembar.kode} nama={lembar.saldo} d={saldo[lembar.kode]} onTutup={() => setLembar(null)} />}
-      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={toko} daftarToko={daftarToko} saldo={saldo} bisaUbah={owner} onTutup={() => setLembar(null)} />}
+      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={masihBuka(toko) ? toko : ''} daftarToko={tokoUntukIsi(daftarToko)} saldo={saldo} bisaUbah={owner} onTutup={() => setLembar(null)} />}
     </div>
   )
 }

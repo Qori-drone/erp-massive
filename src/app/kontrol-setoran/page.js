@@ -1,5 +1,6 @@
 'use client'
 
+import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { tanggalWIB, bulanWIB, jamWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import { db } from '@/lib/firebase'
@@ -50,7 +51,7 @@ export default function KontrolSetoran() {
       const data = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       setDaftarToko(data)
       if (data.length > 0 && !formModal.kodeToko) {
-        setFormModal((f) => ({ ...f, kodeToko: data[0].kode }))
+        setFormModal((f) => ({ ...f, kodeToko: (tokoUntukIsi(data)[0] || data[0]).kode }))
       }
     })
 
@@ -429,7 +430,7 @@ export default function KontrolSetoran() {
                 <select value={formModal.kodeToko}
                   onChange={(e) => setFormModal((f) => ({ ...f, kodeToko: e.target.value }))}
                   className="border rounded px-3 py-2 w-full">
-                  {daftarToko.map((t) => (
+                  {tokoUntukIsi(daftarToko).map((t) => (
                     <option key={t.id} value={t.kode}>{t.kode} — {t.nama}</option>
                   ))}
                 </select>
