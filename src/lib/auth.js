@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useState, useEffect } from 'react'
+import { akunTutup } from '@/lib/tokoAktif'
 
 const AuthContext = createContext(null)
 
@@ -12,7 +13,10 @@ export function AuthProvider({ children }) {
     const saved = localStorage.getItem('erp_user')
     if (saved) {
       try {
-        setUser(JSON.parse(saved))
+        const isi = JSON.parse(saved)
+        // HP yang masih masuk dengan akun toko yang sudah tutup ikut dikeluarkan.
+        if (akunTutup(isi)) localStorage.removeItem('erp_user')
+        else setUser(isi)
       } catch {
         localStorage.removeItem('erp_user')
       }

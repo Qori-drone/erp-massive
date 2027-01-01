@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { db } from '@/lib/firebase'
 import { collection, query, where, getDocs } from 'firebase/firestore'
 import { useAuth } from '@/lib/auth'
+import { akunTutup } from '@/lib/tokoAktif'
 
 export default function Login() {
   const [username, setUsername] = useState('')
@@ -37,6 +38,12 @@ export default function Login() {
 
       if (userData.password !== password) {
         setError('Password salah.')
+        setLoading(false)
+        return
+      }
+
+      if (akunTutup(userData)) {
+        setError('Toko ini sudah tutup, akunnya tidak aktif.')
         setLoading(false)
         return
       }
