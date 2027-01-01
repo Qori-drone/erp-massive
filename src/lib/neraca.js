@@ -33,14 +33,18 @@ export const hitungNeraca = ({ saldo, kur, ditahan, kas, stok, saldoToko, nanti,
   const perGrup = {}
   aset.filter((a) => masihBuka(a.lokasi)).forEach((a) => { perGrup[a.grup || 'Lainnya'] = (perGrup[a.grup || 'Lainnya'] || 0) + nilaiAset(a) * (angka(a.jumlah) || 1) })
   const titip = posisiTitipan({ saldo, kur, ditahan })
+  // Uang yang bisa dipakai hari ini dipisah dari aset lancar lain (owner, 1 Jan 2027).
+  const uang = [
+    baris('Di tangan Anda', [['Uang toko', Math.max(0, saldo)]]),
+    baris('Di laci toko', [['Kas susuk', kas.susuk], ['Operasional dan Stok', kas.belanja]]),
+  ]
   const lancar = [
-    baris('Uang di tangan Anda', [['Uang toko', Math.max(0, saldo)], ['Saldo KUR ditahan BRI', titip.ditahan]]),
-    baris('Uang di laci toko', [['Kas susuk', kas.susuk], ['Operasional dan Stok', kas.belanja]]),
     baris('Stok sparepart', stok.flatMap((b) => [
       [`${namaStok(b)}${b.stokQty ? ` · ${sisaStok(b)}` : ''}`, nilaiSisa(b)],
       ...returMenunggu(b).map((r) => [`${namaStok(b)} · sedang diretur`, angka(r.nilai)]),
     ])),
     baris('Saldo di toko sparepart', Object.entries(saldoToko)),
+    baris('Saldo ditahan BRI', [['Cair setelah KUR lunas', titip.ditahan]]),
     baris('Langganan dibayar di muka', Object.entries(dimuka)),
   ]
   const tetap = [baris('Inventaris', Object.entries(perGrup).sort((a, b) => b[1] - a[1]))]
@@ -50,6 +54,6 @@ export const hitungNeraca = ({ saldo, kur, ditahan, kas, stok, saldoToko, nanti,
     baris('Pembayaran unit belum diambil', [['Cash', dp[0]], ['Non-cash', dp[1]]]),
   ]
   const total = (l) => l.reduce((s, b) => s + b.nilai, 0)
-  const aktiva = total(lancar) + total(tetap)
-  return { lancar, tetap, liabilitas, totalLancar: total(lancar), totalTetap: total(tetap), totalAset: aktiva, totalLiabilitas: total(liabilitas), ekuitas: aktiva - total(liabilitas), titip: titip.total }
+  const aktiva = total(uang) + total(lancar) + total(tetap)
+  return { uang, lancar, tetap, liabilitas, totalUang: total(uang), totalLancar: total(lancar), totalTetap: total(tetap), totalAset: aktiva, totalLiabilitas: total(liabilitas), ekuitas: aktiva - total(liabilitas), titip: titip.total }
 }

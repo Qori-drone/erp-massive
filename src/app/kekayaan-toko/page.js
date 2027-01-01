@@ -25,7 +25,6 @@ function Bagian({ judul, total, baris, buka, onAlih }) {
     <section aria-label={judul} className="mt-3 bg-white rounded-xl overflow-hidden">
       <p className="pl-3.5 pr-9 py-3 flex justify-between gap-3 text-sm font-semibold text-gray-900"><span>{judul}</span><span data-total={judul} className="tabular-nums">{rupiah(total)}</span></p>
       {tampil.map((b) => <BarisRinci key={b.label} label={b.label} nilai={rupiah(b.nilai)} rincian={b.rincian} buka={buka === b.label} onBuka={() => onAlih(b.label)} />)}
-      {tampil.length === 0 && <p className="border-t border-gray-100 px-3.5 py-3 text-sm text-gray-400">Tidak ada</p>}
     </section>
   )
 }
@@ -64,11 +63,12 @@ export default function KekayaanTokoPage() {
       </div>
       {h && (
         <>
-          <Bagian judul="Aset lancar" total={h.totalLancar} baris={h.lancar} buka={buka} onAlih={alih} />
+          <Bagian judul="Uang toko" total={h.totalUang} baris={h.uang} buka={buka} onAlih={alih} />
+          <Bagian judul="Aset lancar lain" total={h.totalLancar} baris={h.lancar} buka={buka} onAlih={alih} />
           <Bagian judul="Aset tetap" total={h.totalTetap} baris={h.tetap} buka={buka} onAlih={alih} />
           <Bagian judul="Liabilitas" total={h.totalLiabilitas} baris={h.liabilitas} buka={buka} onAlih={alih} />
           <Link href="/pribadi/uang-titip" className="mt-3 pl-3.5 pr-9 py-3 bg-white rounded-xl flex items-center justify-between gap-3 text-sm active:bg-gray-50">
-            <span className="min-w-0"><span className="block text-gray-900">Dititipkan ke Anda</span><span className="block text-xs text-gray-400">Uang di tangan Anda − hutang toko</span></span>
+            <span className="min-w-0"><span className="block text-gray-900">Dititipkan ke Anda</span><span className="block text-xs text-gray-400">Termasuk saldo ditahan, dikurangi KUR</span></span>
             <span data-titip className={`shrink-0 font-semibold tabular-nums ${h.titip < 0 ? 'text-red-600' : 'text-gray-900'}`}>{rupiah(h.titip)}</span>
           </Link>
         </>
