@@ -18,17 +18,18 @@ const DAFTAR = {
     ['Stok Sparepart', H, ['Keytune / Switch', 'Konektor Cas', 'Speaker', 'Buzzer', 'Tombol', 'Komponen Mesin']],
   ],
   'Dapur & Tim': [
-    ['Air Galon', H, ['Isi Ulang 1 Galon', 'Isi Ulang 2 Galon', 'Isi Ulang 3 Galon']],
-    ['Beras', H, ['Beras Ngawiti Mas', 'Beras Tanak Mas', 'Beras Anak Raja', 'Beras Kano', 'Beras Lahap']],
+    ['Air Galon', H, []],
+    ['Beras', H, []],
     ['Minuman & Cemilan', H, ['Es Teh', 'Es Jeruk', 'Es Lainnya', 'Jajan & Gorengan', 'Buah', 'Energen', 'Anget Sari', 'Good Day', 'Nescafe', 'Kapal Api', 'Teh', 'Gula']],
     ['Makan & Acara Tim', H, ['Makan Bersama', 'Purna Magang', 'Syukuran', 'Acara Lainnya']],
     ['Hadiah & Hampers', T, ['Hampers Idul Fitri']],
   ],
   'Kebutuhan Toko': [
-    ['Alat Tulis & Label', H, ['Label', 'Solasi Bening Kecil', 'Solasi Bening Besar', 'Pulpen', 'Isi Binder', 'Spidol', 'Tinta Spidol', 'Correction Tape', 'Double Tip']],
+    ['Alat Tulis & Label', H, ['Label', 'Solasi Bening Kecil', 'Solasi Bening Besar', 'Pulpen', 'Isi Binder', 'Spidol', 'Tinta Spidol', 'Correction Tape']],
     ['Cetak & Fotokopi', H, ['Cetak Nota', 'Print / Fotokopi', 'Laminating', 'Lowongan Kerja']],
     ['Kebersihan & Harian', H, ['Sabun Cuci Piring', 'Sabun Lantai', 'Tisu', 'Obat Nyamuk / Semut', 'Korek', 'Lilin', 'Baterai']],
-    ['Perbaikan Ruko', H, ['Lampu', 'Baut, Lem & Perkakas', 'Bahan Bangunan', 'Pintu & Kunci', 'Rak & Perabot', 'Servis Alat Toko']],
+    ['Perbaikan Ruko', H, ['Lampu', 'Baut, Lem & Perkakas', 'Bahan Bangunan', 'Pintu & Kunci']],
+    ['Sarpra Toko', H, ['Rak & Perabot', 'Servis Alat Toko']],
   ],
   'Tagihan': [
     ['Listrik', B, ['Listrik Toko', 'Listrik Kamar Mandi Umum']],
@@ -41,6 +42,7 @@ const DAFTAR = {
   'Motor': [
     ['Revo', H, RINCIAN_MOTOR],
     ['Supra', H, RINCIAN_MOTOR],
+    ['Motor Staf', H, ['Bensin']], // motor pribadi staf yang dipakai untuk urusan toko
   ],
   'Pemasaran': [
     ['Iklan Online', H, ['Instagram Ads', 'Facebook Ads']],
