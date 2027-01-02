@@ -8,7 +8,7 @@ import './globals.css'
 import { AuthProvider, useAuth } from '@/lib/auth'
 import { waktuWIB } from '@/lib/tanggal'
 import PemuatVersi from './PemuatVersi'
-import { DESKTOP_NONAKTIF, fiturNonaktif } from '@/lib/fiturNonaktif'
+import { BERANDA_DESKTOP, DESKTOP_NONAKTIF, bolehDiDesktop, fiturNonaktif } from '@/lib/fiturNonaktif'
 import { kueriLangganan, perluDiperpanjang, susunLangganan } from '@/lib/langganan'
 import { getDocs } from 'firebase/firestore'
 import { TOKO_TUNGGAL, namaToko } from '@/lib/tim'
@@ -555,13 +555,14 @@ function PesanNonaktif() {
 // dengan pengatur viewport di AppLayout), jadi jendela yang dikecilkan tetap kena.
 const tanpaLangganan = () => () => {}
 const layarBesar = () => Math.min(window.screen.width, window.screen.height) >= 600
-function PesanBukaDiHp({ onLogout }) {
+function PesanBukaDiHp({ bolehIklan, onLogout }) {
   return (
     <div className="min-h-screen px-6 grid place-items-center text-center bg-slate-100">
       <div className="max-w-sm">
         <h1 className="text-xl font-semibold text-gray-900">Buka lewat HP</h1>
-        <p className="mt-2 text-[15px] leading-relaxed text-gray-600">Tampilan laptop / komputer sementara dimatikan supaya pencatatan tidak salah. Buka erp.massiveindonesia.com di HP Android. Datanya tetap aman.</p>
-        {onLogout && <button type="button" onClick={onLogout} className="mt-5 h-10 px-5 rounded-lg bg-white border border-gray-300 text-sm text-gray-700">Keluar dari akun ini</button>}
+        <p className="mt-2 text-[15px] leading-relaxed text-gray-600">Di laptop / komputer, halaman ini sementara dimatikan supaya pencatatan tidak salah. Buka erp.massiveindonesia.com di HP Android. Datanya tetap aman.</p>
+        {bolehIklan && <Link href={BERANDA_DESKTOP} className="mt-5 mr-2 h-10 px-5 rounded-lg bg-blue-600 text-sm font-medium text-white inline-flex items-center align-middle">Buka halaman iklan</Link>}
+        {onLogout && <button type="button" onClick={onLogout} className="mt-5 h-10 px-5 rounded-lg bg-white border border-gray-300 text-sm text-gray-700 align-middle">Keluar dari akun ini</button>}
       </div>
     </div>
   )
@@ -637,6 +638,12 @@ function AppLayout({ children }) {
 
   useEffect(() => { if (terlarangToko(user, pathname)) router.replace('/transaksi') }, [user, pathname, router])
 
+  // Komputer: hanya masuk (login) & halaman iklan (lihat lib/fiturNonaktif.js).
+  const bolehIklan = ['owner', 'manajemen'].includes(user?.role)
+  const alihDesktop = !diDesktop || loading ? '' : !user ? (pathname === '/login' ? '' : '/login')
+    : bolehIklan && ['/', '/login'].includes(pathname) ? BERANDA_DESKTOP : ''
+  useEffect(() => { if (alihDesktop) router.replace(alihDesktop) }, [alihDesktop, router])
+
   const handleLogout = () => {
     setMenuHpTerbuka(false)
     logout()
@@ -658,7 +665,8 @@ function AppLayout({ children }) {
     )
   }
 
-  if (diDesktop) return <PesanBukaDiHp onLogout={user ? handleLogout : null} />
+  if (alihDesktop) return null
+  if (diDesktop && user && !(bolehIklan && bolehDiDesktop(pathname))) return <PesanBukaDiHp bolehIklan={bolehIklan} onLogout={handleLogout} />
 
   if (!user || pathname === '/login') {
     return <>{children}</>
@@ -677,7 +685,7 @@ function AppLayout({ children }) {
   }
 
   // Fitur yang sementara dimatikan tidak tampil di menu (lihat lib/fiturNonaktif.js).
-  const menuUntukRole = (user.role === 'manajemen' ? menuManajemen : menuOwner).filter((m) => !fiturNonaktif(m.href))
+  const menuUntukRole = (user.role === 'manajemen' ? menuManajemen : menuOwner).filter((m) => !fiturNonaktif(m.href) && (!diDesktop || bolehDiDesktop(m.href)))
   // Judul halaman untuk top bar HP — /transaksi/xxx tetap dianggap "Transaksi".
   const menuAktif = menuUntukRole.find((m) => m.href !== '/' && (pathname === m.href || pathname.startsWith(m.href + '/')))
     || menuUntukRole.find((m) => m.href === pathname)

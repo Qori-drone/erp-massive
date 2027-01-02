@@ -27,3 +27,10 @@ export const fiturNonaktif = (pathname) =>
 // Tampilan laptop / komputer dimatikan sementara (permintaan owner, 1 Jan 2027):
 // perbedaannya dengan tampilan HP berisiko salah catat. false = nyala lagi.
 export const DESKTOP_NONAKTIF = true
+
+// Kecuali halaman iklan (permintaan owner, 2 Jan 2027): tidak ada catatan uang di
+// sana, dan pekerjaannya memang di komputer.
+const DESKTOP_BOLEH = ['/postingan-fb', '/bahan-iklan-fb']
+export const BERANDA_DESKTOP = DESKTOP_BOLEH[0]
+export const bolehDiDesktop = (pathname) =>
+  DESKTOP_BOLEH.some((p) => pathname === p || pathname.startsWith(p + '/'))
