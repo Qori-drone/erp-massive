@@ -47,7 +47,6 @@ const DAFTAR = {
   'Pemasaran': [
     ['Iklan Online', H, ['Instagram Ads', 'Facebook Ads']],
     ['Brosur & Kartu Nama', H, ['Kartu Nama', 'Poster / Brosur', 'MMT / Spanduk']],
-    ['Website', T, ['Pembuatan Website']],
   ],
   // Admin Bank = biaya bulanan rekening. Admin TF = biaya tambahan saat transfer
   // untuk toko (yang pribadi masuk Konsumsi Rumah Tangga).
