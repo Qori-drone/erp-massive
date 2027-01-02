@@ -357,22 +357,26 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
 
   const biaya = useMemo(() => (daftarBiaya || []).filter((b) =>
     b.kodeToko !== 'PUSAT' && (toko === 'Semua' || b.kodeToko === toko) && b.tanggal?.startsWith(bulan)), [daftarBiaya, toko, bulan])
-  const total = biaya.reduce((s, b) => s + (b.jumlah || 0), 0)
-  // Berkurangnya langganan yang dibayar di muka tidak ditampilkan: tidak ada uang keluar.
-  const akun = useMemo(() => {
-    const r = ringkasAkun(biaya.map(satukan))
-    const bukan = r.bukan.filter(([a, n]) => a !== AKUN_DIMUKA || n > 0)
-    return { ...r, bukan, totalBukan: bukan.reduce((s, [, n]) => s + n, 0) }
+  // Jatah bulanan langganan dihitung seperti biaya biasa, kecuali di bulan
+  // pembayarannya: di sana sudah termasuk dalam catatan bayarnya. Total atas, per
+  // akun, dan per hari semuanya memakai `hitung` supaya angkanya selalu cocok.
+  const { akun, hitung, termasuk } = useMemo(() => {
+    const dibayarIni = new Set(biaya.filter((b) => b.akun === AKUN_DIMUKA && b.langgananKode).map((b) => b.langgananKode))
+    const termasuk = (b) => !!b.amortisasi && dibayarIni.has(b.langgananKode)
+    const hitung = (b) => satukan(b.amortisasi && !termasuk(b) ? { ...b, jumlah: b.amortisasi, amortisasi: 0 } : b)
+    return { akun: ringkasAkun(biaya.map(hitung)), hitung, termasuk }
   }, [biaya])
+  const total = akun.totalBeban + akun.totalBukan
   const perGrup = tokoSendiri ? [] : [...akun.beban, ...akun.bukan]
   const perluCek = tokoSendiri ? [] : biaya.filter((b) => b.perluCek)
   // Akun yang dipilih bisa hilang (mis. catatan terakhirnya dihapus) -> kembali ke semua.
   const grupAktif = perGrup.some(([g]) => g === grup) || (grup === PERLU_CEK && perluCek.length) ? grup : SEMUA
-  const isi = grupAktif === SEMUA ? biaya : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(satukan(b)).some(([a]) => a === grupAktif))
+  const isi = grupAktif === SEMUA ? biaya.filter((b) => !termasuk(b)) : grupAktif === PERLU_CEK ? perluCek : biaya.filter((b) => bagianAkun(hitung(b)).some(([a]) => a === grupAktif))
+  const nilai = (b) => (perGrup.some(([g]) => g === grupAktif) ? bagianAkun(hitung(b)).reduce((s, [a, n]) => s + (a === grupAktif ? n : 0), 0) : hitung(b).jumlah || 0)
   const kelompok = Object.entries(isi.reduce((m, b) => { (m[b.tanggal] ||= []).push(b); return m }, {}))
     .sort((a, b) => b[0].localeCompare(a[0]))
     // Dalam satu hari: urut waktu pencatatannya, dari yang pertama.
-    .map(([tgl, baris]) => ({ tgl, baris: [...baris].sort((a, b) => (a.dicatat || '').localeCompare(b.dicatat || '')), total: baris.reduce((s, b) => s + (b.jumlah || 0), 0) }))
+    .map(([tgl, baris]) => ({ tgl, baris: [...baris].sort((a, b) => (a.dicatat || '').localeCompare(b.dicatat || '')), total: baris.reduce((s, b) => s + nilai(b), 0) }))
   const ket = (b) => (tokoSendiri ? [jamDicatat(b), (b.sub || b.stokNama) && b.kategori, keteranganBiaya(b)].filter(Boolean).join(' · ') : [jamDicatat(b), b.stokNama ? '' : b.sub && b.kategori, toko === 'Semua' && b.kodeToko, labelBayar(b), b.olehToko && 'dicatat toko', keteranganBiaya(b)].filter(Boolean).join(' · '))
   const adaTerbuka = kelompok.some((k) => terbuka.has(k.tgl))
   const alih = (tgl) => setTerbuka((p) => { const n = new Set(p); if (n.has(tgl)) n.delete(tgl); else n.add(tgl); return n })
@@ -484,7 +488,7 @@ export default function OperasionalHp({ daftarBiaya, daftarKategori, daftarToko,
                                 </span>
                               )}
                             </span>
-                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(b.jumlah || b.rugi || b.amortisasi || 0)}</span>
+                            <span className="shrink-0 text-[13px] tabular-nums text-gray-600">{formatRp(nilai(b) || b.rugi || b.amortisasi || 0)}</span>
                           </button>
                         </li>
                       ))}
