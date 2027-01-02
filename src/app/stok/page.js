@@ -2,9 +2,8 @@
 
 // Stok sparepart: semua belanja operasional dengan akun 'Persediaan sparepart'
 // (lihat lib/stok.js). Sisa berkurang otomatis saat dipilih di pekerjaan
-// transaksi. Owner bisa menambah belanja, mendata stok lama & mencocokkan sisa;
-// akun toko melihat, meretur, dan mencatat refund cash / tukar barang yang sama.
-// Hasil retur lainnya & hangus dicatat owner (lib/retur.js).
+// transaksi. Owner dan akun toko sama-sama bisa mengelola semuanya; akun toko
+// hanya melihat tokonya sendiri (permintaan owner, 2 Jan 2027).
 import { namaToko } from '@/lib/tim'
 import { masihBuka, tokoBerlaku, tokoUntukIsi } from '@/lib/tokoAktif'
 import { Fragment, useEffect, useState, useSyncExternalStore } from 'react'
@@ -49,10 +48,10 @@ const Isian = ({ label, children }) => (
 )
 
 // Belanja stok baru (b kosong) atau ubah / cocokkan barang yang ada.
-function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
+function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, olehToko, onTutup }) {
   const [isian, setF] = useState(() => b
     ? { nama: b.stokNama || b.keterangan || '', beliDi: b.beliDi || '', qty: b.stokQty || '', sisa: b.stokQty ? sisaStok(b) : '' }
-    : { nama: '', beliDi: '', qty: '', total: '', dibayar: bisaUbah ? 'pusat' : 'toko', tanggal: tanggalWIB(), toko: toko || '' })
+    : { nama: '', beliDi: '', qty: '', total: '', dibayar: bisaUbah && !olehToko ? 'pusat' : 'toko', tanggal: tanggalWIB(), toko: toko || '' })
   const f = !b && !isian.toko && daftarToko.length === 1 ? { ...isian, toko: daftarToko[0] } : isian
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
@@ -88,7 +87,7 @@ function LembarStok({ b, toko, daftarToko, saldo, bisaUbah, onTutup }) {
       else {
         await simpanBiaya(null, {
           ...KATEGORI_STOK, kodeToko: f.toko, akun: AKUN_STOK, jumlah: totalHarga, keterangan: f.nama.trim(), tanggal: f.tanggal,
-          stokNama: f.nama.trim(), beliDi, ...f.barang, stokQty: qty, ...(saldoDipilih ? { ...isiDibayar(f.kurang || 'pusat', kurangSaldo), saldo: dariSaldo, saldoToko: saldoDipilih[0] } : isiDibayar(f.dibayar, totalHarga)), ...(lama ? { stokAwal: true, nonTunai: true } : {}), ...(bisaUbah ? {} : { olehToko: true }),
+          stokNama: f.nama.trim(), beliDi, ...f.barang, stokQty: qty, ...(saldoDipilih ? { ...isiDibayar(f.kurang || 'pusat', kurangSaldo), saldo: dariSaldo, saldoToko: saldoDipilih[0] } : isiDibayar(f.dibayar, totalHarga)), ...(lama ? { stokAwal: true, nonTunai: true } : {}), ...(olehToko ? { olehToko: true } : {}),
         })
       }
       // Mendata stok lama biasanya banyak sekaligus: lanjut ke barang berikutnya.
@@ -273,7 +272,7 @@ function LembarKeputusan({ b, r, onTutup }) {
 }
 
 // Mencatat hasil retur. Akun toko hanya refund cash penuh & tukar barang yang sama.
-function LembarRetur({ b, r, bisaUbah, onTutup }) {
+function LembarRetur({ b, r, bisaUbah, olehToko, onTutup }) {
   const [hasil, setHasil] = useState('refund')
   const [nominal, setNominal] = useState(r.nilai)
   const [via, setVia] = useState(!bisaUbah || b.cash > 0 ? 'toko' : 'pusat')
@@ -299,7 +298,7 @@ function LembarRetur({ b, r, bisaUbah, onTutup }) {
   }
   const simpan = () => {
     if (hasil === 'hangus') { if (confirm(`Toko rugi ${formatRp(r.nilai)}. Lanjut?`)) jalankan(() => hangusRetur(b, r)); return }
-    if (refund) jalankan(() => catatRefund(b, r, { nominal, via: viaIni, saldoToko, tanggal, olehToko: !bisaUbah }))
+    if (refund) jalankan(() => catatRefund(b, r, { nominal, via: viaIni, saldoToko, tanggal, olehToko }))
     else if (sama) jalankan(() => tukarSama(b, r))
     else jalankan(() => tukarLain(b, r, { barang, harga, via: viaIni, saldoToko, tanggal }))
   }
@@ -383,6 +382,7 @@ export default function Stok() {
   const { user } = useAuth()
   const owner = user?.role === 'owner'
   const tokoSendiri = user?.role === 'toko' ? user.kodeToko : null
+  const kelola = owner || !!tokoSendiri
   const [stokAda, setStokAda] = useState(null)
   const [stokHabis, setStokHabis] = useState(null) // dibaca hanya saat bagian Habis dibuka
   const [gagal, setGagal] = useState(false)
@@ -390,7 +390,7 @@ export default function Stok() {
   const [pilihToko, setPilihToko] = useState('')
   const [cari, setCari] = useState('')
   const [bukaHabis, setBukaHabis] = useState(false)
-  const [saldo, setSaldo] = useState({}) // { kodeToko: dokumen saldoSparepart }, owner saja
+  const [saldo, setSaldo] = useState({}) // { kodeToko: dokumen saldoSparepart }
   const [lembar, setLembar] = useState(null) // 'baru' | id
   const [tempo, setTempo] = useState({}) // { kodeToko: modal stok unit yang belum diambil }
   const slotSubjudul = useSyncExternalStore(tanpaLangganan, ambilSlotSubjudul, () => null)
@@ -402,11 +402,11 @@ export default function Stok() {
     return onSnapshot(kueriStokAda(tokoSendiri), (s) => { setStokAda(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setGagal(false) }, () => setGagal(true))
   }, [user, tokoSendiri])
   useEffect(() => {
-    if (!owner) return
-    getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
+    if (!kelola) return
+    if (owner) getDocs(collection(db, 'toko')).then((s) => setDaftarToko([...new Set(s.docs.map((d) => d.data().kode).filter(Boolean))].sort((a, b) => b.localeCompare(a)))).catch(() => {})
     const lepas = onSnapshot(collection(db, 'saldoSparepart'), (s) => setSaldo(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), () => {})
     return lepas
-  }, [owner])
+  }, [owner, kelola])
   useEffect(() => {
     const buka = () => setLembar('baru')
     window.addEventListener('erp:stok-baru', buka)
@@ -481,7 +481,7 @@ export default function Stok() {
       <div className="hidden md:flex items-center gap-3 mb-5">
         <h1 className="flex-1 text-2xl font-bold text-gray-900">Stok Sparepart</h1>
         {owner && <select value={pilihToko} onChange={(e) => setPilihToko(e.target.value)} aria-label="Filter toko desktop" className="h-10 px-3 rounded-lg border border-gray-300 bg-white text-sm text-gray-900">{opsiToko()}</select>}
-        {owner && <button type="button" onClick={() => setLembar('baru')} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Belanja Stok</button>}
+        {kelola && <button type="button" onClick={() => setLembar('baru')} className="h-10 px-4 rounded-lg bg-blue-600 text-white text-sm font-medium">+ Belanja Stok</button>}
       </div>
 
       <div className="px-3.5 py-3 rounded-xl bg-white flex items-center justify-between text-sm">
@@ -562,9 +562,9 @@ export default function Stok() {
             </>
           )}
       {pilihRetur && (pilihRetur.r.status === 'diajukan' ? <LembarKeputusan key={lembar.rid} b={pilihRetur.b} r={pilihRetur.r} onTutup={() => setLembar(null)} />
-        : <LembarRetur key={`${lembar.rid}-hasil`} b={pilihRetur.b} r={pilihRetur.r} bisaUbah={owner} onTutup={() => setLembar(null)} />)}
+        : <LembarRetur key={`${lembar.rid}-hasil`} b={pilihRetur.b} r={pilihRetur.r} bisaUbah={kelola} olehToko={!!tokoSendiri} onTutup={() => setLembar(null)} />)}
       {lembar?.saldo && <LembarSaldo kode={lembar.kode} nama={lembar.saldo} d={saldo[lembar.kode]} onTutup={() => setLembar(null)} />}
-      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={masihBuka(toko) ? toko : ''} daftarToko={tokoSendiri ? [tokoSendiri] : tokoUntukIsi(daftarToko)} saldo={saldo} bisaUbah={owner} onTutup={() => setLembar(null)} />}
+      {(lembar === 'baru' || barang) && <LembarStok key={lembar} b={barang} toko={masihBuka(toko) ? toko : ''} daftarToko={tokoSendiri ? [tokoSendiri] : tokoUntukIsi(daftarToko)} saldo={saldo} bisaUbah={kelola} olehToko={!!tokoSendiri} onTutup={() => setLembar(null)} />}
     </div>
   )
 }

@@ -230,7 +230,7 @@ export default function KasOpnamePage() {
           </div>
         </Lembar>
       )}
-      {lihat && <LembarRincian key={lihat.id} r={lihat} onTutup={() => setLihat(null)} onHapus={owner ? hapus : null} />}
+      {lihat && <LembarRincian key={lihat.id} r={lihat} onTutup={() => setLihat(null)} onHapus={hapus} />}
     </div>
   )
 }

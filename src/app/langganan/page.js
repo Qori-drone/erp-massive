@@ -66,21 +66,21 @@ function PilihNama({ bisaTambah, onPilih, onTutup }) {
 }
 
 function LembarBaru({ awal, tokoSendiri, daftarToko, onTutup }) {
-  const [isian, setF] = useState({ nama: '', lama: null, harga: '', tanggal: tanggalWIB(), jam: jamWIB().replace('.', ':'), dibayar: 'pusat', keterangan: '', toko: tokoSendiri || '', ...awal })
+  const [isian, setF] = useState({ nama: '', lama: null, harga: '', tanggal: tanggalWIB(), jam: jamWIB().replace('.', ':'), dibayar: tokoSendiri ? '' : 'pusat', keterangan: '', toko: tokoSendiri || '', ...awal })
   const f = isian.toko ? isian : { ...isian, toko: daftarToko[0] || '' }
   const [pilihNama, setPilihNama] = useState(false)
   const [lain, setLain] = useState(null) // lama yang tidak ada di pilihan: { n, satuan }
   const [sibuk, setSibuk] = useState(false)
   const ubah = (x) => setF((p) => ({ ...p, ...x }))
-  const pilihan = tokoSendiri ? LAMA_JAM : [...LAMA_JAM, ...LAMA_BULAN]
+  const pilihan = [...LAMA_JAM, ...LAMA_BULAN]
   const lama = lain ? (lain.n > 0 ? lain : null) : f.lama
   const harga = angka(f.harga)
-  const bisa = !sibuk && f.nama && lama && harga > 0 && f.tanggal && f.toko && (lama.satuan !== 'jam' || f.jam)
+  const bisa = !sibuk && f.nama && lama && harga > 0 && f.tanggal && f.toko && f.dibayar && (lama.satuan !== 'jam' || f.jam)
   const panjang = lama?.satuan === 'bulan' && lama.n > 1
   const simpan = async () => {
     setSibuk(true)
     try {
-      await catatLangganan({ ...f, kodeToko: f.toko, lama, harga, dibayar: tokoSendiri ? 'toko' : f.dibayar, olehToko: !!tokoSendiri })
+      await catatLangganan({ ...f, kodeToko: f.toko, lama, harga, olehToko: !!tokoSendiri })
       onTutup()
     } catch (e) { setSibuk(false); alert('Gagal menyimpan: ' + e.message) }
   }
@@ -102,32 +102,30 @@ function LembarBaru({ awal, tokoSendiri, daftarToko, onTutup }) {
           <div role="radiogroup" aria-label="Lama" className="grid grid-cols-4 gap-1.5">
             <span className="col-span-4 text-[13px] text-gray-500">Lama</span>
             {pilihan.map(([n, satuan]) => { const kena = !lain && f.lama?.n === n && f.lama?.satuan === satuan; return <button key={n + satuan} type="button" role="radio" aria-checked={kena} onClick={() => { setLain(null); ubah({ lama: { n, satuan } }) }} className={pil(kena)}>{n} {satuan}</button> })}
-            <button type="button" role="radio" aria-checked={!!lain} onClick={() => setLain({ n: 0, satuan: tokoSendiri ? 'jam' : 'bulan' })} className={pil(!!lain)}>Lain</button>
+            <button type="button" role="radio" aria-checked={!!lain} onClick={() => setLain({ n: 0, satuan: 'bulan' })} className={pil(!!lain)}>Lain</button>
           </div>
           {lain && (
             <div className="flex gap-1.5">
               <input aria-label="Lama lainnya" inputMode="numeric" value={lain.n || ''} placeholder="0" onChange={(e) => setLain({ ...lain, n: Math.min(120, angka(e.target.value)) })} className={`${kelasInput} w-20! shrink-0 text-center`} />
-              {Object.keys(SATUAN).filter((s) => !tokoSendiri || s === 'jam').map((s) => <button key={s} type="button" aria-pressed={lain.satuan === s} onClick={() => setLain({ ...lain, satuan: s })} className={`flex-1 h-11! ${pil(lain.satuan === s)}`}>{s}</button>)}
+              {Object.keys(SATUAN).map((s) => <button key={s} type="button" aria-pressed={lain.satuan === s} onClick={() => setLain({ ...lain, satuan: s })} className={`flex-1 h-11! ${pil(lain.satuan === s)}`}>{s}</button>)}
             </div>
           )}
           <Isian label="Harga (Rp)"><input aria-label="Harga" inputMode="numeric" value={harga ? harga.toLocaleString('id-ID') : ''} placeholder="0" onChange={(e) => ubah({ harga: angka(e.target.value) })} className={kelasInput} /></Isian>
           <div className="grid grid-cols-2 gap-3">
-            <Isian label="Mulai"><input type="date" aria-label="Mulai" value={f.tanggal} min={tokoSendiri ? '2027-01-01' : undefined} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} /></Isian>
+            <Isian label="Mulai"><input type="date" aria-label="Mulai" value={f.tanggal} onChange={(e) => ubah({ tanggal: e.target.value })} className={kelasInput} /></Isian>
             {lama?.satuan === 'jam' ? <Isian label="Jam"><input type="time" aria-label="Jam mulai" value={f.jam} onChange={(e) => ubah({ jam: e.target.value })} className={kelasInput} /></Isian>
               : <div><span className="block mb-1 text-[13px] text-gray-500">Habis</span><p data-habis className="h-11 flex items-center text-[15px] text-gray-900">{lama && f.tanggal ? tgl(hitungSampai(f.tanggal, '00:00', lama)) : '-'}</p></div>}
           </div>
-          {!tokoSendiri && (
-            <div role="radiogroup" aria-label="Dibayar dari" className="flex flex-wrap gap-1.5">
-              <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
-              {Object.entries(DIBAYAR).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={f.dibayar === k} onClick={() => ubah({ dibayar: k })} className={`flex-1 ${pil(f.dibayar === k)}`}>{label}</button>)}
-            </div>
-          )}
+          <div role="radiogroup" aria-label="Dibayar dari" className="flex flex-wrap gap-1.5">
+            <span className="w-full text-[13px] text-gray-500">Dibayar dari</span>
+            {Object.entries(DIBAYAR).map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={f.dibayar === k} onClick={() => ubah({ dibayar: k })} className={`flex-1 ${pil(f.dibayar === k)}`}>{label}</button>)}
+          </div>
           <input aria-label="Keterangan" value={f.keterangan} maxLength={80} placeholder="Keterangan (opsional)" onChange={(e) => ubah({ keterangan: e.target.value })} className={kelasInput} />
           <p className="h-5 text-[13px] text-gray-500">{panjang && harga > 0 && `Bebannya dibagi ${formatRp(Math.round(harga / lama.n))} per bulan.`}</p>
           <button type="button" disabled={!bisa} onClick={simpan} className="h-12 rounded-xl bg-blue-600 text-white font-semibold disabled:opacity-40">{sibuk ? 'Menyimpan…' : 'Simpan'}</button>
         </div>
       </Lembar>
-      {pilihNama && <PilihNama bisaTambah={!tokoSendiri} onPilih={(x) => ubah({ nama: x })} onTutup={() => setPilihNama(false)} />}
+      {pilihNama && <PilihNama bisaTambah onPilih={(x) => ubah({ nama: x })} onTutup={() => setPilihNama(false)} />}
     </>
   )
 }
@@ -157,7 +155,7 @@ export default function Langganan() {
     return () => window.removeEventListener('erp:langganan-baru', buka)
   }, [])
 
-  const daftar = susunLangganan((data || []).filter((b) => !tokoSendiri || (b.kodeToko === tokoSendiri && b.langgananLama?.satuan === 'jam')))
+  const daftar = susunLangganan((data || []).filter((b) => !tokoSendiri || b.kodeToko === tokoSendiri))
   const perlu = daftar.filter(perluDiperpanjang)
   const aktif = daftar.filter((b) => !perluDiperpanjang(b))
   const bulanan = daftar.filter((b) => sisaHari(b) > 0).reduce((s, b) => s + bebanPerBulan(b), 0)
@@ -182,11 +180,9 @@ export default function Langganan() {
 
   return (
     <div className="px-3 py-3">
-      {!tokoSendiri && (
-        <div className="px-3.5 py-3 rounded-xl bg-white flex items-center justify-between text-sm">
-          <span className="text-gray-500">Beban per bulan</span><span className="font-semibold tabular-nums text-gray-900">{data ? formatRp(bulanan) : '…'}</span>
-        </div>
-      )}
+      <div className="px-3.5 py-3 rounded-xl bg-white flex items-center justify-between text-sm">
+        <span className="text-gray-500">Beban per bulan</span><span className="font-semibold tabular-nums text-gray-900">{data ? formatRp(bulanan) : '…'}</span>
+      </div>
       {gagal ? <p className="py-10 text-center text-sm text-red-600">Langganan gagal dimuat. Periksa koneksi lalu buka lagi.</p> : !data ? <p className="py-10 text-center text-sm text-gray-400">Memuat…</p> : <>
         {perlu.length > 0 && <>
           <p className="mt-3 mb-1 px-1 text-xs font-medium text-amber-700">Perlu diperpanjang · {perlu.length}</p>
@@ -204,7 +200,7 @@ export default function Langganan() {
             {[['Harga', formatRp(pilih.langgananHarga)], ['Lama', labelLama(pilih.langgananLama)], ['Mulai', pilih.langgananLama?.satuan === 'jam' ? `${tgl(pilih.langgananMulai)}, ${jamnya(pilih.langgananMulai)}` : tgl(pilih.langgananMulai)], ['Habis', [pilih.langgananLama?.satuan === 'jam' ? jamnya(pilih.langgananSampai) : tgl(pilih.langgananSampai), sisa(pilih)].filter(Boolean).join(' · ')],
               ...(pilih.langgananLama?.satuan === 'bulan' && pilih.langgananLama.n > 1 ? [['Per bulan', formatRp(bebanPerBulan(pilih))]] : []), ['Toko', pilih.kodeToko]].map(([k, v]) => <div key={k} className="py-2.5 flex justify-between gap-3"><dt className="text-gray-500">{k}</dt><dd className="text-right text-gray-900 tabular-nums">{v}</dd></div>)}
           </dl>
-          {owner && <div className="mt-3 flex gap-2">
+          {(owner || tokoSendiri) && <div className="mt-3 flex gap-2">
             {pilih.langgananKode && <button type="button" disabled={sibuk} onClick={() => hapus(pilih)} className="h-12 px-5 rounded-xl text-sm font-medium text-red-600 bg-red-50 disabled:opacity-40">Hapus</button>}
             <button type="button" disabled={sibuk} onClick={() => perpanjang(pilih)} className="flex-1 h-12 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40">Perpanjang</button>
           </div>}

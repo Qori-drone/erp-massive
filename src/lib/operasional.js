@@ -34,9 +34,6 @@ export const SUB_STNK = 'STNK & Plat' // tagihan tahunan motor, dibayar pusat
 // Tebakan awal menurut kategorinya: tagihan rutin & rekening biasanya dari pusat.
 export const dibayarBawaan = (k) => (k?.frekuensi && k.frekuensi !== 'Harian / Dadakan') || k?.grup === 'Keuangan' || ['Stok Sparepart', 'Iklan Online'].includes(k?.nama || k?.kategori) || k?.sub === SUB_STNK ? 'pusat' : 'toko'
 
-// Kategori yang boleh dicatat akun toko: bukan urusan rekening & tagihan tahunan owner.
-export const kategoriToko = (k) => k.grup !== 'Keuangan' && k.frekuensi !== 'Rutin Tahunan'
-
 // `nonTunai: true` = beban bulanan dari uang yang sudah dibayar sebelumnya (sewa
 // setahun yang dibagi per bulan): masuk profit, tapi tidak mengurangi kas mana pun.
 const idRekap = (b) => (!b?.nonTunai && b?.tanggal?.slice(0, 7) >= MULAI_OPERASIONAL && b.kodeToko ? `${b.kodeToko}_${b.tanggal.slice(0, 7)}` : '')

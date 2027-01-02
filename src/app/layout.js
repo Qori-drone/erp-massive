@@ -70,6 +70,10 @@ const pathTerlarangManajemen = [
   '/transaksi', '/pendapatan', '/profit', '/prestasi', '/staf', '/presensi', '/penggajian', '/pengambilan-gaji', '/stok', '/langganan', '/arus-kas', '/kekayaan-toko', '/kas', '/setoran', '/pribadi', '/master', '/garansi-berjalan', '/garansi-habis',
 ]
 
+// Akun toko bebas mengelola semua isi tab toko, dan hanya itu (permintaan owner, 2 Jan 2027).
+const pathToko = ['/transaksi', '/operasional', '/stok', '/langganan', '/kas', '/setoran', '/garansi-berjalan', '/garansi-habis', '/ruang-tunggu-warm']
+const terlarangToko = (user, pathname) => user?.role === 'toko' && pathname !== '/login' && !pathToko.some((p) => pathname === p || pathname.startsWith(p + '/'))
+
 // Tombol "+" di kanan bar atas — khusus tampilan HP: di /transaksi (Transaksi
 // Baru) dan /setoran (Setoran Baru). Mengirim event ke halamannya supaya popup
 // input dibuka.
@@ -365,14 +369,15 @@ function BarBagianDesktop({ menu, pathname }) {
 const HALAMAN_OS = [['/operasional', 'Operasional'], ['/stok', 'Stok'], ['/langganan', 'Langganan']]
 function PilihOS({ menu, pathname }) {
   const { user } = useAuth()
-  const diSini = HALAMAN_OS.some(([h]) => h === pathname) && user?.role === 'owner'
+  const diSini = HALAMAN_OS.some(([h]) => h === pathname) && ['owner', 'toko'].includes(user?.role)
+  const tokoSendiri = user?.role === 'toko' ? user.kodeToko : ''
   const [perlu, setPerlu] = useState(0) // langganan yang hampir / sudah habis
   useEffect(() => {
     if (!diSini) return
     let batal = false
-    getDocs(kueriLangganan()).then((s) => { if (!batal) setPerlu(susunLangganan(s.docs.map((d) => d.data())).filter(perluDiperpanjang).length) }).catch(() => {})
+    getDocs(kueriLangganan()).then((s) => { if (!batal) setPerlu(susunLangganan(s.docs.map((d) => d.data()).filter((b) => !tokoSendiri || b.kodeToko === tokoSendiri)).filter(perluDiperpanjang).length) }).catch(() => {})
     return () => { batal = true }
-  }, [diSini])
+  }, [diSini, tokoSendiri])
   if (!HALAMAN_OS.some(([h]) => h === pathname) || !HALAMAN_OS.every(([h]) => menu.some((m) => m.href === h))) return null
   return (
     <nav aria-label="Operasional dan Stok" className="px-3 pt-3 md:pt-5">
@@ -393,7 +398,7 @@ const MENU_TOKO = [
   { label: 'Transaksi', labelHp: 'Transaksi Service', href: '/transaksi' },
   { label: 'Stok', href: '/stok' },
   { label: 'Langganan', href: '/langganan' },
-  { label: 'Operasional', href: '/operasional' }, // hanya biaya dari kas Operasional dan Stok
+  { label: 'Operasional', href: '/operasional' },
   { label: 'Kas Terkini', href: '/kas' },
   { label: 'Setoran & Modal', href: '/setoran' },
 ]
@@ -630,6 +635,8 @@ function AppLayout({ children }) {
     if (diblokir) router.replace('/operasional')
   }, [user, pathname])
 
+  useEffect(() => { if (terlarangToko(user, pathname)) router.replace('/transaksi') }, [user, pathname, router])
+
   const handleLogout = () => {
     setMenuHpTerbuka(false)
     logout()
@@ -663,7 +670,7 @@ function AppLayout({ children }) {
       // (bawaan 52px) juga dipakai bagian atas halaman Transaksi yang sticky.
       <div style={{ minHeight: 'var(--layar)', background: '#f1f5f9' }}>
         <NavbarToko user={user} onLogout={handleLogout} pathname={pathname} />
-        <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]"><PilihOS menu={MENU_TOKO} pathname={pathname} />{fiturNonaktif(pathname) ? <PesanNonaktif /> : children}</main>
+        <main className="pt-[var(--tinggi-atas,52px)] max-md:pb-[var(--tinggi-bawah,0px)]"><PilihOS menu={MENU_TOKO} pathname={pathname} />{terlarangToko(user, pathname) ? null : fiturNonaktif(pathname) ? <PesanNonaktif /> : children}</main>
         <NavBawahHp menu={MENU_TOKO} pathname={pathname} />
       </div>
     )

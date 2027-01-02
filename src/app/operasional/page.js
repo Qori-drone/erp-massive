@@ -5,7 +5,6 @@ import { tokoUntukIsi } from '@/lib/tokoAktif'
 import { tanggalWIB, bulanWIB, formatTanggalID } from '@/lib/tanggal'
 import { useState, useEffect } from 'react'
 import OperasionalHp from './OperasionalHp'
-import OperasionalToko from './OperasionalToko'
 import { useAuth } from '@/lib/auth'
 import { adaPemakaian } from '@/lib/stok'
 import { KATEGORI_AWAL, bacaSub } from '@/lib/kategoriOperasional'
@@ -43,16 +42,18 @@ const frekuensiColor = {
 export default function Operasional() {
   const { user } = useAuth()
   if (!user) return null
-  return user.role === 'toko' ? <OperasionalToko toko={user.kodeToko} /> : <OperasionalOwner />
+  // Akun toko bebas mengelola semuanya seperti owner, tapi hanya tokonya sendiri
+  // (permintaan owner, 2 Jan 2027).
+  return <KelolaOperasional kodeToko={user.role === 'toko' ? user.kodeToko : ''} />
 }
 
-function OperasionalOwner() {
+function KelolaOperasional({ kodeToko }) {
   const [daftarBiaya, setDaftarBiaya] = useState([])
   const [daftarKategori, setDaftarKategori] = useState([])
   const [daftarToko, setDaftarToko] = useState([])
   const [tab, setTab] = useState('input')
   const [filterBulan, setFilterBulan] = useState(bulanWIB())
-  const [filterToko, setFilterToko] = useState('Semua')
+  const [filterToko, setFilterToko] = useState(kodeToko || 'Semua')
   const [filterFrekuensi, setFilterFrekuensi] = useState('Semua')
   const [biayaTermuat, setBiayaTermuat] = useState('') // bulan yang datanya sudah datang
   const [sudahImport, setSudahImport] = useState(false)
@@ -74,7 +75,7 @@ function OperasionalOwner() {
 
   useEffect(() => {
     const unsubToko = onSnapshot(collection(db, 'toko'), (snap) => {
-      setDaftarToko(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+      setDaftarToko(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => !kodeToko || t.kode === kodeToko))
     })
 
     const unsubKat = onSnapshot(
@@ -97,17 +98,17 @@ function OperasionalOwner() {
     )
 
     return () => { unsubToko(); unsubKat() }
-  }, [])
+  }, [kodeToko])
 
   // Hemat read: satu dokumen per toko untuk bulan yang sedang dilihat.
   useEffect(() => {
     if (!filterBulan) return
-    return onSnapshot(kueriBulanan(filterBulan), (snap) => {
+    return onSnapshot(kueriBulanan(filterBulan, kodeToko), (snap) => {
       // Stok lama yang didata ulang bukan pengeluaran: hanya tampil di halaman Stok.
       setDaftarBiaya(isiBulanan(snap).filter((b) => !b.stokAwal))
       setBiayaTermuat(filterBulan)
     })
-  }, [filterBulan])
+  }, [filterBulan, kodeToko])
 
 const importDefault = async () => {
   const batch = writeBatch(db)
@@ -270,7 +271,7 @@ const tambahKategori = async () => {
     {/* HP: tampilan sendiri; "Kelola kategori" memakai tampilan di bawah. */}
     {tab !== 'kategori' && (
       <OperasionalHp daftarBiaya={biayaTermuat === filterBulan ? daftarBiaya : null} daftarKategori={daftarKategori} daftarToko={daftarToko}
-        toko={filterToko} setToko={setFilterToko} bulan={filterBulan} setBulan={setFilterBulan}
+        toko={filterToko} setToko={setFilterToko} bulan={filterBulan} setBulan={setFilterBulan} olehToko={!!kodeToko}
         onKelolaKategori={() => { setTab('kategori'); window.scrollTo(0, 0) }} />
     )}
     <div className={`p-8 max-md:p-3 max-w-5xl mx-auto ${tab !== 'kategori' ? 'max-md:hidden' : ''}`}>
