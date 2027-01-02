@@ -13,7 +13,6 @@ const DAFTAR = {
     ['Solder & Timah', H, ['Timah Gulung / Tenol', 'Timah Cair', 'Solder Wick', 'Flux', 'Kabel Jumper']],
     ['Cairan Service', H, ['IPA', 'Thinner', 'Glue Breaker', 'Anti Karat']],
     ['Alat Service', H, ['Mata Solder', 'Mata Pisau', 'Baterai Multitester', 'Tang', 'Capit Buaya', 'Kabel Power', 'Alat Tes']],
-    ['Bahan Service Lain', H, ['Plastik Seal']],
     ['Ongkir & Retur', H, ['Ongkir Barang Batal', 'Ongkir Retur', 'Ongkir Pelanggan']],
     ['Stok Sparepart', H, ['Keytune / Switch', 'Konektor Cas', 'Speaker', 'Buzzer', 'Tombol', 'Komponen Mesin']],
   ],
@@ -27,6 +26,7 @@ const DAFTAR = {
   'Kebutuhan Toko': [
     ['Alat Tulis & Label', H, ['Label', 'Solasi Bening Kecil', 'Solasi Bening Besar', 'Pulpen', 'Isi Binder', 'Spidol', 'Tinta Spidol', 'Correction Tape']],
     ['Cetak & Fotokopi', H, ['Cetak Nota', 'Print / Fotokopi', 'Laminating', 'Lowongan Kerja']],
+    ['Wadah & Kemasan', H, ['Box HP', 'Box Laptop', 'Plastik Seal']], // plastik seal = wadah komponen bekas, bukti sudah diganti
     ['Kebersihan & Harian', H, ['Sabun Cuci Piring', 'Sabun Lantai', 'Tisu', 'Obat Nyamuk / Semut', 'Korek', 'Lilin', 'Baterai']],
     ['Perbaikan Ruko', H, ['Lampu', 'Baut, Lem & Perkakas', 'Bahan Bangunan', 'Pintu & Kunci']],
     ['Sarpra Toko', H, ['Rak & Perabot', 'Servis Alat Toko']],
